@@ -10,9 +10,9 @@ const guarded: Authenticator<unknown> = {
 };
 
 const routes: readonly Omit<Route, 'handle'>[] = [
-  { method: 'GET', path: '/v1/users/{slug}', contract: { tool: true } },
+  { method: 'GET', path: '/v1/users/{slug}', contract: { mcp: true } },
   { method: 'GET', path: '/v1/users/secret', contract: {} },
-  { method: 'DELETE', path: '/v1/users/{id}', contract: { tool: true, session: guarded } },
+  { method: 'DELETE', path: '/v1/users/{id}', contract: { mcp: true, session: guarded } },
 ];
 
 function newServer(send: () => Response = () => new Response('{"data":1}')): McpServer {
@@ -134,7 +134,7 @@ test('an error that is a fault of the API is left to it', async () => {
 
 test('two routes of the same tool name are refused', () => {
   const declare = (): void => {
-    newServer().add({ method: 'GET', path: '/v1/users-slug', contract: { tool: true }, handle: String });
+    newServer().add({ method: 'GET', path: '/v1/users-slug', contract: { mcp: true }, handle: String });
   };
 
   expect(declare).toThrow('the same tool get_v1_users_slug');

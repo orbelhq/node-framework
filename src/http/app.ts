@@ -16,6 +16,7 @@ import {
 } from '../routing/index.ts';
 import type { JsonSchema } from '../schema/index.ts';
 import { chain, Link } from './chain.ts';
+import { compress } from './compress.ts';
 import { readContext } from './context.ts';
 import { answerError } from './failure.ts';
 import { addDefaultHeaders, requestId } from './headers.ts';
@@ -105,7 +106,7 @@ export class App {
   async fetch(request: Request, peer = '127.0.0.1'): Promise<Response> {
     const started = performance.now();
     const exchange = this.#receive(request, peer);
-    const response = await this.#answer(exchange);
+    const response = await compress(request, await this.#answer(exchange));
     const { url, id } = exchange;
 
     addDefaultHeaders(exchange, response);

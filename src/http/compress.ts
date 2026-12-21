@@ -2,7 +2,6 @@ import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
 
 import { gzipTag, setHeaders } from '../headers/index.ts';
-import type { Middleware } from '../routing/index.ts';
 
 // Below this size, in bytes, the response fits in one packet either way.
 const smallest = 1024;
@@ -40,40 +39,35 @@ async function compressed(response: Response): Promise<Response> {
 
 // A 304 names the tag that the client holds, or a cache would not know which body is still good.
 function renewed({ headers }: Request, response: Response): Response {
+  response.headers.append('Vary', 'Accept-Encoding');
+
   const held = gzipTag(String(response.headers.get('ETag')));
 
   return String(headers.get('If-None-Match')).includes(held) ? setHeaders(response, { ETag: held }) : response;
-}
-
-function encode(request: Request, response: Response): Response | Promise<Response> {
-  return isWorthIt(response) && acceptsGzip(request.headers) ? compressed(response) : response;
 }
 
 function isText({ headers }: Response): boolean {
   return compressible.test(String(headers.get('Content-Type')));
 }
 
-// Vary is there even without compression: a cache must not give one encoding to every client.
-function answer(request: Request, response: Response): Response | Promise<Response> {
-  if (response.status === 304) {
-    response.headers.append('Vary', 'Accept-Encoding');
+function isCompressible(response: Response): boolean {
+  return isText(response) && isWorthIt(response);
+}
 
-    return renewed(request, response);
-  }
-
-  if (!isText(response)) {
-    return response;
-  }
-
+function encode(request: Request, response: Response): Response | Promise<Response> {
   response.headers.append('Vary', 'Accept-Encoding');
 
-  return encode(request, response);
+  return acceptsGzip(request.headers) ? compressed(response) : response;
 }
 
 /**
- * Compresses the text responses from 1 KB for the clients that accept gzip: `app.use(compress())`. Leave it out when a
- * proxy in front of the API already does it.
+ * Compresses a text response from 1 KB for a client that accepts gzip. For another client, Vary is there all the same:
+ * a cache must not give one encoding to everybody.
  */
-export function compress(): Middleware {
-  return async ({ request }, next) => answer(request, await next());
+export function compress(request: Request, response: Response): Response | Promise<Response> {
+  if (response.status === 304) {
+    return renewed(request, response);
+  }
+
+  return isCompressible(response) ? encode(request, response) : response;
 }

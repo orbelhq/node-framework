@@ -52,6 +52,27 @@ test('HEAD answers the headers of GET, without its body', async () => {
   expect([response.status, response.headers.get('Content-Length'), await response.text()]).toEqual([200, '30', '']);
 });
 
+function longText(router: Router): void {
+  router.get('/long', { returns: string() }, () => 'a'.repeat(2000));
+}
+
+test('a long response is compressed, with what the middlewares added', async () => {
+  const app = newApp();
+
+  app.use(mark);
+  app.version(3, longText);
+
+  const request = new Request('http://localhost/v3/long');
+
+  // A Request refuses this header, unless it is added to it.
+  request.headers.set('Accept-Encoding', 'gzip');
+
+  const { headers } = await app.fetch(request);
+
+  expect([headers.get('Content-Encoding'), headers.get('X-Mark')]).toEqual(['gzip', 'a']);
+  expect(headers.get('ETag')).toEndWith('-gzip"');
+});
+
 test('OPTIONS lists the methods of a path, and another method answers 405 with them', async () => {
   const options = await send(newApp(), '/v1/users/7', { method: 'OPTIONS' });
   const refused = await send(newApp(), '/v1/users', { method: 'PUT' });
@@ -145,7 +166,7 @@ function callTool(app: App): Promise<Response> {
 }
 
 function v3(router: Router): void {
-  router.get('/users/{id}', { returns: User, tool: true }, ({ params }) => ({ id: params.id, name: 'Ada' }));
+  router.get('/users/{id}', { returns: User, mcp: true }, ({ params }) => ({ id: params.id, name: 'Ada' }));
 }
 
 test('/mcp answers once a route is a tool', async () => {

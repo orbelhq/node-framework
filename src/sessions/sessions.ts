@@ -39,8 +39,14 @@ function tokenOf(headers: Headers): string {
   return /^Bearer +(\S+)$/i.exec(String(headers.get('Authorization')))?.[1] ?? '';
 }
 
-function unauthorized(): Problem {
-  return new Problem(401, 'Send a valid session token.', { headers: { 'WWW-Authenticate': 'Bearer' } });
+// RFC 6750 §3: a request without a token learns the scheme only, one with a wrong token why it is refused.
+function unauthorized(token: string): Problem {
+  const [detail, challenge] =
+    token === ''
+      ? ['Send a session token.', 'Bearer']
+      : ['The session token is wrong or expired.', 'Bearer error="invalid_token"'];
+
+  return new Problem(401, detail, { headers: { 'WWW-Authenticate': challenge } });
 }
 
 /**
@@ -92,24 +98,27 @@ export class Sessions<T> implements Authenticator<Session<T>> {
 
   /** The session of the token of a request. Throws a `401` without a valid one. */
   authenticate({ headers }: Request): Session<T> {
-    const stored = this.#table.first({ where: { hash: hashOf(tokenOf(headers)) } });
+    const token = tokenOf(headers);
+    const session = this.#find(token);
 
-    if (stored === undefined || stored.expires <= Date.now()) {
-      throw unauthorized();
+    if (session === undefined) {
+      throw unauthorized(token);
     }
 
-    return this.#open(stored);
+    return session;
+  }
+
+  #find(token: string): Session<T> | undefined {
+    const stored = this.#table.first({ where: { hash: hashOf(token) } });
+
+    return stored && stored.expires > Date.now() ? this.#open(stored) : undefined;
   }
 
   // The values were stored by an older version of the API, perhaps with another schema.
-  #open({ id, values }: Row<StoredSession>): Session<T> {
+  #open({ id, values }: Row<StoredSession>): Session<T> | undefined {
     const outcome = this.#options.values.check(values);
 
-    if ('issues' in outcome) {
-      throw unauthorized();
-    }
-
-    return { id, values: outcome.value };
+    return 'issues' in outcome ? undefined : { id, values: outcome.value };
   }
 
   // Every session lasts as long as the others: the oldest ids expire first.

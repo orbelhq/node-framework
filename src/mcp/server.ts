@@ -111,7 +111,7 @@ export class McpServer {
   add(route: Route): void {
     this.#tree.add(route, route);
 
-    if (route.contract.tool === true) {
+    if (route.contract.mcp === true) {
       this.#addTool(new Tool(route));
     }
   }

@@ -108,6 +108,9 @@ test('a protected route answers 401 before it reads its input, and gives the ses
   const refused = await client(app).post('/v1/me', 'not an object');
   const headers = { Authorization: `Bearer ${open(app.database).start({ account: 7 })}` };
 
+  const wrong = await client(app).post('/v1/me', {}, { Authorization: 'Bearer abc' });
+
   expect([refused.status, refused.headers.get('WWW-Authenticate')]).toEqual([401, 'Bearer']);
+  expect([wrong.status, wrong.headers.get('WWW-Authenticate')]).toEqual([401, 'Bearer error="invalid_token"']);
   expect(await (await client(app).post('/v1/me', { account: 1 }, headers)).json()).toEqual({ data: { account: 7 } });
 });

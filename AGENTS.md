@@ -82,24 +82,24 @@ These cannot be checked by a tool; the reviewer refuses the pull request.
   folders: ESLint refuses it. Modules are flat; a dependency between two modules goes one way only (review).
 - Each module depends only on the ones above it, `problem`, `headers` and `cache` on none:
 
-  | Module       | Holds                                                                                    |
-  | ------------ | ---------------------------------------------------------------------------------------- |
-  | `problem`    | The errors that a client may read (RFC 9457)                                             |
-  | `headers`    | The headers set on a response, the tags of its encodings                                 |
-  | `cache`      | The results of slow work, kept in memory                                                 |
-  | `schema`     | The schemas: one description for the type, the validation and the JSON Schema of a value |
-  | `config`     | The settings of the environment, the log, the trusted proxies                            |
-  | `database`   | The tables, JSON documents in SQLite, and their pages                                    |
-  | `routing`    | The contract of a route, its typed context, the router and the tree that finds a route   |
-  | `middleware` | CORS, the limit of requests and gzip                                                     |
-  | `sessions`   | The sessions, by Bearer token, kept in the database                                      |
-  | `openapi`    | The OpenAPI 3.1 document of the routes                                                   |
-  | `mcp`        | The routes as tools for AI agents, by the Model Context Protocol                         |
-  | `docs`       | The page that shows the routes to a developer                                            |
-  | `http`       | `App`: a `Request` goes in, a `Response` comes out; input, `ETag`, errors and versions   |
-  | `server`     | The application behind `node:http`, until a signal stops it                              |
-  | `testing`    | A client without a server                                                                |
-  | `console`    | The command `orbel`, which writes the code of a resource; it depends on no other module  |
+  | Module       | Holds                                                                                        |
+  | ------------ | -------------------------------------------------------------------------------------------- |
+  | `problem`    | The errors that a client may read (RFC 9457)                                                 |
+  | `headers`    | The headers set on a response, the tags of its encodings                                     |
+  | `cache`      | The results of slow work, kept in memory                                                     |
+  | `schema`     | The schemas: one description for the type, the validation and the JSON Schema of a value     |
+  | `config`     | The settings of the environment, the log, the trusted proxies                                |
+  | `database`   | The tables, JSON documents in SQLite, and their pages                                        |
+  | `routing`    | The contract of a route, its typed context, the router and the tree that finds a route       |
+  | `middleware` | CORS and the limit of requests                                                               |
+  | `sessions`   | The sessions, by Bearer token, kept in the database                                          |
+  | `openapi`    | The OpenAPI 3.1 document of the routes                                                       |
+  | `mcp`        | The routes as tools for AI agents, by the Model Context Protocol                             |
+  | `docs`       | The page that shows the routes to a developer                                                |
+  | `http`       | `App`: a `Request` goes in, a `Response` comes out; input, `ETag`, gzip, errors and versions |
+  | `server`     | The application behind `node:http`, until a signal stops it                                  |
+  | `testing`    | A client without a server                                                                    |
+  | `console`    | The command `orbel`, which writes the code of a resource; it depends on no other module      |
 
 - Projects import `@orbel/framework`, `/schema`, `/database` and `/testing` (`exports` of `package.json`). The package
   holds JavaScript, as Node.js does not strip the types of a dependency.
