@@ -4,14 +4,14 @@ import { join } from 'node:path';
 import { type Call, changed, type Command, type Output, UsageError } from './command.ts';
 import { writeSources } from './files.ts';
 
-const api = 'src/api.ts';
+const api = 'routes/api.ts';
 
 function fileOf(version: number): string {
-  return `src/routes/v${String(version)}.ts`;
+  return `routes/v${String(version)}.ts`;
 }
 
 function lastVersion(root: string): number {
-  const folder = join(root, 'src/routes');
+  const folder = join(root, 'routes');
   const files = existsSync(folder) ? readdirSync(folder) : [];
 
   return Math.max(0, ...files.map((file) => Number(/^v(\d+)\.ts$/.exec(file)?.[1] ?? 0)));
@@ -38,7 +38,7 @@ function callPattern(version: number): RegExp {
 function importPattern(version: number): RegExp {
   const number = String(version);
 
-  return new RegExp(`import \\{ v${number} \\} from (['"])\\./routes/v${number}\\.ts\\1;`);
+  return new RegExp(`import \\{ v${number} \\} from (['"])\\./v${number}\\.ts\\1;`);
 }
 
 function replaceLine(source: string, pattern: RegExp, replace: (line: string) => string): string {

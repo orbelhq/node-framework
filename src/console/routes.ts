@@ -1,63 +1,63 @@
 /** The routes of a resource, by path: `{{model}}` stands for its name. */
 export const routesFiles: Readonly<Record<string, string>> = {
-  'src/routes/{{path}}.ts': `import { type App, pageOf, type Router } from '@orbel/framework';
+  'routes/{{path}}.ts': `import { type App, pageOf, type Router } from '@orbel/framework';
 
 import {
   CreateParams,
   ListParams,
   {{model}}Response,
-  {{models}}Handler,
+  {{models}}Controller,
   {{models}}Service,
   UpdateParams,
-} from '#modules/{{path}}';
+} from '#{{path}}';
 
 /**
  * The routes of the {{many}}.
- * A contract validates the input, types the handler and documents the route.
+ * A contract validates the input, types the controller and documents the route.
  */
 export function {{variable}}Routes(router: Router, app: App): void {
-  const handler = new {{models}}Handler(new {{models}}Service(app.database));
+  const controller = new {{models}}Controller(new {{models}}Service(app.database));
 
-  readRoutes(router, handler);
-  createRoute(router, handler);
-  changeRoutes(router, handler);
+  readRoutes(router, controller);
+  createRoute(router, controller);
+  changeRoutes(router, controller);
 }
 
-function readRoutes(router: Router, handler: {{models}}Handler): void {
+function readRoutes(router: Router, controller: {{models}}Controller): void {
   router.get(
     '/{{path}}',
     { summary: 'List the {{many}}', query: ListParams, returns: pageOf({{model}}Response) },
-    handler.list,
+    controller.list,
   );
   router.get(
     '/{{path}}/{id}',
     { summary: 'Show {{one}}', returns: {{model}}Response },
-    handler.show,
+    controller.show,
   );
 }
 
-function createRoute(router: Router, handler: {{models}}Handler): void {
+function createRoute(router: Router, controller: {{models}}Controller): void {
   router.post(
     '/{{path}}',
     { summary: 'Create {{one}}', body: CreateParams, returns: {{model}}Response },
-    handler.create,
+    controller.create,
   );
 }
 
-function changeRoutes(router: Router, handler: {{models}}Handler): void {
+function changeRoutes(router: Router, controller: {{models}}Controller): void {
   router.patch(
     '/{{path}}/{id}',
     { summary: 'Change {{one}}', body: UpdateParams, returns: {{model}}Response },
-    handler.update,
+    controller.update,
   );
   router.delete(
     '/{{path}}/{id}',
     { summary: 'Delete {{one}}' },
-    handler.delete,
+    controller.delete,
   );
 }
 `,
-  'src/routes/{{path}}.test.ts': `import { App, createConfig } from '@orbel/framework';
+  'routes/{{path}}.test.ts': `import { App, createConfig } from '@orbel/framework';
 import { type Client, client } from '@orbel/framework/testing';
 import { expect, test } from 'bun:test';
 

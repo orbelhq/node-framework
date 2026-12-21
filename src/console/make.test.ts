@@ -18,8 +18,8 @@ const build = (): never => {
 function projectWith(source: string, isInstalled = true): string {
   const root = mkdtempSync(join(tmpdir(), 'orbel-'));
 
-  mkdirSync(join(root, 'src/routes'), { recursive: true });
-  writeFileSync(join(root, 'src/routes/v1.ts'), source);
+  mkdirSync(join(root, 'routes'), { recursive: true });
+  writeFileSync(join(root, 'routes/v1.ts'), source);
 
   if (isInstalled) {
     symlinkSync(resolve('node_modules'), join(root, 'node_modules'));
@@ -40,33 +40,33 @@ test('a resource is written, formatted and served by version 1', async () => {
   const root = projectWith(version);
   const [code, said] = await runIn(root, words);
 
-  expect([code, said.split('\n').length]).toEqual([0, 13]);
-  expect(readFileSync(join(root, 'src/routes/v1.ts'), 'utf8')).toContain('productsRoutes(router, app)');
-  expect(readFileSync(join(root, 'src/modules/products/index.ts'), 'utf8')).toContain('export { ProductsService }');
+  expect([code, said.split('\n').length]).toEqual([0, 15]);
+  expect(readFileSync(join(root, 'routes/v1.ts'), 'utf8')).toContain('productsRoutes(router, app)');
+  expect(readFileSync(join(root, 'src/products/index.ts'), 'utf8')).toContain('export { ProductsService }');
 });
 
 test('a module that exists is never written again', async () => {
   const root = projectWith(version);
 
   await runIn(root, words);
-  writeFileSync(join(root, 'src/modules/products/index.ts'), 'mine');
+  writeFileSync(join(root, 'src/products/index.ts'), 'mine');
 
-  expect(await runIn(root, words)).toEqual([1, 'src/modules/products exists already: nothing was written.']);
-  expect(readFileSync(join(root, 'src/modules/products/index.ts'), 'utf8')).toBe('mine');
+  expect(await runIn(root, words)).toEqual([1, 'src/products exists already: nothing was written.']);
+  expect(readFileSync(join(root, 'src/products/index.ts'), 'utf8')).toBe('mine');
 });
 
 test('a version written in another way stays as it is, and the lines to add are shown', async () => {
   const root = projectWith('export const v1 = 1;\n');
   const [code, said] = await runIn(root, words);
 
-  expect([code, readFileSync(join(root, 'src/routes/v1.ts'), 'utf8')]).toEqual([0, 'export const v1 = 1;\n']);
-  expect(said).toContain('\nAdd these lines to src/routes/v1.ts:\nimport { productsRoutes } from');
+  expect([code, readFileSync(join(root, 'routes/v1.ts'), 'utf8')]).toEqual([0, 'export const v1 = 1;\n']);
+  expect(said).toContain('\nAdd these lines to routes/v1.ts:\nimport { productsRoutes } from');
 });
 
 test('a project without Prettier is told to format the files', async () => {
   expect(await runIn(projectWith(version, false), words)).toEqual([
     1,
-    expect.stringContaining('bunx prettier --write src'),
+    expect.stringContaining('bunx prettier --write .'),
   ]);
 });
 

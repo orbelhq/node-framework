@@ -1,6 +1,6 @@
-/** The files of the application layer of a resource, by path: `{{model}}` stands for its name. */
-export const applicationFiles: Readonly<Record<string, string>> = {
-  'application/{{file}}.ts': `import { {{inputImports}} } from '@orbel/framework/schema';
+/** The model, the params and the service of a resource, by path: `{{model}}` stands for its name. */
+export const moduleFiles: Readonly<Record<string, string>> = {
+  'params.ts': `import { {{inputImports}} } from '@orbel/framework/schema';
 
 /** What a request that creates {{one}} must give. */
 export const CreateParams = object({
@@ -18,15 +18,26 @@ export const ListParams = object({
 export type CreateParams = Infer<typeof CreateParams>;
 export type UpdateParams = Infer<typeof UpdateParams>;
 export type ListParams = Infer<typeof ListParams>;
-
-/** What is stored of {{one}}. */
+`,
+  '{{file}}.ts': `/** What is stored of {{one}}. The API shows it as a \`{{model}}Response\`, its public contract. */
 export interface {{model}} {
 {{types}}
 }
 `,
-  'application/{{file}}.test.ts': `import { expect, test } from 'bun:test';
+  '{{file}}.test.ts': `import { expect, test } from 'bun:test';
 
-import { CreateParams, ListParams, UpdateParams } from './{{file}}.ts';
+import { CreateParams } from './params.ts';
+import type { {{model}} } from './{{file}}.ts';
+
+test('what a valid request gives is stored as it is', () => {
+  const stored: {{model}} = { {{samples}} };
+
+  expect(CreateParams.check(stored)).toEqual({ value: stored });
+});
+`,
+  'params.test.ts': `import { expect, test } from 'bun:test';
+
+import { CreateParams, ListParams, UpdateParams } from './params.ts';
 
 const first = { {{samples}} };
 
@@ -45,9 +56,10 @@ test('a list is sorted by id unless it says otherwise', () => {
   expect(ListParams.check({})).toEqual({ value: { sort: 'id' } });
 });
 `,
-  'application/service.ts': `import type { Database, Page, PageRequest, Row, Table } from '@orbel/framework/database';
+  'service.ts': `import type { Database, Page, PageRequest, Row, Table } from '@orbel/framework/database';
 
-import type { CreateParams, ListParams, {{model}}, UpdateParams } from './{{file}}.ts';
+import type { CreateParams, ListParams, UpdateParams } from './params.ts';
+import type { {{model}} } from './{{file}}.ts';
 
 /**
  * Reads and changes the {{many}}. Every other module goes through it.
@@ -81,7 +93,7 @@ export class {{models}}Service {
   }
 }
 `,
-  'application/service.test.ts': `import { Database } from '@orbel/framework/database';
+  'service.test.ts': `import { Database } from '@orbel/framework/database';
 import { expect, test } from 'bun:test';
 
 import { {{models}}Service } from './service.ts';

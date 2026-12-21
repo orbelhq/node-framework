@@ -21,6 +21,6 @@ export function writeSources(root: string, files: ReadonlyMap<string, string>): 
   const { code } = runProcess(root, [process.execPath, prettier, '--write', ...files.keys()], 'pipe');
 
   if (code !== 0) {
-    throw new Error('The files are written, but Prettier did not format them. Run: bunx prettier --write src');
+    throw new Error('The files are written, but Prettier did not format them. Run: bunx prettier --write .');
   }
 }

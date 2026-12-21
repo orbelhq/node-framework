@@ -7,14 +7,14 @@ import { writeSources } from './files.ts';
 import { type Names, namesOf } from './names.ts';
 import { linesOf, register, resourceFiles } from './resource.ts';
 
-const version = 'src/routes/v1.ts';
+const version = 'routes/v1.ts';
 
 function check(root: string, { path }: Names): void {
   if (!existsSync(join(root, version))) {
     throw new Error(`There is no ${version} here: run the command at the root of the project.`);
   }
 
-  const present = [`src/modules/${path}`, `src/routes/${path}.ts`].find((written) => existsSync(join(root, written)));
+  const present = [`src/${path}`, `routes/${path}.ts`].find((written) => existsSync(join(root, written)));
 
   if (present !== undefined) {
     throw new Error(`${present} exists already: nothing was written.`);
