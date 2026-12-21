@@ -45,6 +45,7 @@ The contract of a route is written once: it validates the input, types the handl
 | Database    | SQLite, included in Node.js: tables without a migration while you design                           |
 | Middlewares | `cors({ origins })`, `throttle({ requests, seconds })`, `compress()`, and your own functions       |
 | Sessions    | Bearer tokens stored as hashes: `session: sessions` protects a route and types `session.values`    |
+| Cache       | `new Cache({ seconds: 60 }).read(key, load)`, in memory: one load per key at a time                |
 | OpenAPI     | The 3.1 document, on `/openapi.json`, and a page to read it on `/docs`, with `APP_DEBUG=true`      |
 | Tests       | `client(app).get('/v1/users')`, without a server                                                   |
 
