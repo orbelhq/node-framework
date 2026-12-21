@@ -1,5 +1,7 @@
+import type { z } from 'zod';
+
 import { PageOutput, PageQuery, parsePath, type Route } from '../routing/index.ts';
-import { isForm, type JsonSchema, type Schema } from '../schema/index.ts';
+import { hasFile, isObject, type JsonSchema, jsonSchemaOf, objectSchemaOf } from '../validation/index.ts';
 import type { Fields } from './message.ts';
 
 type Segment = ReturnType<typeof parsePath>[number];
@@ -19,8 +21,8 @@ const none: Properties = { properties: {}, required: [] };
 const messageHeaders = ['Content-Type', 'Content-Length', 'Transfer-Encoding', 'Accept', 'Accept-Encoding'];
 const conditions = ['If-Match', 'If-None-Match', 'If-Modified-Since', 'If-Unmodified-Since', 'Range'];
 
-function propertiesOf(schema: Schema<unknown> | undefined): Properties {
-  return { ...none, ...(schema?.jsonSchema() as Partial<Properties> | undefined) };
+function propertiesOf(schema: z.ZodType | undefined): Properties {
+  return { ...none, ...(schema && objectSchemaOf(schema)) };
 }
 
 function pathProperties(segments: readonly Segment[]): Properties {
@@ -140,11 +142,13 @@ export class Tool {
   }
 }
 
-function isPlain(body: Schema<unknown>): boolean {
-  return !isForm(body) && body.jsonSchema()['type'] === 'object';
+function isPlain(body: z.ZodType): boolean {
+  const json = jsonSchemaOf(body, 'input');
+
+  return isObject(json) && !hasFile(json);
 }
 
-function bodyProperties(name: string, body: Schema<unknown> | undefined): Properties {
+function bodyProperties(name: string, body: z.ZodType | undefined): Properties {
   if (body && !isPlain(body)) {
     throw new TypeError(`The tool ${name} needs a body that is an object, without a file.`);
   }

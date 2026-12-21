@@ -10,6 +10,7 @@ test('the module routing exports these names and no other', () => {
     'RouteTree',
     'Router',
     'created',
+    'outputSchema',
     'pageOf',
     'parsePath',
     'readParams',

@@ -1,14 +1,16 @@
 import { createHash, randomBytes } from 'node:crypto';
 
+import type { z } from 'zod';
+
 import type { Database, Row, Table } from '../database/index.ts';
 import { Problem } from '../problem/index.ts';
 import type { Authenticator } from '../routing/index.ts';
-import type { Schema } from '../schema/index.ts';
+import { check } from '../validation/index.ts';
 
 /** What a session holds, and how long it lasts. */
 export interface SessionOptions<T> {
   /** The values of a session, such as the id of an account. */
-  readonly values: Schema<T>;
+  readonly values: z.ZodType<T>;
   /** Seconds a session lasts, 2 hours by default. */
   readonly seconds?: number;
   /** The table of the sessions, `sessions` by default. Give each kind its own: a token then opens only its kind. */
@@ -75,7 +77,7 @@ export class Sessions<T> implements Authenticator<Session<T>> {
     const expires = Date.now() + this.#options.seconds * 1000;
 
     this.#sweep();
-    this.#table.create({ hash: hashOf(token), expires, values: this.#options.values.shape(values) });
+    this.#table.create({ hash: hashOf(token), expires, values: this.#options.values.parse(values) });
 
     return token;
   }
@@ -116,9 +118,9 @@ export class Sessions<T> implements Authenticator<Session<T>> {
 
   // The values were stored by an older version of the API, perhaps with another schema.
   #open({ id, values }: Row<StoredSession>): Session<T> | undefined {
-    const outcome = this.#options.values.check(values);
+    const { success, data: opened } = check(this.#options.values, values);
 
-    return 'issues' in outcome ? undefined : { id, values: outcome.value };
+    return success ? { id, values: opened } : undefined;
   }
 
   // Every session lasts as long as the others: the oldest ids expire first.

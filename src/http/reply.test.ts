@@ -1,13 +1,13 @@
 import { expect, test } from 'bun:test';
+import { z } from 'zod';
 
 import { Page } from '../database/index.ts';
 import { Problem } from '../problem/index.ts';
 import { type AnyContext, pageOf, Reply, type Route } from '../routing/index.ts';
-import { integer, object } from '../schema/index.ts';
 import { entityTag } from './etag.ts';
 import { envelope, jsonResponse, problemResponse, toResponse } from './reply.ts';
 
-const User = object({ id: integer() });
+const User = z.object({ id: z.int() });
 const show: Route = { method: 'GET', path: '/users/{id}', contract: { returns: User }, handle: String };
 
 function contextWith(headers: Record<string, string> = {}): AnyContext {

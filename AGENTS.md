@@ -87,7 +87,7 @@ These cannot be checked by a tool; the reviewer refuses the pull request.
   | `problem`    | The errors that a client may read (RFC 9457)                                                 |
   | `headers`    | The headers set on a response, the tags of its encodings                                     |
   | `cache`      | The results of slow work, kept in memory                                                     |
-  | `schema`     | The schemas: one description for the type, the validation and the JSON Schema of a value     |
+  | `validation` | What Zod does not say: the sentences of the errors, the JSON Schema of a route, typed texts  |
   | `config`     | The settings of the environment, the log, the trusted proxies                                |
   | `database`   | The tables, JSON documents in SQLite, and their pages                                        |
   | `routing`    | The contract of a route, its typed context, the router and the tree that finds a route       |
@@ -101,10 +101,11 @@ These cannot be checked by a tool; the reviewer refuses the pull request.
   | `testing`    | A client without a server                                                                    |
   | `console`    | The command `orbel` of a project: it describes, checks, serves and writes the API            |
 
-- Projects import `@orbel/framework`, `/schema`, `/database`, `/testing` and `/console` (`exports` of `package.json`). The package
+- Projects import `@orbel/framework`, `/database`, `/testing` and `/console` (`exports` of `package.json`). The package
   holds JavaScript, as Node.js does not strip the types of a dependency.
 - No global mutable state: everything hangs off the application object.
 - Node.js built-ins first (`node:` imports); a runtime dependency needs a reason that the pull request states.
+- The schemas are those of Zod, a peer dependency: the project and the core share one copy. Never wrap or hide them.
 - Export only what a project uses. An exported name cannot change in a minor release; a breaking change goes to
   `main`.
 

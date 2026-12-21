@@ -1,10 +1,11 @@
 import { expect, test } from 'bun:test';
+import { z } from 'zod';
 
 import { pageOf, type Route } from '../routing/index.ts';
-import { file, form, integer, object, string } from '../schema/index.ts';
+import { jsonSchemaOf } from '../validation/index.ts';
 import { openApiDocument } from './openapi.ts';
 
-const User = object({ id: integer(), name: string() });
+const User = z.object({ id: z.int(), name: z.string() });
 const problem = { $ref: '#/components/responses/Problem' };
 
 function operationOf(route: Omit<Route, 'handle'>): unknown {
@@ -23,7 +24,7 @@ test('the document names the API, and holds the schema of its problems', () => {
 });
 
 test('a list describes its filters, its page and its meta', () => {
-  const contract = { summary: 'List the users', query: object({ name: string() }), returns: pageOf(User) };
+  const contract = { summary: 'List the users', query: z.object({ name: z.string() }), returns: pageOf(User) };
   const operation = operationOf({ method: 'GET', path: '/v1/users', contract });
 
   expect(operation).toMatchObject({
@@ -47,17 +48,17 @@ test('a change describes its path, its body and its value', () => {
       { name: 'id', in: 'path', required: true, schema: { type: 'integer' } },
       { name: 'slug', in: 'path', required: true, schema: { type: 'string' } },
     ],
-    requestBody: { required: true, content: { 'application/json': { schema: User.partial().jsonSchema() } } },
+    requestBody: { required: true, content: { 'application/json': { schema: jsonSchemaOf(User.partial(), 'input') } } },
     responses: { 200: { description: 'Success' }, 400: problem, 404: problem, 422: problem },
   });
 });
 
 test('a form with a file is multipart', () => {
-  const body = form({ photo: file() });
+  const body = z.object({ photo: z.file() });
   const operation = operationOf({ method: 'POST', path: '/v1/photos', contract: { body } });
 
   expect(operation).toHaveProperty(['requestBody', 'content'], {
-    'multipart/form-data': { schema: body.jsonSchema() },
+    'multipart/form-data': { schema: jsonSchemaOf(body, 'input') },
   });
 });
 

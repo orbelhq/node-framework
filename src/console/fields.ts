@@ -16,7 +16,7 @@ export interface Field extends FieldType {
 }
 
 function text(input: string, samples: FieldType['samples']): FieldType {
-  return { type: 'string', input, output: 'string()', samples };
+  return { type: 'string', input, output: 'z.string()', samples };
 }
 
 function plain(type: string, schema: string, samples: FieldType['samples']): FieldType {
@@ -24,18 +24,15 @@ function plain(type: string, schema: string, samples: FieldType['samples']): Fie
 }
 
 const types: ReadonlyMap<string, FieldType> = new Map([
-  ['string', text('string().max(255)', ["'First'", "'Second'"])],
-  ['email', text('string().email()', ["'first@example.com'", "'second@example.com'"])],
-  ['url', text('string().url()', ["'https://example.com/first'", "'https://example.com/second'"])],
-  [
-    'uuid',
-    text('string().uuid()', ["'0b0e7c1e-52b1-4a50-9d0e-0c5d5c9f0a01'", "'0b0e7c1e-52b1-4a50-9d0e-0c5d5c9f0a02'"]),
-  ],
-  ['date', text('string().date()', ["'2026-01-01'", "'2026-01-02'"])],
-  ['datetime', text('string().datetime()', ["'2026-01-01T00:00:00Z'", "'2026-01-02T00:00:00Z'"])],
-  ['integer', plain('number', 'integer()', ['1', '2'])],
-  ['number', plain('number', 'number()', ['1.5', '2.5'])],
-  ['boolean', plain('boolean', 'boolean()', ['true', 'false'])],
+  ['string', text('z.string().min(1).max(255)', ["'First'", "'Second'"])],
+  ['email', text('z.email().max(254)', ["'first@example.com'", "'second@example.com'"])],
+  ['url', text('z.httpUrl()', ["'https://example.com/first'", "'https://example.com/second'"])],
+  ['uuid', text('z.uuid()', ["'0b0e7c1e-52b1-4a50-9d0e-0c5d5c9f0a01'", "'0b0e7c1e-52b1-4a50-9d0e-0c5d5c9f0a02'"])],
+  ['date', text('z.iso.date()', ["'2026-01-01'", "'2026-01-02'"])],
+  ['datetime', text('z.iso.datetime({ offset: true })', ["'2026-01-01T00:00:00Z'", "'2026-01-02T00:00:00Z'"])],
+  ['integer', plain('number', 'z.int()', ['1', '2'])],
+  ['number', plain('number', 'z.number()', ['1.5', '2.5'])],
+  ['boolean', plain('boolean', 'z.boolean()', ['true', 'false'])],
 ]);
 
 function parseField(written: string): Field {

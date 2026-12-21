@@ -14,10 +14,10 @@ import {
   Router,
   RouteTree,
 } from '../routing/index.ts';
-import type { JsonSchema } from '../schema/index.ts';
+import type { JsonSchema } from '../validation/index.ts';
 import { chain, Link } from './chain.ts';
 import { compress } from './compress.ts';
-import { readContext } from './context.ts';
+import { ContextReader } from './context.ts';
 import { answerError } from './failure.ts';
 import { addDefaultHeaders, requestId } from './headers.ts';
 import { answerMcp } from './mcp.ts';
@@ -86,7 +86,10 @@ export class App {
   }
 
   #add(route: Route): void {
-    const endpoint = this.#link<RoutedExchange>((exchange) => this.#handle(route, exchange));
+    const context = new ContextReader(route);
+    const endpoint = this.#link<RoutedExchange>(async ({ params, ...exchange }) =>
+      answerRoute(route, await context.read(exchange, params)),
+    );
 
     this.#tree.add(route, chain(route.contract.use ?? [], endpoint));
     this.#routes.push(route);
@@ -160,16 +163,14 @@ export class App {
       : answerUnrouted(method, [...endpoints.keys()]);
   }
 
-  async #handle(route: Route, { params, ...exchange }: RoutedExchange): Promise<Response> {
-    const context = await readContext(route, exchange, params);
-
-    return toResponse(route, context, await route.handle(context));
-  }
-
   /** Closes the database, once the last request is answered. */
   close(): void {
     this.database.close();
   }
+}
+
+async function answerRoute(route: Route, context: AnyContext): Promise<Response> {
+  return toResponse(route, context, await route.handle(context));
 }
 
 function uncached(document: unknown): Response {

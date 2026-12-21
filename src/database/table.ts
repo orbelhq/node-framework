@@ -23,6 +23,13 @@ export interface Selection<T> {
   readonly sort?: (keyof Row<T> & string) | `-${keyof Row<T> & string}` | undefined;
 }
 
+/** The fields to change. An `undefined` one is left as it is, as a field the client did not send. */
+export type Changes<T> = { readonly [Name in keyof T]?: T[Name] | undefined };
+
+function sentOf(changes: object): object {
+  return Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined));
+}
+
 interface Statements {
   readonly find: StatementSync;
   readonly insert: StatementSync;
@@ -111,7 +118,7 @@ export class Table<T extends object> {
   }
 
   /** Changes the fields given and keeps the others. Throws as `find` and `create` do. */
-  update(id: number, changes: Partial<T>): Row<T> {
+  update(id: number, changes: Changes<T>): Row<T> {
     return this.#connection.transaction(() => this.#change(id, changes));
   }
 
@@ -120,8 +127,8 @@ export class Table<T extends object> {
     this.#present(id, this.#statements.remove.get(id));
   }
 
-  #change(id: number, changes: Partial<T>): Row<T> {
-    const document = JSON.stringify({ ...this.find(id), ...changes, id: undefined });
+  #change(id: number, changes: Changes<T>): Row<T> {
+    const document = JSON.stringify({ ...this.find(id), ...sentOf(changes), id: undefined });
 
     return this.#write(() => this.#present(id, this.#statements.replace.get(document, id)));
   }

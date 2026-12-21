@@ -3,16 +3,16 @@ import { createServer, type IncomingMessage, request as sendRequest } from 'node
 import type { AddressInfo } from 'node:net';
 import { text } from 'node:stream/consumers';
 import { afterAll, expect, test } from 'bun:test';
+import { z } from 'zod';
 
 import { type Config, createConfig, Logger } from '../config/index.ts';
 import { App } from '../http/index.ts';
 import { Problem } from '../problem/index.ts';
 import { created, type Router } from '../routing/index.ts';
-import { object, string } from '../schema/index.ts';
 import { createListener, isLoopback } from './listener.ts';
 
 const lines: string[] = [];
-const Note = object({ text: string() });
+const Note = z.object({ text: z.string() });
 
 function cutStream(): ReadableStream {
   return new ReadableStream({ pull: () => Promise.reject(new Error('cut')) });

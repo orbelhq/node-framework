@@ -7,11 +7,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- Schemas (`@orbel/framework/schema`): one description gives the TypeScript type, the validation and the JSON Schema.
-- Files: `body: form({ title: string(), photo: file().types('image/png').max(5 << 20) })`, a standard `File` in the
-  handler, read in memory up to 10 MB.
-- Typed routes: the contract of a route validates its query and its body, types its handler, keeps its response to the
-  declared fields and documents it. Versions, groups, `Accept-Version`, `Deprecation` and `Sunset`.
+- Validation with Zod 4: one schema gives the TypeScript type, the check and the JSON Schema. The errors are sentences by
+  field, and the texts of a query string are read as the types of the schema.
+- Files: `body: z.object({ title: z.string(), photo: z.file().mime(['image/png']).max(5 << 20) })`, a standard `File`
+  in the handler. The whole form is read in memory, up to 10 MB.
+- Typed routes: the contract of a route validates its query, its body and its response, types its handler and documents
+  it. Only the declared fields are sent. Versions, groups, `Accept-Version`, `Deprecation` and `Sunset`.
 - Problem details (RFC 9457) for every error, `ETag`, `If-None-Match`, `If-Match`, `HEAD`, `OPTIONS` and `405`.
 - Tables in SQLite (`@orbel/framework/database`): JSON documents, unique fields, filters, sorts, pages, transactions.
 - Middlewares: `cors` and `throttle`.

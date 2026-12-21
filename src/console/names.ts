@@ -27,7 +27,6 @@ const taken = [
   'CreateParams',
   'Database',
   'Index',
-  'Infer',
   'ListParams',
   'Page',
   'PageRequest',

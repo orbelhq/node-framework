@@ -1,12 +1,14 @@
 import { expect, test } from 'bun:test';
+import { z } from 'zod';
 
 import { type Contract, pageOf, type Route } from '../routing/index.ts';
-import { array, type Fields, file, form, integer, object, string } from '../schema/index.ts';
 import { ArgumentError, Tool } from './tool.ts';
 
-const User = object({ id: integer(), name: string() });
+const User = z.object({ id: z.int(), name: z.string() });
+const query = z.object({ q: z.string().optional() });
+const body = User.pick({ name: true });
 
-function toolOf(route: string, contract: Contract<Fields, unknown, unknown, unknown> = {}): Tool {
+function toolOf(route: string, contract: Contract<unknown, unknown, unknown, unknown> = {}): Tool {
   const [method, path] = route.split(' ') as [Route['method'], string];
 
   return new Tool({ method, path, contract, handle: String });
@@ -18,8 +20,8 @@ const origin = new Request('http://localhost:8000/mcp', {
 });
 
 test('a tool shows its path, its query and its body as one object', () => {
-  const contract = { summary: 'Change', query: object({ q: string().optional() }), body: object({ name: string() }) };
-  const tool = toolOf('PUT /v1/users/{id}/tags/{slug}', { ...contract, returns: User });
+  const contract = { summary: 'Change', query, body };
+  const tool = toolOf('PUT /v1/users/{id}/tags/{slug}', contract);
 
   expect(tool.describe()).toEqual({
     name: 'put_v1_users_id_tags_slug',
@@ -29,8 +31,8 @@ test('a tool shows its path, its query and its body as one object', () => {
       properties: {
         id: { type: 'integer', minimum: 0 },
         slug: { type: 'string' },
-        q: { type: 'string', minLength: 1 },
-        name: { type: 'string', minLength: 1 },
+        q: { type: 'string' },
+        name: { type: 'string' },
       },
       required: ['id', 'slug', 'name'],
     },
@@ -47,7 +49,10 @@ test('a tool that lists takes a page', () => {
 });
 
 test('a call becomes the request of its route, with the credentials of the client', async () => {
-  const contract = { query: object({ tag: array(string()), rank: integer() }), body: object({ name: string() }) };
+  const contract = {
+    query: z.object({ tag: z.array(z.string()), rank: z.int() }),
+    body: z.object({ name: z.string() }),
+  };
   const given = { slug: 'a/é?', tag: ['b', 'c&d'], rank: 2, name: 'Ada', other: 1 };
   const request = toolOf('POST /v1/x/{slug}', contract).toRequest(origin, given);
 
@@ -80,8 +85,8 @@ test.each([
 });
 
 test.each([
-  ['a file', { body: form({ photo: file() }) }, 'needs a body that is an object'],
-  ['a list', { body: array(User) }, 'needs a body that is an object'],
+  ['a file', { body: z.object({ photo: z.file() }) }, 'needs a body that is an object'],
+  ['a list', { body: z.array(User) }, 'needs a body that is an object'],
   ['a name taken by the path', { body: User }, 'two arguments of the same name'],
 ])('a route with %s cannot be a tool', (_case, contract, message) => {
   const declare = (): unknown => toolOf('POST /v1/users/{id}', contract).describe();

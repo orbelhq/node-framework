@@ -1,66 +1,49 @@
 import type { PageRequest } from '../database/index.ts';
-import { Problem } from '../problem/index.ts';
-import { type AnyContext, type Exchange, type Output, PageOutput, PageQuery, type Route } from '../routing/index.ts';
-import { isForm, messagesByField, type Outcome, type Schema } from '../schema/index.ts';
-import { readJson } from './body.ts';
+import { type AnyContext, type Exchange, type Output, PageOutput, type Route } from '../routing/index.ts';
 import { checkTag, entityTag } from './etag.ts';
-import { invalid } from './failure.ts';
-import { readForm } from './form.ts';
+import { BodyReader, QueryReader, readPage } from './input.ts';
 import { envelope } from './reply.ts';
 
-// The input itself has the wrong shape: a list in place of an object, which no field can explain.
-function malformed({ message }: { readonly message: string }): Problem {
-  return new Problem(400, `The request body ${message}.`);
-}
+const firstPage: PageRequest = { number: 1, size: 20 };
 
-function accept<T>(outcome: Outcome<T>): T {
-  if ('value' in outcome) {
-    return outcome.value;
+/** Makes the context of a route from each request, as its contract describes its input. */
+export class ContextReader {
+  readonly #contract: Route['contract'];
+  readonly #query: QueryReader | undefined;
+  readonly #body: BodyReader | undefined;
+
+  constructor({ contract }: Route) {
+    this.#contract = contract;
+    this.#query = contract.query && new QueryReader(contract.query);
+    this.#body = contract.body && new BodyReader(contract.body);
   }
 
-  const whole = outcome.issues.find(({ path }) => path === '');
+  /** What the handler receives. Throws the problem of an input that the contract refuses. */
+  async read(exchange: Exchange, params: AnyContext['params']): Promise<AnyContext> {
+    const { request, url } = exchange;
+    const session = this.#contract.session?.authenticate(request);
 
-  throw whole ? malformed(whole) : invalid(messagesByField(outcome.issues));
-}
-
-function readQuery({ contract: { query } }: Route, { searchParams }: URL): unknown {
-  return query && accept(query.check(query.readFields((name) => searchParams.getAll(name))));
-}
-
-function receive(schema: Schema<unknown>, request: Request): Promise<unknown> {
-  return isForm(schema) ? readForm(request, schema) : readJson(request);
-}
-
-async function readBody(schema: Schema<unknown> | undefined, request: Request): Promise<unknown> {
-  return schema && accept(schema.check(await receive(schema, request)));
-}
-
-function readPage({ contract }: Route, { searchParams }: URL): PageRequest {
-  const paged = contract.returns instanceof PageOutput;
-  const outcome = PageQuery.check(PageQuery.readFields((name) => (paged ? searchParams.getAll(name) : [])));
-
-  if ('issues' in outcome) {
-    throw new Problem(400, Object.values(messagesByField(outcome.issues)).flat().join(' '));
+    return {
+      ...exchange,
+      params,
+      session,
+      ...(await this.#readInput(exchange)),
+      location: (id) => `${url.pathname.replace(/\/$/, '')}/${encodeURIComponent(id)}`,
+      checkPrecondition: <T>(output: Output<T>, current: T) => {
+        checkTag(request.headers, entityTag(envelope(output, current)));
+      },
+    };
   }
 
-  return { number: outcome.value.page, size: outcome.value.per_page };
-}
+  // One after the other: a query that is refused leaves the body unread.
+  async #readInput({ request, url }: Exchange): Promise<Pick<AnyContext, 'query' | 'page' | 'body'>> {
+    const query = await this.#query?.read(url);
+    const page = await this.#readPage(url);
 
-/** What the handler of the route receives. Throws the problem of an input that its contract refuses. */
-export async function readContext(route: Route, exchange: Exchange, params: AnyContext['params']): Promise<AnyContext> {
-  const { request, url } = exchange;
-  const session = route.contract.session?.authenticate(request);
+    return { query, page, body: await this.#body?.read(request) };
+  }
 
-  return {
-    ...exchange,
-    params,
-    session,
-    query: readQuery(route, url),
-    page: readPage(route, url),
-    body: await readBody(route.contract.body, request),
-    location: (id) => `${url.pathname.replace(/\/$/, '')}/${encodeURIComponent(id)}`,
-    checkPrecondition: <T>(output: Output<T>, current: T) => {
-      checkTag(request.headers, entityTag(envelope(output, current)));
-    },
-  };
+  #readPage(url: URL): PageRequest | Promise<PageRequest> {
+    return this.#contract.returns instanceof PageOutput ? readPage(url) : firstPage;
+  }
 }

@@ -1,13 +1,7 @@
-import type { Page, PageRequest } from '../database/index.ts';
-import {
-  type Fields,
-  integer,
-  type JsonSchema,
-  object,
-  type ObjectOf,
-  type ObjectSchema,
-  type Schema,
-} from '../schema/index.ts';
+import type { z } from 'zod';
+
+import type { PageRequest } from '../database/index.ts';
+import type { Output } from './output.ts';
 import type { PathParams } from './path.ts';
 
 /** The methods a route answers. `HEAD` runs the `GET` route, and `OPTIONS` answers by itself. */
@@ -28,12 +22,6 @@ export type Next = () => Promise<Response>;
 
 /** Runs around the routes: answers by itself, or changes the response of `next()`. An error it throws is answered. */
 export type Middleware = (exchange: Exchange, next: Next) => Response | Promise<Response>;
-
-/** What a route answers: a schema, or a page of one. Only the fields it declares are sent. */
-export interface Output<T> {
-  jsonSchema(): JsonSchema;
-  shape(value: T): unknown;
-}
 
 /** Finds who sends a request, before its input is read. Throws a `401` for a request without valid credentials. */
 export interface Authenticator<Session> {
@@ -66,13 +54,13 @@ export interface Context<Params = unknown, Query = unknown, Body = unknown, Sess
 export type AnyContext = Context<Readonly<Record<string, string | number>>>;
 
 /** The contract of a route: what it reads and what it answers, validated, typed and documented from one place. */
-export interface Contract<Query extends Fields, Body, Returned, Session = undefined> {
+export interface Contract<Query, Body, Returned, Session = undefined> {
   /** Names the operation in the OpenAPI document. */
   readonly summary?: string;
-  /** The query string. */
-  readonly query?: ObjectSchema<Query>;
-  /** The JSON body, or a `form` that carries files. */
-  readonly body?: Schema<Body>;
+  /** The query string, an object: each text is read as the type of its field. */
+  readonly query?: z.ZodType<Query, Readonly<Record<string, unknown>>>;
+  /** The JSON body. One with a `z.file()` in its fields is a form, `multipart/form-data`, up to 10 MB. */
+  readonly body?: z.ZodType<Body>;
   /** The value in `data`; without it the route answers `204`. */
   readonly returns?: Output<Returned>;
   /** Who may call the route: any other request answers `401`. */
@@ -103,45 +91,17 @@ export function created<T>(location: string, value: T): Reply<T> {
 export type Answer<T> = T | Reply<T> | Response;
 
 /** Answers the requests of a route. */
-export type Handler<Path extends string, Query extends Fields, Body, Returned, Session = undefined> = (
-  context: Context<PathParams<Path>, ObjectOf<Query>, Body, Session>,
+export type Handler<Path extends string, Query, Body, Returned, Session = undefined> = (
+  context: Context<PathParams<Path>, Query, Body, Session>,
 ) => Answer<Returned> | Promise<Answer<Returned>>;
 
 /** A route once declared, its types checked and forgotten. */
 export interface Route {
   readonly method: Method;
   readonly path: string;
-  readonly contract: Contract<Fields, unknown, unknown, unknown>;
+  readonly contract: Contract<unknown, unknown, unknown, unknown>;
   handle(context: AnyContext): unknown;
 }
-
-/** Shows a page, each of its rows with its declared fields only. */
-export class PageOutput<T> implements Output<Page<T>> {
-  readonly #row: Output<T>;
-
-  constructor(row: Output<T>) {
-    this.#row = row;
-  }
-
-  jsonSchema(): JsonSchema {
-    return { type: 'array', items: this.#row.jsonSchema() };
-  }
-
-  shape(page: Page<T>): unknown {
-    return page.rows.map((row) => this.#row.shape(row));
-  }
-}
-
-/** A page of values, answered in `data` with its position in `meta`: `returns: pageOf(UserResponse)`. */
-export function pageOf<T>(row: Output<T>): PageOutput<T> {
-  return new PageOutput(row);
-}
-
-/** The query of a page. The bounds keep the offset an integer that the database holds. */
-export const PageQuery = object({
-  page: integer().min(1).max(1_000_000_000).default(1),
-  per_page: integer().min(1).max(100).default(20),
-});
 
 const successes: Readonly<Record<string, number>> = { POST: 201 };
 
