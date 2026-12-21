@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 
+import { resourceTag } from '../headers/index.ts';
 import { Problem } from '../problem/index.ts';
 
 /** The strong `ETag` of a body: the first 128 bits of its SHA-256. */
@@ -7,9 +8,10 @@ export function entityTag(body: string): string {
   return `"${createHash('sha256').update(body).digest().subarray(0, 16).toString('base64url')}"`;
 }
 
-// A list of tags such as `"abc", W/"def"`, or `*`. Text that is no tag is skipped.
+// A list of tags such as `"abc", W/"def"`, or `*`. Text that is no tag is skipped, and the tag
+// of a compressed body names its resource.
 function listedTags(header: string | null): readonly string[] {
-  return header?.match(/(W\/)?"[^"]*"|\*/g) ?? [];
+  return (header?.match(/(W\/)?"[^"]*"|\*/g) ?? []).map(resourceTag);
 }
 
 /** Whether `If-None-Match` names the tag. The comparison is weak (RFC 9110 §13.1.2): `W/` does not count. */
