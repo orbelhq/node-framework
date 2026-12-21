@@ -1,10 +1,11 @@
 import type { PageRequest } from '../database/index.ts';
 import { Problem } from '../problem/index.ts';
 import { type AnyContext, type Exchange, type Output, PageOutput, PageQuery, type Route } from '../routing/index.ts';
-import { messagesByField, type Outcome, type Schema } from '../schema/index.ts';
+import { isForm, messagesByField, type Outcome, type Schema } from '../schema/index.ts';
 import { readJson } from './body.ts';
 import { checkTag, entityTag } from './etag.ts';
 import { invalid } from './failure.ts';
+import { readForm } from './form.ts';
 import { envelope } from './reply.ts';
 
 // The input itself has the wrong shape: a list in place of an object, which no field can explain.
@@ -26,8 +27,12 @@ function readQuery({ contract: { query } }: Route, { searchParams }: URL): unkno
   return query && accept(query.check(query.readFields((name) => searchParams.getAll(name))));
 }
 
+function receive(schema: Schema<unknown>, request: Request): Promise<unknown> {
+  return isForm(schema) ? readForm(request, schema) : readJson(request);
+}
+
 async function readBody(schema: Schema<unknown> | undefined, request: Request): Promise<unknown> {
-  return schema && accept(schema.check(await readJson(request)));
+  return schema && accept(schema.check(await receive(schema, request)));
 }
 
 function readPage({ contract }: Route, { searchParams }: URL): PageRequest {

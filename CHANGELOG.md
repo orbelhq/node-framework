@@ -8,6 +8,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 ### Added
 
 - Schemas (`@orbel/framework/schema`): one description gives the TypeScript type, the validation and the JSON Schema.
+- Files: `body: form({ title: string(), photo: file().types('image/png').max(5 << 20) })`, a standard `File` in the
+  handler, read in memory up to 10 MB.
 - Typed routes: the contract of a route validates its query and its body, types its handler, keeps its response to the
   declared fields and documents it. Versions, groups, `Accept-Version`, `Deprecation` and `Sunset`.
 - Problem details (RFC 9457) for every error, `ETag`, `If-None-Match`, `If-Match`, `HEAD`, `OPTIONS` and `405`.

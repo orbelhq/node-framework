@@ -1,4 +1,4 @@
-import { type Issue, type JsonSchema, type Outcome, refuseType, Schema } from './schema.ts';
+import { type Issue, type JsonSchema, type Outcome, refuseType, Schema, type Sent } from './schema.ts';
 import { applyRules, type Rule, type ScalarDefinition, withRule } from './scalar.ts';
 import { valueOf, within } from './outcome.ts';
 
@@ -35,9 +35,9 @@ export class ArraySchema<T> extends Schema<readonly T[]> {
     return { ...this.#definition.json, items: this.#element.jsonSchema() };
   }
 
-  /** Every text of a repeated key: `?tag=a&tag=b`. */
-  override read(texts: readonly string[]): unknown {
-    return texts.map((text) => this.#element.read([text]));
+  /** Every value of a repeated key: `?tag=a&tag=b`. */
+  override read(sent: readonly Sent[]): unknown {
+    return sent.map((value) => this.#element.read([value]));
   }
 
   override shape(value: readonly T[]): unknown {

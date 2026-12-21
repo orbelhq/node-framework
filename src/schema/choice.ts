@@ -1,4 +1,5 @@
 import { ScalarSchema } from './scalar.ts';
+import { firstOf, type Sent } from './schema.ts';
 
 const booleanTexts = new Map([
   ['true', true],
@@ -15,11 +16,11 @@ export class BooleanSchema extends ScalarSchema<boolean> {
     return typeof value === 'boolean';
   }
 
-  /** `true`, `1`, `false` or `0`; any other text stays a text, which the check refuses. */
-  override read(texts: readonly string[]): unknown {
-    const [text = ''] = texts;
+  /** `true`, `1`, `false` or `0`; anything else stays as it is, which the check refuses. */
+  override read(sent: readonly Sent[]): unknown {
+    const value = firstOf(sent);
 
-    return booleanTexts.get(text) ?? text;
+    return typeof value === 'string' ? (booleanTexts.get(value) ?? value) : value;
   }
 }
 

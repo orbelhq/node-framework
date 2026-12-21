@@ -68,7 +68,7 @@ export interface Contract<Query extends Fields, Body, Returned, Session = undefi
   readonly summary?: string;
   /** The query string. */
   readonly query?: ObjectSchema<Query>;
-  /** The JSON body. */
+  /** The JSON body, or a `form` that carries files. */
   readonly body?: Schema<Body>;
   /** The value in `data`; without it the route answers `204`. */
   readonly returns?: Output<Returned>;

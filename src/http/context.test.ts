@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 
 import { type AnyContext, pageOf, type Route } from '../routing/index.ts';
-import { array, integer, object, string } from '../schema/index.ts';
+import { array, file, form, integer, object, string } from '../schema/index.ts';
 import { readContext } from './context.ts';
 import { entityTag } from './etag.ts';
 
@@ -81,4 +81,14 @@ test('a precondition is checked on the resource as a GET shows it', async () => 
 
   checkPrecondition(User, stored);
   expect(checkOther).toThrow('If-Match does not name the current version');
+});
+
+test('a form is read with its files', async () => {
+  const sent = new FormData();
+
+  sent.append('photo', new File(['abc'], 'a.png'));
+
+  const context = await read({ body: form({ photo: file() }) }, '/photos', { method: 'POST', body: sent });
+
+  expect(context.body).toMatchObject({ photo: { name: 'a.png', size: 3 } });
 });

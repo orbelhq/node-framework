@@ -1,4 +1,4 @@
-import type { JsonSchema } from './schema.ts';
+import { firstOf, type JsonSchema, type Sent } from './schema.ts';
 import { type Rule, ScalarSchema, withRule } from './scalar.ts';
 
 const decimalPattern = /^-?\d+(\.\d+)?$/;
@@ -11,11 +11,11 @@ export class NumberSchema extends ScalarSchema<number> {
     return Number.isFinite(value);
   }
 
-  /** The number written in decimal; any other text stays a text, which the check refuses. */
-  override read(texts: readonly string[]): unknown {
-    const [text = ''] = texts;
+  /** The number written in decimal; anything else stays as it is, which the check refuses. */
+  override read(sent: readonly Sent[]): unknown {
+    const value = firstOf(sent);
 
-    return decimalPattern.test(text) ? Number(text) : text;
+    return typeof value === 'string' && decimalPattern.test(value) ? Number(value) : value;
   }
 
   #with(rule: Rule<number>, json: JsonSchema): this {

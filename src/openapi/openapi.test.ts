@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 
 import { pageOf, type Route } from '../routing/index.ts';
-import { integer, object, string } from '../schema/index.ts';
+import { file, form, integer, object, string } from '../schema/index.ts';
 import { openApiDocument } from './openapi.ts';
 
 const User = object({ id: integer(), name: string() });
@@ -49,6 +49,15 @@ test('a change describes its path, its body and its value', () => {
     ],
     requestBody: { required: true, content: { 'application/json': { schema: User.partial().jsonSchema() } } },
     responses: { 200: { description: 'Success' }, 400: problem, 404: problem, 422: problem },
+  });
+});
+
+test('a form with a file is multipart', () => {
+  const body = form({ photo: file() });
+  const operation = operationOf({ method: 'POST', path: '/v1/photos', contract: { body } });
+
+  expect(operation).toHaveProperty(['requestBody', 'content'], {
+    'multipart/form-data': { schema: body.jsonSchema() },
   });
 });
 

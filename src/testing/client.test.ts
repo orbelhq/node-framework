@@ -34,3 +34,14 @@ test('a body is sent as JSON', async () => {
   expect(await (await api.put('/a', [])).json()).toEqual(['PUT', '/a', type, null, '[]']);
   expect(await (await api.patch('/a', null)).json()).toEqual(['PATCH', '/a', type, null, 'null']);
 });
+
+test('a form is sent as it is', async () => {
+  const form = new FormData();
+
+  form.append('a', 'b');
+
+  const [, , type, , body] = (await (await client(echo()).post('/a', form)).json()) as readonly string[];
+
+  expect(type).toStartWith('multipart/form-data; boundary=');
+  expect(body).toContain('name="a"');
+});
