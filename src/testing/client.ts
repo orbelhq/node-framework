@@ -1,6 +1,22 @@
 import type { HeaderValues } from '../headers/index.ts';
 import type { App } from '../http/index.ts';
 
+interface Encoded {
+  readonly type?: HeaderValues;
+  readonly body: string | FormData | null;
+}
+
+// A Request gives a form its type itself, with the boundary of its parts.
+function encode(body: unknown): Encoded {
+  if (body === undefined) {
+    return { body: null };
+  }
+
+  return body instanceof FormData
+    ? { body }
+    : { type: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+}
+
 /** Sends requests to an application without a server: `client(app).post('/v1/users', { name: 'Ada' })`. */
 export class Client {
   readonly #app: App;
@@ -30,9 +46,8 @@ export class Client {
   }
 
   #send(method: string, path: string, sent: { body?: unknown; headers: HeaderValues | undefined }): Promise<Response> {
-    const json = sent.body === undefined ? {} : { 'Content-Type': 'application/json' };
-    const body = sent.body === undefined ? null : JSON.stringify(sent.body);
-    const headers = { ...json, ...sent.headers };
+    const { type, body } = encode(sent.body);
+    const headers = { ...type, ...sent.headers };
 
     return this.#app.fetch(new Request(`http://localhost${path}`, { method, headers, body }));
   }

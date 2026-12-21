@@ -13,6 +13,14 @@ export type Outcome<T> = { readonly value: T } | { readonly issues: readonly Iss
 /** The type of the values a schema accepts: `type CreateParams = Infer<typeof CreateParams>`. */
 export type Infer<S> = S extends Schema<infer T> ? T : never;
 
+/** One value of a query string, of the environment or of a form, before a schema reads it. */
+export type Sent = string | File;
+
+/** The value of a key sent once; an empty text when it was not sent. */
+export function firstOf([value = '']: readonly Sent[]): Sent {
+  return value;
+}
+
 /** The outcome of a value refused for one reason. */
 export function refuse(message: string): { readonly issues: readonly Issue[] } {
   return { issues: [{ path: '', message }] };
@@ -36,9 +44,9 @@ export abstract class Schema<T> {
     return [refuse('is required')];
   }
 
-  /** The value that the texts of a query string stand for, not checked yet. */
-  read(texts: readonly string[]): unknown {
-    return texts[0];
+  /** The value that the texts of a query string, or the files of a form, stand for, not checked yet. */
+  read(sent: readonly Sent[]): unknown {
+    return sent[0];
   }
 
   /** The value with its declared fields only, in the order of the schema: what a response shows. */
@@ -79,8 +87,8 @@ abstract class WrapperSchema<T> extends Schema<T> {
     return this.inner.jsonSchema();
   }
 
-  override read(texts: readonly string[]): unknown {
-    return this.inner.read(texts);
+  override read(sent: readonly Sent[]): unknown {
+    return this.inner.read(sent);
   }
 
   override shape(value: T): unknown {
@@ -137,8 +145,8 @@ export class NullableSchema<T> extends Schema<T | null> {
     return { anyOf: [this.#present.jsonSchema(), { type: 'null' }] };
   }
 
-  override read(texts: readonly string[]): unknown {
-    return this.#present.read(texts);
+  override read(sent: readonly Sent[]): unknown {
+    return this.#present.read(sent);
   }
 
   override shape(value: T | null): unknown {

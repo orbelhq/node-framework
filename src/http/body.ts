@@ -1,54 +1,69 @@
 import { Problem } from '../problem/index.ts';
 
 // The largest JSON body read, 1 MB.
-const largestBody = 1 << 20;
+const largestJson = 1 << 20;
 
-function mediaType(request: Request): string {
+/** The media type of a body, without its parameters. */
+export function mediaType(request: Request): string {
   return (request.headers.get('Content-Type') ?? '').replace(/;.*$/s, '').trim().toLowerCase();
 }
 
-function unsupportedMedia(): Problem {
-  return new Problem(415, 'Send the body as application/json.');
+/** The `415` of a body of another type. */
+export function unsupportedMedia(expected: string): Problem {
+  return new Problem(415, `Send the body as ${expected}.`);
 }
 
 /** Gathers the chunks of a body up to a size, and refuses the one that goes beyond. */
 class BodyBuffer {
   readonly #chunks: Uint8Array[] = [];
+  readonly #largest: number;
   #size = 0;
+
+  constructor(largest: number) {
+    this.#largest = largest;
+  }
 
   add(chunk: Uint8Array): void {
     this.#size += chunk.byteLength;
 
-    if (this.#size > largestBody) {
-      throw new Problem(413, 'The request body is larger than 1 MB.');
+    if (this.#size > this.#largest) {
+      throw new Problem(413, `The request body is larger than ${String(this.#largest)} bytes.`);
     }
 
     this.#chunks.push(chunk);
   }
 
-  text(): string {
-    return new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(this.#chunks));
+  bytes(): Uint8Array<ArrayBuffer> {
+    return Buffer.concat(this.#chunks);
   }
 }
 
-async function readText(request: Request): Promise<string> {
-  const buffer = new BodyBuffer();
-
+async function readBytes(request: Request, largest: number): Promise<Uint8Array<ArrayBuffer>> {
+  const buffer = new BodyBuffer(largest);
   const chunks: AsyncIterable<Uint8Array> | Iterable<Uint8Array> = request.body ?? [];
 
   for await (const chunk of chunks) {
     buffer.add(chunk);
   }
 
-  return buffer.text();
+  return buffer.bytes();
 }
 
-async function readBody(request: Request): Promise<string> {
+/** What `decode` makes of a body, read up to a size. Throws a `413` beyond, and a `400` when it cannot be decoded. */
+export async function readBody<T>(
+  request: Request,
+  largest: number,
+  decode: (bytes: Uint8Array<ArrayBuffer>) => T | Promise<T>,
+): Promise<T> {
   try {
-    return await readText(request);
+    return await decode(await readBytes(request, largest));
   } catch (cause) {
     throw cause instanceof Problem ? cause : new Problem(400, 'The request body could not be read.', { cause });
   }
+}
+
+function decodeText(bytes: Uint8Array): string {
+  return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
 }
 
 function parse(text: string): unknown {
@@ -67,10 +82,10 @@ export async function readJson(request: Request): Promise<unknown> {
   const media = mediaType(request);
 
   if (!/^(application\/(.+\+)?json)?$/.test(media)) {
-    throw unsupportedMedia();
+    throw unsupportedMedia('application/json');
   }
 
-  return parseTyped(await readBody(request), media);
+  return parseTyped(await readBody(request, largestJson, decodeText), media);
 }
 
 function parseTyped(text: string, media: string): unknown {
@@ -79,7 +94,7 @@ function parseTyped(text: string, media: string): unknown {
   }
 
   if (media === '') {
-    throw unsupportedMedia();
+    throw unsupportedMedia('application/json');
   }
 
   return parse(text);

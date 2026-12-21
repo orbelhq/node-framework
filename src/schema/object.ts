@@ -1,5 +1,5 @@
 import { issuesOf, valueOf, within } from './outcome.ts';
-import { type Infer, type JsonSchema, OptionalSchema, type Outcome, refuseType, Schema } from './schema.ts';
+import { type Infer, type JsonSchema, OptionalSchema, type Outcome, refuseType, Schema, type Sent } from './schema.ts';
 
 /** The schemas of the fields of an object, by name. */
 export type Fields = Readonly<Record<string, Schema<unknown>>>;
@@ -17,7 +17,8 @@ export type ObjectOf<F extends Fields> = Flat<
   }
 >;
 
-type PartialFields<F extends Fields> = { readonly [Name in keyof F]: OptionalSchema<Infer<F[Name]>> };
+/** The same fields, each of them optional. */
+export type PartialFields<F extends Fields> = { readonly [Name in keyof F]: OptionalSchema<Infer<F[Name]>> };
 
 type Entry = readonly [name: string, value: unknown];
 
@@ -66,12 +67,12 @@ export class ObjectSchema<F extends Fields> extends Schema<ObjectOf<F>> {
     return { type: 'object', properties, ...(required.length > 0 && { required }) };
   }
 
-  /** The declared fields of a query string, or of the environment, not checked yet. */
-  readFields(valuesOf: (name: string) => readonly string[]): Readonly<Record<string, unknown>> {
-    const read = this.#fields.map(([name, schema]) => ({ name, schema, texts: valuesOf(name) }));
-    const sent = read.filter(({ texts }) => texts.length > 0);
+  /** The declared fields of a query string, of the environment or of a form, not checked yet. */
+  readFields(valuesOf: (name: string) => readonly Sent[]): Readonly<Record<string, unknown>> {
+    const read = this.#fields.map(([name, schema]) => ({ name, schema, sent: valuesOf(name) }));
+    const present = read.filter(({ sent }) => sent.length > 0);
 
-    return Object.fromEntries(sent.map(({ name, schema, texts }) => [name, schema.read(texts)]));
+    return Object.fromEntries(present.map(({ name, schema, sent }) => [name, schema.read(sent)]));
   }
 
   override shape(value: ObjectOf<F>): unknown {
@@ -83,9 +84,11 @@ export class ObjectSchema<F extends Fields> extends Schema<ObjectOf<F>> {
 
   /** The same object with every field optional: the body of a `PATCH`, which changes the fields sent. */
   partial(): ObjectSchema<PartialFields<F>> {
-    const fields = Object.fromEntries(this.#fields.map(([name, schema]) => [name, schema.optional()]));
+    return new ObjectSchema(this.optionalFields());
+  }
 
-    return new ObjectSchema(fields as PartialFields<F>);
+  protected optionalFields(): PartialFields<F> {
+    return Object.fromEntries(this.#fields.map(([name, schema]) => [name, schema.optional()])) as PartialFields<F>;
   }
 }
 

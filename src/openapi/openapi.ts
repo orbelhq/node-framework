@@ -1,5 +1,5 @@
 import { type Output, PageOutput, PageQuery, parsePath, type Route, successStatus } from '../routing/index.ts';
-import type { JsonSchema, Schema } from '../schema/index.ts';
+import { isForm, type JsonSchema, type Schema } from '../schema/index.ts';
 
 /** The name and the version of an API, in its document. */
 export interface Info {
@@ -105,7 +105,13 @@ function problemsOf({ path, contract: { query, body, returns, session } }: Route
 }
 
 function requestBody(body: Schema<unknown> | undefined): JsonSchema {
-  return body ? { requestBody: { required: true, ...jsonContent(body.jsonSchema()) } } : {};
+  if (body === undefined) {
+    return {};
+  }
+
+  const type = isForm(body) ? 'multipart/form-data' : 'application/json';
+
+  return { requestBody: { required: true, content: { [type]: { schema: body.jsonSchema() } } } };
 }
 
 function security({ contract: { session } }: Route): JsonSchema {
