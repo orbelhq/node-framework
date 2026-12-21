@@ -60,7 +60,7 @@ test('OPTIONS lists the methods of a path, and another method answers 405 with t
   expect([refused.status, refused.headers.get('Allow')]).toEqual([405, 'OPTIONS, POST']);
 });
 
-test.each(['/', '/v1/none', '/v1/users/abc', '/v2/users/7', '/health/x', '/openapi.json'])(
+test.each(['/', '/v1/none', '/v1/users/abc', '/v2/users/7', '/health/x', '/openapi.json', '/docs'])(
   '%s answers 404',
   async (path) => {
     const response = await send(newApp(), path);
@@ -102,6 +102,13 @@ test('the OpenAPI document is served in debug only', async () => {
     info: { title: 'Shop', version: '1.0.0' },
     paths: { '/v1/users/{id}': { get: {} }, '/v1/users': { post: {} } },
   });
+});
+
+test('/docs shows the routes on a page, in debug only', async () => {
+  const response = await send(newApp({ debug: true, name: 'Shop' }), '/docs');
+
+  expect([response.status, response.headers.get('Content-Type')]).toEqual([200, 'text/html; charset=utf-8']);
+  expect(await response.text()).toContain('/v1/users/{id}');
 });
 
 test('a deprecated version announces it on its own routes', async () => {

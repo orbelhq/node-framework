@@ -93,6 +93,7 @@ These cannot be checked by a tool; the reviewer refuses the pull request.
   | `middleware` | CORS and the limit of requests                                                           |
   | `sessions`   | The sessions, by Bearer token, kept in the database                                      |
   | `openapi`    | The OpenAPI 3.1 document of the routes                                                   |
+  | `docs`       | The page that shows the routes to a developer                                            |
   | `http`       | `App`: a `Request` goes in, a `Response` comes out; input, `ETag`, errors and versions   |
   | `server`     | The application behind `node:http`, until a signal stops it                              |
   | `testing`    | A client without a server                                                                |

@@ -1,5 +1,6 @@
 import type { Config } from '../config/index.ts';
 import { Database } from '../database/index.ts';
+import { docsPage } from '../docs/index.ts';
 import { openApiDocument } from '../openapi/index.ts';
 import { Problem } from '../problem/index.ts';
 import {
@@ -33,7 +34,7 @@ export class App {
   readonly database: Database;
   readonly #routes: Route[] = [];
   readonly #tree = new RouteTree<RouteLink>();
-  readonly #entryPoints: ReadonlyMap<string, () => JsonSchema>;
+  readonly #entryPoints: ReadonlyMap<string, () => Response>;
   readonly #middlewares: Middleware[] = [];
   #entry: Link<Exchange>;
 
@@ -42,9 +43,16 @@ export class App {
     this.database = new Database(config.databasePath);
     this.#entry = this.#link((exchange) => this.#dispatch(exchange));
     this.#entryPoints = new Map([
-      ['/health', () => ({ data: { status: 'ok' } })],
-      ...(config.debug ? [['/openapi.json', () => this.openapi()] as const] : []),
+      ['/health', () => uncached({ data: { status: 'ok' } })],
+      ...(config.debug ? this.#debugEntryPoints() : []),
     ]);
+  }
+
+  #debugEntryPoints(): readonly (readonly [path: string, read: () => Response])[] {
+    return [
+      ['/openapi.json', () => uncached(this.openapi())],
+      ['/docs', () => docsPage({ title: this.config.name, version: this.config.version }, this.#routes)],
+    ];
   }
 
   /** Every route, in the order of declaration. */
@@ -114,9 +122,7 @@ export class App {
     const { request, url } = exchange;
     const read = isRead(request) ? this.#entryPoints.get(url.pathname) : undefined;
 
-    return read === undefined
-      ? this.#entry.answer(exchange)
-      : jsonResponse(JSON.stringify(read()), { status: 200, headers: { 'Cache-Control': 'no-store' } });
+    return read === undefined ? this.#entry.answer(exchange) : read();
   }
 
   #dispatch(exchange: Exchange): Response | Promise<Response> {
@@ -149,6 +155,10 @@ export class App {
   close(): void {
     this.database.close();
   }
+}
+
+function uncached(document: unknown): Response {
+  return jsonResponse(JSON.stringify(document), { status: 200, headers: { 'Cache-Control': 'no-store' } });
 }
 
 function isRead({ method }: Request): boolean {

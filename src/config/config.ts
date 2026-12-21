@@ -8,7 +8,7 @@ export interface Config {
   readonly name: string;
   /** The version of the OpenAPI document. */
   readonly version: string;
-  /** Serves `/openapi.json` and shows the message of internal errors. Never on a public server. */
+  /** Serves `/docs` and `/openapi.json`, and shows the message of internal errors. Never on a public server. */
   readonly debug: boolean;
   readonly host: string;
   readonly port: number;
