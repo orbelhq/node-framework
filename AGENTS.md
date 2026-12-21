@@ -5,7 +5,6 @@ The single source of rules for every agent and every human. `CLAUDE.md`, `.githu
 
 This is the core of the Orbel framework for Node.js, written in TypeScript (package `@orbel/framework`, not
 published yet). Application code never lives here: it lives in a project started from the skeleton `orbelhq/node`.
-The repository holds no framework code yet: only its rules and the checks that enforce them.
 
 ## Verify
 
@@ -14,6 +13,7 @@ The repository holds no framework code yet: only its rules and the checks that e
 | Everything, before declaring a task done | `bun run check`                                             |
 | One step                                 | `bun run format`, `types`, `lint`, `guard`, `test`, `audit` |
 | Format                                   | `bunx prettier --write .`                                   |
+| Build the package into a folder          | `sh scripts/pack.sh <folder>`                               |
 
 `bun run check` runs, in order: Prettier, `tsc --noEmit`, ESLint, `scripts/guard.sh`, `bun test` with coverage and
 `bun audit`. CI runs the same command. `bun install` installs the git hooks: the fast checks before each commit,
@@ -80,6 +80,24 @@ These cannot be checked by a tool; the reviewer refuses the pull request.
 - Each folder of `src/` is a module; its `index.ts` is its façade. Another module imports only that façade
   (`../http/index.ts`, or `./http/index.ts` from the root of `src/`), never a file behind it, and nothing climbs two
   folders: ESLint refuses it. Modules are flat; a dependency between two modules goes one way only (review).
+- Each module depends only on the ones above it, `problem` and `headers` on none:
+
+  | Module       | Holds                                                                                    |
+  | ------------ | ---------------------------------------------------------------------------------------- |
+  | `problem`    | The errors that a client may read (RFC 9457)                                             |
+  | `headers`    | The headers set on a response                                                            |
+  | `schema`     | The schemas: one description for the type, the validation and the JSON Schema of a value |
+  | `config`     | The settings of the environment, the log, the trusted proxies                            |
+  | `database`   | The tables, JSON documents in SQLite, and their pages                                    |
+  | `routing`    | The contract of a route, its typed context, the router and the tree that finds a route   |
+  | `middleware` | CORS and the limit of requests                                                           |
+  | `openapi`    | The OpenAPI 3.1 document of the routes                                                   |
+  | `http`       | `App`: a `Request` goes in, a `Response` comes out; input, `ETag`, errors and versions   |
+  | `server`     | The application behind `node:http`, until a signal stops it                              |
+  | `testing`    | A client without a server                                                                |
+
+- Projects import `@orbel/framework`, `/schema`, `/database` and `/testing` (`exports` of `package.json`). The package
+  holds JavaScript, as Node.js does not strip the types of a dependency.
 - No global mutable state: everything hangs off the application object.
 - Node.js built-ins first (`node:` imports); a runtime dependency needs a reason that the pull request states.
 - Export only what a project uses. An exported name cannot change in a minor release; a breaking change goes to

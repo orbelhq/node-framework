@@ -1,9 +1,55 @@
 # Orbel for Node.js — core
 
-The Orbel framework core for Node.js and TypeScript: an API-first micro framework to prototype and design APIs fast.
+The Orbel framework core for Node.js and TypeScript: an API-first micro framework to prototype and design APIs fast,
+without a runtime dependency.
 
-Work in progress: the repository holds the rules of the project and the checks that enforce them, no framework code
-yet. Applications start from the skeleton [orbelhq/node](https://github.com/orbelhq/node).
+This is an alpha: its API may still change, and it is not on npm yet. Applications start from the skeleton
+[orbelhq/node](https://github.com/orbelhq/node).
+
+## A quick example
+
+```ts
+import { App, created, loadConfig, pageOf, run } from '@orbel/framework';
+import { type Infer, integer, object, string } from '@orbel/framework/schema';
+
+const CreateParams = object({ email: string().email(), name: string().max(80) });
+const UserResponse = object({ id: integer(), email: string(), name: string() });
+
+const app = new App(loadConfig());
+const users = app.database.table<Infer<typeof CreateParams>>('users', { unique: ['email'] });
+
+app.version(1, (router) => {
+  router.get('/users', { returns: pageOf(UserResponse) }, ({ page }) => users.list(page));
+  router.get('/users/{id}', { returns: UserResponse }, ({ params }) => users.find(params.id));
+  router.post('/users', { body: CreateParams, returns: UserResponse }, ({ body, location }) => {
+    const user = users.create(body);
+
+    return created(location(user.id), user);
+  });
+});
+
+await run(app);
+```
+
+The contract of a route is written once: it validates the input, types the handler (`params.id` is a number, `body` a
+`{ email, name }`), limits the response to the declared fields and documents the route.
+
+## What you get
+
+| Topic       | Behaviour                                                                                          |
+| ----------- | -------------------------------------------------------------------------------------------------- |
+| Responses   | `{"data": ...}`, with `meta` for a page; `201` with `Location`; `204`                              |
+| Errors      | Problem details (RFC 9457): `422` with every wrong field, `404`, `405`, `409`, `412`, `413`, `415` |
+| Caching     | An `ETag` on each `GET`, `304`, and `If-Match` against lost updates                                |
+| Versions    | `/v1`, or `Accept-Version: 1`; `Deprecation` and `Sunset`                                          |
+| Database    | SQLite, included in Node.js: tables without a migration while you design                           |
+| Middlewares | `cors({ origins })`, `throttle({ requests, seconds })`, and your own `(exchange, next) => ...`     |
+| OpenAPI     | The 3.1 document, on `/openapi.json` with `APP_DEBUG=true`                                         |
+| Tests       | `client(app).get('/v1/users')`, without a server                                                   |
+
+## Requirements
+
+Node.js 26 or later.
 
 ## Contribute
 

@@ -1,10 +1,16 @@
 {
   "name": "@orbel/framework",
-  "version": "0.0.0",
+  "version": "0.1.0-alpha.1",
   "private": true,
   "description": "The Orbel framework core for Node.js and TypeScript: an API-first micro framework to prototype and design APIs fast.",
   "license": "MIT",
   "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./database": "./src/database/index.ts",
+    "./schema": "./src/schema/index.ts",
+    "./testing": "./src/testing/index.ts"
+  },
   "engines": {
     "node": ">=26"
   },

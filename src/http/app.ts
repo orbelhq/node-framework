@@ -1,0 +1,168 @@
+import type { Config } from '../config/index.ts';
+import { Database } from '../database/index.ts';
+import { openApiDocument } from '../openapi/index.ts';
+import { Problem } from '../problem/index.ts';
+import {
+  type AnyContext,
+  type Exchange,
+  type Match,
+  type Middleware,
+  readParams,
+  type Route,
+  Router,
+  RouteTree,
+} from '../routing/index.ts';
+import type { JsonSchema } from '../schema/index.ts';
+import { chain, Link } from './chain.ts';
+import { readContext } from './context.ts';
+import { answerError } from './failure.ts';
+import { addDefaultHeaders, requestId } from './headers.ts';
+import { jsonResponse, toResponse } from './reply.ts';
+import { announce, type Deprecation, versionedPath } from './version.ts';
+
+/** A request whose route is found. */
+interface RoutedExchange extends Exchange {
+  readonly params: AnyContext['params'];
+}
+
+type RouteLink = Link<RoutedExchange>;
+
+/** An API: its settings, its database, its middlewares and its routes. Everything hangs off it. */
+export class App {
+  readonly config: Config;
+  readonly database: Database;
+  readonly #routes: Route[] = [];
+  readonly #tree = new RouteTree<RouteLink>();
+  readonly #entryPoints: ReadonlyMap<string, () => JsonSchema>;
+  readonly #middlewares: Middleware[] = [];
+  #entry: Link<Exchange>;
+
+  constructor(config: Config) {
+    this.config = config;
+    this.database = new Database(config.databasePath);
+    this.#entry = this.#link((exchange) => this.#dispatch(exchange));
+    this.#entryPoints = new Map([
+      ['/health', () => ({ data: { status: 'ok' } })],
+      ...(config.debug ? [['/openapi.json', () => this.openapi()] as const] : []),
+    ]);
+  }
+
+  /** Every route, in the order of declaration. */
+  get routes(): readonly Route[] {
+    return this.#routes;
+  }
+
+  /** Runs the middlewares around every route, the first one outermost. */
+  use(...middlewares: readonly Middleware[]): void {
+    this.#middlewares.push(...middlewares);
+    this.#entry = chain(
+      this.#middlewares,
+      this.#link((exchange) => this.#dispatch(exchange)),
+    );
+  }
+
+  /** Declares the routes of a version, served under its prefix: `app.version(1, v1)` for `/v1`. */
+  version(number: number, declare: (router: Router) => void, deprecation?: Deprecation): void {
+    const use = deprecation ? [announce(deprecation)] : [];
+
+    declare(new Router(`/v${String(number)}` as '', { add: this.#add.bind(this), use }));
+  }
+
+  #add(route: Route): void {
+    const endpoint = this.#link<RoutedExchange>((exchange) => this.#handle(route, exchange));
+
+    this.#tree.add(route, chain(route.contract.use ?? [], endpoint));
+    this.#routes.push(route);
+  }
+
+  #link<E extends Exchange>(run: (exchange: E) => Response | Promise<Response>): Link<E> {
+    return new Link(run, answerError.bind(undefined, this.config));
+  }
+
+  /** The OpenAPI 3.1 document of the routes. */
+  openapi(): JsonSchema {
+    return openApiDocument({ title: this.config.name, version: this.config.version }, this.#routes);
+  }
+
+  /** Answers a request, sent by the IP address `peer`. It never rejects: an error is a response too. */
+  async fetch(request: Request, peer = '127.0.0.1'): Promise<Response> {
+    const started = performance.now();
+    const exchange = this.#receive(request, peer);
+    const response = await this.#answer(exchange);
+    const { url, id } = exchange;
+
+    addDefaultHeaders(exchange, response);
+    this.config.logger.debug('request', {
+      method: request.method,
+      path: url.pathname,
+      status: response.status,
+      milliseconds: Math.round(performance.now() - started),
+      id,
+    });
+
+    return request.method === 'HEAD' ? new Response(null, response) : response;
+  }
+
+  #receive(request: Request, peer: string): Exchange {
+    const address = this.config.trustedProxies.clientAddress(peer, request.headers.get('X-Forwarded-For'));
+
+    return { request, url: new URL(request.url), id: requestId(request.headers), address };
+  }
+
+  // The entry points of the framework answer before the middlewares: a load balancer is never throttled.
+  #answer(exchange: Exchange): Response | Promise<Response> {
+    const { request, url } = exchange;
+    const read = isRead(request) ? this.#entryPoints.get(url.pathname) : undefined;
+
+    return read === undefined
+      ? this.#entry.answer(exchange)
+      : jsonResponse(JSON.stringify(read()), { status: 200, headers: { 'Cache-Control': 'no-store' } });
+  }
+
+  #dispatch(exchange: Exchange): Response | Promise<Response> {
+    const path = versionedPath(exchange.request, exchange.url);
+    const match = this.#tree.match(path);
+
+    if (match === undefined) {
+      throw new Problem(404, `No route matches ${JSON.stringify(path || '/')}.`);
+    }
+
+    return this.#route(exchange, match);
+  }
+
+  #route(exchange: Exchange, { endpoints, parts }: Match<RouteLink>): Response | Promise<Response> {
+    const { method } = exchange.request;
+    const endpoint = endpoints.get(method === 'HEAD' ? 'GET' : method);
+
+    return endpoint
+      ? endpoint.target.answer({ ...exchange, params: readParams(endpoint, parts) })
+      : answerUnrouted(method, [...endpoints.keys()]);
+  }
+
+  async #handle(route: Route, { params, ...exchange }: RoutedExchange): Promise<Response> {
+    const context = await readContext(route, exchange, params);
+
+    return toResponse(route, context, await route.handle(context));
+  }
+
+  /** Closes the database, once the last request is answered. */
+  close(): void {
+    this.database.close();
+  }
+}
+
+function isRead({ method }: Request): boolean {
+  return method === 'GET' || method === 'HEAD';
+}
+
+// The methods of a path: OPTIONS lists them, and a 405 does to any other method.
+function answerUnrouted(method: string, methods: readonly string[]): Response {
+  const head = methods.includes('GET') ? ['HEAD'] : [];
+  const headers = { Allow: [...methods, ...head, 'OPTIONS'].sort().join(', ') };
+
+  if (method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers });
+  }
+
+  throw new Problem(405, `The path does not answer ${method}.`, { headers });
+}

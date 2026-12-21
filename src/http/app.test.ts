@@ -1,0 +1,140 @@
+import { expect, test } from 'bun:test';
+
+import { type Config, createConfig, Logger } from '../config/index.ts';
+import type { Middleware, Router } from '../routing/index.ts';
+import { integer, object, string } from '../schema/index.ts';
+import { App } from './app.ts';
+
+const User = object({ id: integer(), name: string() });
+const quiet = { databasePath: ':memory:', logger: new Logger('error', () => undefined) };
+
+function v1(router: Router): void {
+  router.get('/users/{id}', { returns: User }, ({ params }) => ({ id: params.id, name: 'Ada' }));
+  router.post('/users', { returns: User, body: object({ name: string() }) }, ({ body }) => ({ id: 1, ...body }));
+  router.get('/broken', {}, () => {
+    throw new Error('secret');
+  });
+}
+
+function newApp(settings: Partial<Config> = {}): App {
+  const app = new App(createConfig({ ...quiet, ...settings }));
+
+  app.version(1, v1);
+
+  return app;
+}
+
+function send(app: App, path: string, init: RequestInit = {}): Promise<Response> {
+  return app.fetch(new Request(`http://localhost${path}`, init));
+}
+
+const mark: Middleware = async (_exchange, next) => {
+  const response = await next();
+
+  response.headers.append('X-Mark', 'a');
+
+  return response;
+};
+
+test('a route answers under the prefix of its version, or with Accept-Version', async () => {
+  const app = newApp();
+  const direct = await send(app, '/v1/users/7');
+  const chosen = await send(app, '/users/7', { headers: { 'Accept-Version': '1' } });
+
+  expect(await direct.json()).toEqual({ data: { id: 7, name: 'Ada' } });
+  expect([chosen.status, chosen.headers.get('Vary')]).toEqual([200, 'Accept-Version']);
+  expect(app.routes.map(({ path }) => path)).toEqual(['/v1/users/{id}', '/v1/users', '/v1/broken']);
+});
+
+test('HEAD answers the headers of GET, without its body', async () => {
+  const response = await send(newApp(), '/v1/users/7', { method: 'HEAD' });
+
+  expect([response.status, response.headers.get('Content-Length'), await response.text()]).toEqual([200, '30', '']);
+});
+
+test('OPTIONS lists the methods of a path, and another method answers 405 with them', async () => {
+  const options = await send(newApp(), '/v1/users/7', { method: 'OPTIONS' });
+  const refused = await send(newApp(), '/v1/users', { method: 'PUT' });
+
+  expect([options.status, options.headers.get('Allow')]).toEqual([204, 'GET, HEAD, OPTIONS']);
+  expect([refused.status, refused.headers.get('Allow')]).toEqual([405, 'OPTIONS, POST']);
+});
+
+test.each(['/', '/v1/none', '/v1/users/abc', '/v2/users/7', '/health/x', '/openapi.json'])(
+  '%s answers 404',
+  async (path) => {
+    const response = await send(newApp(), path);
+
+    expect([response.status, await response.json()]).toMatchObject([404, { detail: `No route matches "${path}".` }]);
+  },
+);
+
+test('the middlewares run around every route, errors included, but not around /health', async () => {
+  const app = newApp();
+
+  app.use(mark);
+  app.use(mark);
+
+  const marks = await Promise.all(['/v1/users/7', '/v1/broken', '/none', '/health'].map((path) => markOf(app, path)));
+
+  expect(marks).toEqual(['200 a, a', '500 a, a', '404 a, a', '200 null']);
+});
+
+async function markOf(app: App, path: string): Promise<string> {
+  const { status, headers } = await send(app, path);
+
+  return `${String(status)} ${String(headers.get('X-Mark'))}`;
+}
+
+test('/health answers a load balancer, never from a cache', async () => {
+  const response = await send(newApp(), '/health');
+
+  expect([response.headers.get('Cache-Control'), await response.json()]).toEqual([
+    'no-store',
+    { data: { status: 'ok' } },
+  ]);
+});
+
+test('the OpenAPI document is served in debug only', async () => {
+  const response = await send(newApp({ debug: true, name: 'Shop' }), '/openapi.json');
+
+  expect(await response.json()).toMatchObject({
+    info: { title: 'Shop', version: '1.0.0' },
+    paths: { '/v1/users/{id}': { get: {} }, '/v1/users': { post: {} } },
+  });
+});
+
+test('a deprecated version announces it on its own routes', async () => {
+  const app = newApp();
+
+  app.version(2, v1, { since: new Date(0) });
+
+  const [current, deprecated] = await Promise.all([send(app, '/v1/users/7'), send(app, '/v2/users/7')]);
+
+  expect([current.headers.get('Deprecation'), deprecated.headers.get('Deprecation')]).toEqual([null, '@0']);
+});
+
+test('each request is logged in debug level, without its query', async () => {
+  const lines: string[] = [];
+  const app = newApp({ logger: new Logger('debug', (line) => lines.push(line)) });
+
+  await send(app, '/v1/users/7?token=secret', { headers: { 'X-Request-Id': 'abc' } });
+
+  expect(JSON.parse(lines.join(''))).toMatchObject({
+    message: 'request',
+    method: 'GET',
+    path: '/v1/users/7',
+    status: 200,
+    id: 'abc',
+  });
+  expect(lines.join('')).not.toContain('secret');
+});
+
+test('a closed application has no database any more', () => {
+  const app = newApp();
+  const read = (): unknown => app.database.table('users');
+
+  app.close();
+
+  expect(read).toThrow();
+});

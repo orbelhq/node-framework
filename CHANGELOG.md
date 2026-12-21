@@ -7,4 +7,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Schemas (`@orbel/framework/schema`): one description gives the TypeScript type, the validation and the JSON Schema.
+- Typed routes: the contract of a route validates its query and its body, types its handler, keeps its response to the
+  declared fields and documents it. Versions, groups, `Accept-Version`, `Deprecation` and `Sunset`.
+- Problem details (RFC 9457) for every error, `ETag`, `If-None-Match`, `If-Match`, `HEAD`, `OPTIONS` and `405`.
+- Tables in SQLite (`@orbel/framework/database`): JSON documents, unique fields, filters, sorts, pages, transactions.
+- Middlewares: `cors` and `throttle`.
+- The OpenAPI 3.1 document of the routes, served on `/openapi.json` in debug.
+- The server on `node:http`: limits of time and size, `/health`, trusted proxies, a stop that lets requests finish.
+- A test client without a server (`@orbel/framework/testing`).
+- `scripts/pack.sh`, which builds the package.
 - The rules of the repository (`AGENTS.md`) and the checks that enforce them: `bun run check`, git hooks and CI.
