@@ -1,3 +1,4 @@
+export { Cache, type CacheOptions } from './cache/index.ts';
 export {
   type Config,
   createConfig,

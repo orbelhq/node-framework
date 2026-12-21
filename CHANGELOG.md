@@ -13,6 +13,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - Problem details (RFC 9457) for every error, `ETag`, `If-None-Match`, `If-Match`, `HEAD`, `OPTIONS` and `405`.
 - Tables in SQLite (`@orbel/framework/database`): JSON documents, unique fields, filters, sorts, pages, transactions.
 - Middlewares: `cors`, `throttle` and `compress` (gzip).
+- `Cache`: the results of slow work in memory, with one load for the callers of a same key.
 - Sessions by Bearer token: `session: sessions` in the contract of a route answers `401` without a valid token, and
   gives the handler its typed values.
 - The OpenAPI 3.1 document of the routes, served on `/openapi.json` in debug.

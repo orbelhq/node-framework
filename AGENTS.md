@@ -80,12 +80,13 @@ These cannot be checked by a tool; the reviewer refuses the pull request.
 - Each folder of `src/` is a module; its `index.ts` is its façade. Another module imports only that façade
   (`../http/index.ts`, or `./http/index.ts` from the root of `src/`), never a file behind it, and nothing climbs two
   folders: ESLint refuses it. Modules are flat; a dependency between two modules goes one way only (review).
-- Each module depends only on the ones above it, `problem` and `headers` on none:
+- Each module depends only on the ones above it, `problem`, `headers` and `cache` on none:
 
   | Module       | Holds                                                                                    |
   | ------------ | ---------------------------------------------------------------------------------------- |
   | `problem`    | The errors that a client may read (RFC 9457)                                             |
   | `headers`    | The headers set on a response, the tags of its encodings                                 |
+  | `cache`      | The results of slow work, kept in memory                                                 |
   | `schema`     | The schemas: one description for the type, the validation and the JSON Schema of a value |
   | `config`     | The settings of the environment, the log, the trusted proxies                            |
   | `database`   | The tables, JSON documents in SQLite, and their pages                                    |
