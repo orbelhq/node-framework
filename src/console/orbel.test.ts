@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test';
 
-import { code } from './orbel.ts';
+import { ended } from './orbel.ts';
 
-test('the process ends with the exit code of its command', () => {
-  expect(process.exitCode).toBe(code);
+test('the process ends as its command did', () => {
+  expect([process.exitCode, ended.code]).toEqual([1, 1]);
+  expect(ended.output).toContain('at the root of the project');
   process.exitCode = 0;
 });

@@ -8,6 +8,8 @@ export interface Config {
   readonly name: string;
   /** The version of the OpenAPI document. */
   readonly version: string;
+  /** Where the API runs: `production` unless `APP_ENV` says otherwise. */
+  readonly environment: string;
   /** Serves `/docs` and `/openapi.json`, and shows the message of internal errors. Never on a public server. */
   readonly debug: boolean;
   readonly host: string;
@@ -53,6 +55,7 @@ function toConfig(values: Infer<typeof Environment>): Config {
   return {
     name: values.APP_NAME,
     version: values.APP_VERSION,
+    environment: values.APP_ENV,
     debug: values.APP_DEBUG && values.APP_ENV !== 'production',
     host: values.HOST,
     port: values.PORT,

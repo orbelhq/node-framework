@@ -12,7 +12,7 @@ const version = `import type { Router } from '@orbel/framework';
 import { usersRoutes } from './users.ts';
 
 /** Version 1. */
-export function v1(router: Router, database: Database): void {
+export function v1(router: Router, app: App): void {
   usersRoutes(router);
 }
 
@@ -39,7 +39,7 @@ test('a resource is added after the last import and the last call of a version',
   expect(register(version, names)).toBe(
     version
       .replace("users.ts';\n", "users.ts';\nimport { productLinesRoutes } from './product-lines.ts';\n")
-      .replace('  usersRoutes(router);\n', (call) => `${call}  productLinesRoutes(router, database);\n`),
+      .replace('  usersRoutes(router);\n', (call) => `${call}  productLinesRoutes(router, app);\n`),
   );
 });
 

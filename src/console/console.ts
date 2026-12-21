@@ -1,0 +1,96 @@
+import { parseArgs } from 'node:util';
+
+import { type Config, loadConfig } from '../config/index.ts';
+import type { App } from '../http/index.ts';
+import { type Call, type Command, type Output, type Project, table, UsageError } from './command.ts';
+import { frameworkVersion, inspectCommands } from './inspect.ts';
+import { makeCommands } from './make.ts';
+import { processCommands } from './processes.ts';
+import { versionCommands } from './versions.ts';
+import { type Terminal, type Writer, writerFor } from './writer.ts';
+
+const list: Command = { name: 'list', description: 'List the commands', run: () => listed() };
+
+const commands = [list, ...inspectCommands, ...processCommands, ...makeCommands, ...versionCommands].sort(
+  (one, other) => one.name.localeCompare(other.name),
+);
+
+function listed(): Output {
+  const version = frameworkVersion();
+  const described = commands.map(({ name, description }) => ({ name, description }));
+  const rows = described.map(({ name, description }) => [`  ${name}`, description]);
+
+  return { value: { version, commands: described }, text: table([[`Orbel ${version}`, ''], ...rows]) };
+}
+
+const terminalOfProcess: Terminal = {
+  print: (text) => process.stdout.write(`${text}\n`),
+  printError: (text) => process.stderr.write(`${text}\n`),
+};
+
+// The names are sorted: of two that start the line, the last one is the longest.
+function find(words: readonly string[]): Command {
+  const line = `${words.join(' ') || list.name} `;
+  const command = commands.findLast(({ name }) => line.startsWith(`${name} `));
+
+  if (command === undefined) {
+    throw new UsageError(`Unknown command ${JSON.stringify(line.trim())}: run orbel list.`);
+  }
+
+  return command;
+}
+
+type Arguments = Pick<Call, 'words' | 'options'>;
+
+function readArguments({ name, options = [] }: Command, words: readonly string[]): Arguments {
+  const declared = Object.fromEntries(options.map((option) => [option, { type: 'string' } as const]));
+  const args = words.slice(name.split(' ').length).filter((word) => word !== '--json');
+
+  try {
+    const { positionals, values } = parseArgs({ args, options: declared, allowPositionals: true });
+
+    return { words: positionals, options: values };
+  } catch (error) {
+    throw new UsageError(messageOf(error));
+  }
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+async function runCommand(project: Project, words: readonly string[], writer: Writer): Promise<number> {
+  const command = find(words);
+  const output = await command.run({ ...project, ...readArguments(command, words), print: writer.progress });
+
+  writer.result(output);
+
+  return output.code ?? 0;
+}
+
+function codeOf(error: unknown): number {
+  return error instanceof UsageError ? 2 : 1;
+}
+
+/** Runs the command of a line in the project, and returns its exit code. An error is written, never thrown. */
+export async function runLine(project: Project, words: readonly string[], terminal: Terminal): Promise<number> {
+  const writer = writerFor(words, terminal);
+
+  try {
+    return await runCommand(project, words, writer);
+  } catch (error) {
+    writer.error(messageOf(error));
+
+    return codeOf(error);
+  }
+}
+
+/**
+ * The command of a project: `process.exitCode = await orbel(api)` in `src/orbel.ts`. Each command prints its result, as
+ * one JSON value with `--json`. The exit code is 0, 1 for a failure and 2 for a command line that says too little.
+ */
+export function orbel(build: (config: Config) => App): Promise<number> {
+  const project = { root: process.cwd(), build: () => build(loadConfig()) };
+
+  return runLine(project, process.argv.slice(2), terminalOfProcess);
+}

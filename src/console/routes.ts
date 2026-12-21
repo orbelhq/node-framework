@@ -1,7 +1,6 @@
 /** The routes of a resource, by path: `{{model}}` stands for its name. */
 export const routesFiles: Readonly<Record<string, string>> = {
-  'src/routes/{{path}}.ts': `import { pageOf, type Router } from '@orbel/framework';
-import type { Database } from '@orbel/framework/database';
+  'src/routes/{{path}}.ts': `import { type App, pageOf, type Router } from '@orbel/framework';
 
 import {
   CreateParams,
@@ -16,8 +15,8 @@ import {
  * The routes of the {{many}}.
  * A contract validates the input, types the handler and documents the route.
  */
-export function {{variable}}Routes(router: Router, database: Database): void {
-  const handler = new {{models}}Handler(new {{models}}Service(database));
+export function {{variable}}Routes(router: Router, app: App): void {
+  const handler = new {{models}}Handler(new {{models}}Service(app.database));
 
   readRoutes(router, handler);
   createRoute(router, handler);
@@ -70,9 +69,7 @@ const first = { {{samples}} };
 async function apiWithOne(): Promise<Client> {
   const app = new App(createConfig({ databasePath: ':memory:' }));
 
-  app.version(1, (router) => {
-    {{variable}}Routes(router, app.database);
-  });
+  app.version(1, {{variable}}Routes);
   await client(app).post('/v1/{{path}}', first);
 
   return client(app);
