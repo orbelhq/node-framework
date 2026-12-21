@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 
-import type { Middleware, Route } from './route.ts';
+import { integer } from '../schema/index.ts';
+import type { Context, Middleware, Route } from './route.ts';
 import { Router } from './router.ts';
 
 const first: Middleware = (_exchange, next) => next();
@@ -32,6 +33,17 @@ test('each function declares its method', () => {
     'PATCH /users/{id}',
     'DELETE /users/{id}',
   ]);
+});
+
+const guarded = { authenticate: (): { readonly account: number } => ({ account: 7 }) };
+const show = ({ params }: Context<{ readonly id: number }>): number => params.id;
+
+test('a handler written apart answers a route, whatever else its contract gives', () => {
+  const routes = declared((router) => {
+    router.get('/users/{id}', { session: guarded, returns: integer() }, show);
+  });
+
+  expect(routes.map(({ path }) => path)).toEqual(['/users/{id}']);
 });
 
 function declareGroup(router: Router): void {

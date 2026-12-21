@@ -9,7 +9,7 @@ import { linesOf, register, resourceFiles } from './resource.ts';
 /** How the command is written. */
 const usage = `orbel make resource Product name:string price:number
 
-Writes the module of a resource, with its tests, and adds its routes to version 1.
+Writes the module of a resource and its routes, with their tests, and adds them to version 1.
 Types of a field: string, email, url, uuid, date, datetime, integer, number, boolean.`;
 
 const version = 'src/routes/v1.ts';
@@ -42,8 +42,10 @@ function check(root: string, { path }: Names): void {
     throw new Error(`There is no ${version} here: run the command at the root of the project.`);
   }
 
-  if (existsSync(join(root, 'src/modules', path))) {
-    throw new Error(`The module src/modules/${path} exists already: nothing was written.`);
+  const present = [`src/modules/${path}`, `src/routes/${path}.ts`].find((written) => existsSync(join(root, written)));
+
+  if (present !== undefined) {
+    throw new Error(`${present} exists already: nothing was written.`);
   }
 }
 

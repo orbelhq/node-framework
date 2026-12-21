@@ -33,8 +33,8 @@ test('a resource is written, formatted and served by version 1', () => {
   const root = projectWith(version);
   const [code, said] = runIn(root, words);
 
-  expect([code, said.split('\n').length]).toEqual([0, 11]);
-  expect(readFileSync(join(root, 'src/routes/v1.ts'), 'utf8')).toContain('productsRoutes(router, new ProductsService(');
+  expect([code, said.split('\n').length]).toEqual([0, 13]);
+  expect(readFileSync(join(root, 'src/routes/v1.ts'), 'utf8')).toContain('productsRoutes(router, database)');
   expect(readFileSync(join(root, 'src/modules/products/index.ts'), 'utf8')).toContain('export { ProductsService }');
 });
 
@@ -44,7 +44,7 @@ test('a module that exists is never written again', () => {
   runIn(root, words);
   writeFileSync(join(root, 'src/modules/products/index.ts'), 'mine');
 
-  expect(runIn(root, words)).toEqual([1, 'The module src/modules/products exists already: nothing was written.']);
+  expect(runIn(root, words)).toEqual([1, 'src/modules/products exists already: nothing was written.']);
   expect(readFileSync(join(root, 'src/modules/products/index.ts'), 'utf8')).toBe('mine');
 });
 
@@ -53,7 +53,7 @@ test('a version written in another way stays as it is, and the lines to add are 
   const [code, said] = runIn(root, words);
 
   expect([code, readFileSync(join(root, 'src/routes/v1.ts'), 'utf8')]).toEqual([0, 'export const v1 = 1;\n']);
-  expect(said).toStartWith('Add these lines to src/routes/v1.ts:\nimport { productsRoutes, ProductsService }');
+  expect(said).toStartWith('Add these lines to src/routes/v1.ts:\nimport { productsRoutes } from');
 });
 
 test('a project without Prettier is told to format the files', () => {

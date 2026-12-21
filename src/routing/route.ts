@@ -40,8 +40,11 @@ export interface Authenticator<Session> {
   authenticate(request: Request): Session;
 }
 
-/** What a handler receives: its input, already validated, and what it answers with. */
-export interface Context<Params, Query, Body, Session = undefined> extends Exchange {
+/**
+ * What a handler receives: its input, already validated, and what it answers with. A handler written apart from its
+ * route names what it reads: `Context<{ id: number }, unknown, UpdateParams>`.
+ */
+export interface Context<Params = unknown, Query = unknown, Body = unknown, Session = unknown> extends Exchange {
   readonly params: Params;
   readonly query: Query;
   readonly body: Body;
@@ -60,7 +63,7 @@ export interface Context<Params, Query, Body, Session = undefined> extends Excha
 }
 
 /** The context of a route whose types are not known, as the application sees every route. */
-export type AnyContext = Context<Readonly<Record<string, string | number>>, unknown, unknown, unknown>;
+export type AnyContext = Context<Readonly<Record<string, string | number>>>;
 
 /** The contract of a route: what it reads and what it answers, validated, typed and documented from one place. */
 export interface Contract<Query extends Fields, Body, Returned, Session = undefined> {

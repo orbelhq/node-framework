@@ -22,7 +22,19 @@ export interface Names {
 const vague = /(^|-)(data|items?|temp|tmp|helpers?|managers?|utils?|foo|bar|baz)(-|$)/;
 
 // The names that the code of a resource already holds.
-const taken = ['CreateParams', 'Database', 'Infer', 'ListParams', 'Page', 'PageRequest', 'Param', 'Row', 'Table'];
+const taken = [
+  'Context',
+  'CreateParams',
+  'Database',
+  'Infer',
+  'ListParams',
+  'Page',
+  'PageRequest',
+  'Param',
+  'Reply',
+  'Row',
+  'Table',
+];
 
 const plurals: readonly (readonly [ending: RegExp, plural: string])[] = [
   [/([^aeiou])y$/, '$1ies'],
