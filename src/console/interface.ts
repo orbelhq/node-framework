@@ -15,11 +15,11 @@ test('the module shows its service, its controller and its contracts only', () =
   expect(Object.keys(facade).sort()).toEqual([...contracts, '{{models}}Controller', '{{models}}Service'].sort());
 });
 `,
-  'interface/response.ts': `import { {{outputImports}} } from '@orbel/framework/schema';
+  'interface/response.ts': `import { z } from 'zod';
 
 /** The JSON of {{one}}. A stored field that is not listed here is never sent. */
-export const {{model}}Response = object({
-  id: integer(),
+export const {{model}}Response = z.object({
+  id: z.int(),
 {{outputs}}
 });
 `,
@@ -31,7 +31,7 @@ test('a field that is not in the contract is never sent', () => {
   const shown = { id: 1, {{samples}} };
   const stored = { ...shown, secret: 'hidden' };
 
-  expect({{model}}Response.shape(stored)).toEqual(shown);
+  expect({{model}}Response.parse(stored)).toEqual(shown);
 });
 `,
   'interface/controller.ts': `import { type Context, created, type Reply } from '@orbel/framework';

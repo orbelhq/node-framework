@@ -1,14 +1,14 @@
 import { afterEach, expect, setSystemTime, test } from 'bun:test';
+import { z } from 'zod';
 
 import { createConfig } from '../config/index.ts';
 import { Database } from '../database/index.ts';
 import { App } from '../http/index.ts';
 import type { Router } from '../routing/index.ts';
-import { integer, object, string } from '../schema/index.ts';
 import { client } from '../testing/index.ts';
 import { Sessions } from './sessions.ts';
 
-const Account = object({ account: integer() });
+const Account = z.object({ account: z.int() });
 
 afterEach(() => {
   setSystemTime();
@@ -75,7 +75,7 @@ test('values stored with another schema open no session', () => {
   const database = new Database(':memory:');
   const token = open(database).start({ account: 7 });
 
-  expect(refusal(new Sessions(database, { values: object({ email: string() }) }), `Bearer ${token}`)).toBe(401);
+  expect(refusal(new Sessions(database, { values: z.object({ email: z.string() }) }), `Bearer ${token}`)).toBe(401);
 });
 
 test('a session lasts at least a second', () => {

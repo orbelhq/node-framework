@@ -6,21 +6,12 @@ import { routesFiles } from './routes.ts';
 
 type Words = Readonly<Record<string, string>>;
 
-// The functions that a list of schemas calls: `string().max(255)` calls `string`.
-function importsOf(schemas: readonly string[], more: readonly string[]): string {
-  const called = schemas.map((schema) => schema.replace(/\(.*/s, ''));
-
-  return [...more, ...[...new Set(called)].sort()].join(', ');
-}
-
 function lines(fields: readonly Field[], line: (field: Field) => string): string {
   return fields.map((field) => `  ${line(field)}`).join('\n');
 }
 
 function wordsOf(names: Names, fields: readonly [Field, ...Field[]]): Words {
   const [first] = fields;
-  const inputs = fields.map(({ input }) => input);
-  const outputs = fields.map(({ output }) => output);
 
   return {
     ...names,
@@ -30,8 +21,6 @@ function wordsOf(names: Names, fields: readonly [Field, ...Field[]]): Words {
     inputs: lines(fields, ({ name, input }) => `${name}: ${input},`),
     outputs: lines(fields, ({ name, output }) => `${name}: ${output},`),
     types: lines(fields, ({ name, type }) => `readonly ${name}: ${type};`),
-    inputImports: importsOf([...inputs, 'object', 'oneOf'], ['type Infer']),
-    outputImports: importsOf([...outputs, 'integer', 'object'], []),
   };
 }
 

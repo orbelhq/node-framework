@@ -1,9 +1,9 @@
 /** The model, the params and the service of a resource, by path: `{{model}}` stands for its name. */
 export const moduleFiles: Readonly<Record<string, string>> = {
-  'params.ts': `import { {{inputImports}} } from '@orbel/framework/schema';
+  'params.ts': `import { z } from 'zod';
 
 /** What a request that creates {{one}} must give. */
-export const CreateParams = object({
+export const CreateParams = z.object({
 {{inputs}}
 });
 
@@ -11,15 +11,18 @@ export const CreateParams = object({
 export const UpdateParams = CreateParams.partial();
 
 /** How a list of {{many}} is sorted: \`?sort=-id\`. */
-export const ListParams = object({
-  sort: oneOf('id', '-id').default('id'),
+export const ListParams = z.object({
+  sort: z.enum(['id', '-id']).default('id'),
 });
 
-export type CreateParams = Infer<typeof CreateParams>;
-export type UpdateParams = Infer<typeof UpdateParams>;
-export type ListParams = Infer<typeof ListParams>;
+export type CreateParams = z.infer<typeof CreateParams>;
+export type UpdateParams = z.infer<typeof UpdateParams>;
+export type ListParams = z.infer<typeof ListParams>;
 `,
-  '{{file}}.ts': `/** What is stored of {{one}}. The API shows it as a \`{{model}}Response\`, its public contract. */
+  '{{file}}.ts': `/**
+ * What is stored of {{one}}.
+ * The API shows it as a \`{{model}}Response\`, its public contract.
+ */
 export interface {{model}} {
 {{types}}
 }
@@ -32,7 +35,7 @@ import type { {{model}} } from './{{file}}.ts';
 test('what a valid request gives is stored as it is', () => {
   const stored: {{model}} = { {{samples}} };
 
-  expect(CreateParams.check(stored)).toEqual({ value: stored });
+  expect(CreateParams.parse(stored)).toEqual(stored);
 });
 `,
   'params.test.ts': `import { expect, test } from 'bun:test';
@@ -42,18 +45,16 @@ import { CreateParams, ListParams, UpdateParams } from './params.ts';
 const first = { {{samples}} };
 
 test('a new resource gives every field', () => {
-  expect(CreateParams.check(first)).toEqual({ value: first });
-  expect(CreateParams.check({})).toEqual({
-    issues: Object.keys(first).map((path) => ({ path, message: 'is required' })),
-  });
+  expect(CreateParams.parse(first)).toEqual(first);
+  expect(CreateParams.safeParse({}).error?.issues.map(({ path }) => path.join('.'))).toEqual(Object.keys(first));
 });
 
 test('a change gives any field', () => {
-  expect(UpdateParams.check({ {{change}} })).toEqual({ value: { {{change}} } });
+  expect(UpdateParams.parse({ {{change}} })).toEqual({ {{change}} });
 });
 
 test('a list is sorted by id unless it says otherwise', () => {
-  expect(ListParams.check({})).toEqual({ value: { sort: 'id' } });
+  expect(ListParams.parse({})).toEqual({ sort: 'id' });
 });
 `,
   'service.ts': `import type { Database, Page, PageRequest, Row, Table } from '@orbel/framework/database';

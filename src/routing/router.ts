@@ -1,16 +1,15 @@
-import type { Fields } from '../schema/index.ts';
 import type { Contract, Handler, Method, Middleware, Route } from './route.ts';
 
 type Declare<Prefix extends string> = <
   const Path extends string,
-  Query extends Fields = Fields,
+  Query = undefined,
   Body = undefined,
   Returned = void,
   Session = undefined,
 >(
   path: Path,
   contract: Contract<Query, Body, Returned, Session>,
-  handler: Handler<`${Prefix}${Path}`, Query, NoInfer<Body>, NoInfer<Returned>, NoInfer<Session>>,
+  handler: Handler<`${Prefix}${Path}`, NoInfer<Query>, NoInfer<Body>, NoInfer<Returned>, NoInfer<Session>>,
 ) => void;
 
 /** Where a router sends the routes it declares, and the middlewares they all share. */

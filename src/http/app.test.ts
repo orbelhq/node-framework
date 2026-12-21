@@ -1,16 +1,16 @@
 import { expect, test } from 'bun:test';
+import { z } from 'zod';
 
 import { type Config, createConfig, Logger } from '../config/index.ts';
 import type { Middleware, Router } from '../routing/index.ts';
-import { integer, object, string } from '../schema/index.ts';
 import { App } from './app.ts';
 
-const User = object({ id: integer(), name: string() });
+const User = z.object({ id: z.int(), name: z.string() });
 const quiet = { databasePath: ':memory:', logger: new Logger('error', () => undefined) };
 
 function v1(router: Router): void {
   router.get('/users/{id}', { returns: User }, ({ params }) => ({ id: params.id, name: 'Ada' }));
-  router.post('/users', { returns: User, body: object({ name: string() }) }, ({ body }) => ({ id: 1, ...body }));
+  router.post('/users', { returns: User, body: z.object({ name: z.string() }) }, ({ body }) => ({ id: 1, ...body }));
   router.get('/broken', {}, () => {
     throw new Error('secret');
   });
@@ -53,7 +53,7 @@ test('HEAD answers the headers of GET, without its body', async () => {
 });
 
 function longText(router: Router): void {
-  router.get('/long', { returns: string() }, () => 'a'.repeat(2000));
+  router.get('/long', { returns: z.string() }, () => 'a'.repeat(2000));
 }
 
 test('a long response is compressed, with what the middlewares added', async () => {

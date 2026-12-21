@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto';
 
+import type { z } from 'zod';
+
 import type { Info } from '../openapi/index.ts';
-import { successStatus, type Route } from '../routing/index.ts';
+import { outputSchema, type Route, successStatus } from '../routing/index.ts';
+import { type JsonSchema, jsonSchemaOf } from '../validation/index.ts';
 import { Html, html } from './html.ts';
 
 const style = `
@@ -20,17 +23,21 @@ const styleTag = new Html(`<style>${style}</style>`);
 // The page runs no script and loads nothing: its own style is all it is allowed.
 const policy = `default-src 'none'; style-src 'sha256-${createHash('sha256').update(style).digest('base64')}'`;
 
-function schemaBlock(name: string, schema: unknown): Html {
+function schemaBlock(name: string, schema: JsonSchema): Html {
   return html`<details>
     <summary>${name}</summary>
     <pre>${JSON.stringify(schema, null, 2)}</pre>
   </details>`;
 }
 
+function inputBlocks(name: string, schema: z.ZodType | undefined): readonly Html[] {
+  return schema ? [schemaBlock(name, jsonSchemaOf(schema, 'input'))] : [];
+}
+
 function blocks({ contract: { query, body, returns } }: Route): readonly Html[] {
-  return Object.entries({ Query: query, Body: body, Data: returns }).flatMap(([name, schema]) =>
-    schema ? [schemaBlock(name, schema.jsonSchema())] : [],
-  );
+  const shown = returns ? [schemaBlock('Data', outputSchema(returns))] : [];
+
+  return [...inputBlocks('Query', query), ...inputBlocks('Body', body), ...shown];
 }
 
 function section(route: Route): Html {

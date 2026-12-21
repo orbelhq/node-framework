@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 
 import type { App } from '../http/index.ts';
 import type { Route } from '../routing/index.ts';
+import { jsonSchemaOf } from '../validation/index.ts';
 import { type Call, type Command, type Output, table } from './command.ts';
 
 /** The version of the framework, as its package gives it. */
@@ -44,7 +45,7 @@ function versionOf(path: string): number {
 }
 
 function inputOf({ contract: { query, body } }: Route): Readonly<Record<string, unknown>> {
-  return { query: query?.jsonSchema(), body: body?.jsonSchema() };
+  return { query: query && jsonSchemaOf(query, 'input'), body: body && jsonSchemaOf(body, 'input') };
 }
 
 function describe(route: Route): Readonly<Record<string, unknown>> {

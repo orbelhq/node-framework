@@ -1,5 +1,15 @@
-import { type Output, PageOutput, PageQuery, parsePath, type Route, successStatus } from '../routing/index.ts';
-import { isForm, type JsonSchema, type Schema } from '../schema/index.ts';
+import type { z } from 'zod';
+
+import {
+  type Output,
+  outputSchema,
+  PageOutput,
+  PageQuery,
+  parsePath,
+  type Route,
+  successStatus,
+} from '../routing/index.ts';
+import { hasFile, type JsonSchema, jsonSchemaOf, objectSchemaOf } from '../validation/index.ts';
 
 /** The name and the version of an API, in its document. */
 export interface Info {
@@ -57,11 +67,8 @@ function pathParameters(path: string): readonly JsonSchema[] {
     }));
 }
 
-function queryParameters(query: Schema<unknown>): readonly JsonSchema[] {
-  const { properties, required = [] } = query.jsonSchema() as {
-    readonly properties: Readonly<Record<string, JsonSchema>>;
-    readonly required?: readonly string[];
-  };
+function queryParameters(query: z.ZodType): readonly JsonSchema[] {
+  const { properties, required = [] } = objectSchemaOf(query);
 
   return Object.entries(properties).map(([name, schema]) => ({
     name,
@@ -79,7 +86,7 @@ function parametersOf({ path, contract: { query, returns } }: Route): readonly J
 
 function envelopeSchema(returns: Output<unknown>): JsonSchema {
   const page = returns instanceof PageOutput && { meta: { $ref: '#/components/schemas/PageMeta' } };
-  const properties = { data: returns.jsonSchema(), ...page };
+  const properties = { data: outputSchema(returns), ...page };
 
   return { type: 'object', required: Object.keys(properties), properties };
 }
@@ -104,14 +111,15 @@ function problemsOf({ path, contract: { query, body, returns, session } }: Route
   return Object.fromEntries([...statuses, 'default'].map((status) => [status, problemReference]));
 }
 
-function requestBody(body: Schema<unknown> | undefined): JsonSchema {
+function requestBody(body: z.ZodType | undefined): JsonSchema {
   if (body === undefined) {
     return {};
   }
 
-  const type = isForm(body) ? 'multipart/form-data' : 'application/json';
+  const schema = jsonSchemaOf(body, 'input');
+  const type = hasFile(schema) ? 'multipart/form-data' : 'application/json';
 
-  return { requestBody: { required: true, content: { [type]: { schema: body.jsonSchema() } } } };
+  return { requestBody: { required: true, content: { [type]: { schema } } } };
 }
 
 function security({ contract: { session } }: Route): JsonSchema {

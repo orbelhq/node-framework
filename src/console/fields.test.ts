@@ -1,24 +1,24 @@
 import { expect, test } from 'bun:test';
+import { z } from 'zod';
 
-import { boolean, integer, number, type Schema, string } from '../schema/index.ts';
 import { parseFields } from './fields.ts';
 
 // The schemas as the generated code writes them.
-const written: readonly (readonly [type: string, input: string, schema: Schema<unknown>])[] = [
-  ['string', 'string().max(255)', string().max(255)],
-  ['email', 'string().email()', string().email()],
-  ['url', 'string().url()', string().url()],
-  ['uuid', 'string().uuid()', string().uuid()],
-  ['date', 'string().date()', string().date()],
-  ['datetime', 'string().datetime()', string().datetime()],
-  ['integer', 'integer()', integer()],
-  ['number', 'number()', number()],
-  ['boolean', 'boolean()', boolean()],
+const written: readonly (readonly [type: string, input: string, schema: z.ZodType])[] = [
+  ['string', 'z.string().min(1).max(255)', z.string().min(1).max(255)],
+  ['email', 'z.email().max(254)', z.email().max(254)],
+  ['url', 'z.httpUrl()', z.httpUrl()],
+  ['uuid', 'z.uuid()', z.uuid()],
+  ['date', 'z.iso.date()', z.iso.date()],
+  ['datetime', 'z.iso.datetime({ offset: true })', z.iso.datetime({ offset: true })],
+  ['integer', 'z.int()', z.int()],
+  ['number', 'z.number()', z.number()],
+  ['boolean', 'z.boolean()', z.boolean()],
 ];
 
 test('a field knows its type, its schemas and two values', () => {
   expect(parseFields(['in_stock:boolean'])).toEqual([
-    { name: 'in_stock', type: 'boolean', input: 'boolean()', output: 'boolean()', samples: ['true', 'false'] },
+    { name: 'in_stock', type: 'boolean', input: 'z.boolean()', output: 'z.boolean()', samples: ['true', 'false'] },
   ]);
 });
 
@@ -27,7 +27,7 @@ test.each(written)('%s is written %s, and its two values pass it', (type, input,
   const samples = field.samples.map((sample): unknown => JSON.parse(sample.replaceAll("'", '"')));
 
   expect(field.input).toBe(input);
-  expect(samples.map((sample) => schema.check(sample))).toEqual(samples.map((value) => ({ value })));
+  expect(samples.map((sample) => schema.parse(sample))).toEqual(samples);
 });
 
 test.each([

@@ -19,11 +19,13 @@ export function v1(router: Router, app: App): void {
 export const other = 1;
 `;
 
-test('the params and the model hold the fields, and imports each schema once', () => {
+test('the params and the model hold the fields', () => {
   const params = String(files.get(`${folder}/params.ts`));
 
-  expect(params).toStartWith("import { type Infer, number, object, oneOf, string } from '@orbel/framework/schema';");
-  expect(params).toContain('  name: string().max(255),\n  price: number(),\n  code: string().max(255),\n');
+  expect(params).toStartWith("import { z } from 'zod';");
+  expect(params).toContain(
+    '  name: z.string().min(1).max(255),\n  price: z.number(),\n  code: z.string().min(1).max(255),\n',
+  );
   expect(files.get(`${folder}/product-line.ts`)).toContain(
     'interface ProductLine {\n  readonly name: string;\n  readonly price: number;',
   );

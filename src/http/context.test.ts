@@ -1,17 +1,17 @@
 import { expect, test } from 'bun:test';
+import { z } from 'zod';
 
 import { type AnyContext, pageOf, type Route } from '../routing/index.ts';
-import { array, file, form, integer, object, string } from '../schema/index.ts';
-import { readContext } from './context.ts';
+import { ContextReader } from './context.ts';
 import { entityTag } from './etag.ts';
 
-const User = object({ id: integer(), name: string() });
+const User = z.object({ id: z.int(), name: z.string() });
 
 function read(contract: Route['contract'], path: string, init: RequestInit = {}): Promise<AnyContext> {
   const request = new Request(`http://localhost${path}`, init);
   const exchange = { request, url: new URL(request.url), id: 'a', address: '127.0.0.1' };
 
-  return readContext({ method: 'GET', path: '/users', contract, handle: String }, exchange, { id: 1 });
+  return new ContextReader({ method: 'GET', path: '/users', contract, handle: String }).read(exchange, { id: 1 });
 }
 
 function sending(body: string): RequestInit {
@@ -19,7 +19,7 @@ function sending(body: string): RequestInit {
 }
 
 test('a handler gets the input of its contract, validated', async () => {
-  const contract = { query: object({ rank: integer().optional() }), body: object({ name: string() }) };
+  const contract = { query: z.object({ rank: z.int().optional() }), body: z.object({ name: z.string() }) };
   const context = await read(contract, '/users?rank=2&x=1', sending('{"name":"Ada","x":1}'));
 
   expect(context).toMatchObject({ id: 'a', address: '127.0.0.1', params: { id: 1 } });
@@ -33,7 +33,7 @@ test('an input that the contract does not declare is not read', async () => {
 });
 
 test('a wrong query or body answers 422 with its fields', async () => {
-  const fields = object({ rank: integer() });
+  const fields = z.object({ rank: z.int() });
   const errors = { rank: ['The rank field must be an integer.'] };
   const document = expect.objectContaining({ status: 422, errors }) as unknown;
 
@@ -50,7 +50,7 @@ test('a body of another shape answers 400', async () => {
     status: 400,
     message: 'The request body must be an object.',
   });
-  await expect(read({ body: array(User) }, '/users', sending('{}'))).rejects.toMatchObject({
+  await expect(read({ body: z.array(User) }, '/users', sending('{}'))).rejects.toMatchObject({
     message: 'The request body must be an array.',
   });
 });
@@ -88,7 +88,7 @@ test('a form is read with its files', async () => {
 
   sent.append('photo', new File(['abc'], 'a.png'));
 
-  const context = await read({ body: form({ photo: file() }) }, '/photos', { method: 'POST', body: sent });
+  const context = await read({ body: z.object({ photo: z.file() }) }, '/photos', { method: 'POST', body: sent });
 
   expect(context.body).toMatchObject({ photo: { name: 'a.png', size: 3 } });
 });

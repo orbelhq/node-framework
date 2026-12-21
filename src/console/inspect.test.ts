@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { z } from 'zod';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,15 +7,14 @@ import { join } from 'node:path';
 import { createConfig } from '../config/index.ts';
 import { App } from '../http/index.ts';
 import type { Router } from '../routing/index.ts';
-import { integer, object } from '../schema/index.ts';
 import type { Call, Output } from './command.ts';
 import { frameworkVersion, inspectCommands } from './inspect.ts';
 
-const User = object({ id: integer() });
+const User = z.object({ id: z.int() });
 const show = ({ params }: { readonly params: { readonly id: number } }): { readonly id: number } => params;
 
 function v2(router: Router): void {
-  router.get('/users/{id}', { summary: 'Show a user', query: object({ sort: integer() }), returns: User }, show);
+  router.get('/users/{id}', { summary: 'Show a user', query: z.object({ sort: z.int() }), returns: User }, show);
   router.post('/users', { body: User }, () => undefined);
 }
 

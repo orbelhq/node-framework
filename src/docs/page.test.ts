@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
 import { expect, test } from 'bun:test';
+import { z } from 'zod';
 
 import type { Route } from '../routing/index.ts';
-import { object, string } from '../schema/index.ts';
 import { docsPage } from './page.ts';
 
-const Name = object({ name: string() });
+const Name = z.object({ name: z.string() });
 const session = { authenticate: String };
 const create: Route = {
   method: 'POST',

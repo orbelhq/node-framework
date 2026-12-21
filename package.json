@@ -9,7 +9,6 @@
     ".": "./src/index.ts",
     "./console": "./src/console/index.ts",
     "./database": "./src/database/index.ts",
-    "./schema": "./src/schema/index.ts",
     "./testing": "./src/testing/index.ts"
   },
   "bin": {
@@ -29,6 +28,9 @@
     "audit": "bun audit",
     "prepare": "git config core.hooksPath .githooks"
   },
+  "peerDependencies": {
+    "zod": "^4.6.7"
+  },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@types/bun": "1.5.0",
@@ -36,6 +38,7 @@
     "eslint": "10.17.0",
     "prettier": "3.10.3",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.77.0"
+    "typescript-eslint": "8.77.0",
+    "zod": "4.6.7"
   }
 }

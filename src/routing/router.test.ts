@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
+import { z } from 'zod';
 
-import { integer } from '../schema/index.ts';
 import type { Context, Middleware, Route } from './route.ts';
 import { Router } from './router.ts';
 
@@ -40,7 +40,7 @@ const show = ({ params }: Context<{ readonly id: number }>): number => params.id
 
 test('a handler written apart answers a route, whatever else its contract gives', () => {
   const routes = declared((router) => {
-    router.get('/users/{id}', { session: guarded, returns: integer() }, show);
+    router.get('/users/{id}', { session: guarded, returns: z.int() }, show);
   });
 
   expect(routes.map(({ path }) => path)).toEqual(['/users/{id}']);

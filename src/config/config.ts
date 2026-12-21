@@ -1,4 +1,6 @@
-import { boolean, type Infer, integer, messagesByField, object, oneOf, string } from '../schema/index.ts';
+import { z } from 'zod';
+
+import { check, FieldsReader, messageOf, objectSchemaOf } from '../validation/index.ts';
 import { levels, Logger } from './logger.ts';
 import { TrustedProxies } from './proxies.ts';
 
@@ -20,17 +22,19 @@ export interface Config {
   readonly trustedProxies: TrustedProxies;
 }
 
-const Environment = object({
-  APP_NAME: string().default('Orbel API'),
-  APP_VERSION: string().default('1.0.0'),
-  APP_ENV: string().default('production'),
-  APP_DEBUG: boolean().default(false),
-  HOST: string().default('127.0.0.1'),
-  PORT: integer().min(0).max(65_535).default(8000),
-  LOG_LEVEL: oneOf(...levels).default('info'),
-  DATABASE_PATH: string().default('storage/database.sqlite'),
-  TRUSTED_PROXIES: string().optional(),
+const Environment = z.object({
+  APP_NAME: z.string().default('Orbel API'),
+  APP_VERSION: z.string().default('1.0.0'),
+  APP_ENV: z.string().default('production'),
+  APP_DEBUG: z.boolean().default(false),
+  HOST: z.string().default('127.0.0.1'),
+  PORT: z.int().min(0).max(65_535).default(8000),
+  LOG_LEVEL: z.enum(levels).default('info'),
+  DATABASE_PATH: z.string().default('storage/database.sqlite'),
+  TRUSTED_PROXIES: z.string().optional(),
 });
+
+type Variables = Readonly<Record<string, string | undefined>>;
 
 function splitList(text: string): readonly string[] {
   return text.split(',').flatMap((entry) => entry.trim() || []);
@@ -41,17 +45,24 @@ function splitList(text: string): readonly string[] {
  * `--env-file`. Throws an error that names every wrong variable. `APP_DEBUG` is ignored unless `APP_ENV` is set to
  * another value than `production`.
  */
-export function loadConfig(environment: Readonly<Record<string, string | undefined>> = process.env): Config {
-  const outcome = Environment.check(Environment.readFields((name) => [environment[name] ?? ''].filter(Boolean)));
+export function loadConfig(environment: Variables = process.env): Config {
+  const { success, data: values, error } = check(Environment, readVariables(environment));
 
-  if ('issues' in outcome) {
-    throw new TypeError(Object.values(messagesByField(outcome.issues)).flat().join(' '));
+  if (!success) {
+    throw new TypeError(messageOf(error));
   }
 
-  return toConfig(outcome.value);
+  return toConfig(values);
 }
 
-function toConfig(values: Infer<typeof Environment>): Config {
+// A variable that is empty is not set.
+function readVariables(environment: Variables): Readonly<Record<string, unknown>> {
+  const fields = new FieldsReader(objectSchemaOf(Environment));
+
+  return fields.read((name) => [environment[name] ?? ''].filter(Boolean));
+}
+
+function toConfig(values: z.infer<typeof Environment>): Config {
   return {
     name: values.APP_NAME,
     version: values.APP_VERSION,

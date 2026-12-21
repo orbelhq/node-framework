@@ -1,12 +1,14 @@
+import type { z } from 'zod';
+
 import { Page } from '../database/index.ts';
 import type { HeaderValues } from '../headers/index.ts';
 import type { Problem } from '../problem/index.ts';
-import { type AnyContext, type Output, Reply, type Route, successStatus } from '../routing/index.ts';
+import { type AnyContext, Reply, type Route, successStatus } from '../routing/index.ts';
 import { entityTag, matchesWeakly } from './etag.ts';
 
 /** The JSON of a success: the value in `data`, and the position of a page in `meta`. */
-export function envelope(output: Output<unknown>, value: unknown): string {
-  return JSON.stringify({ data: output.shape(value), ...(value instanceof Page && { meta: value.meta }) });
+export function envelope(output: Pick<z.ZodType, 'parse'>, value: unknown): string {
+  return JSON.stringify({ data: output.parse(value), ...(value instanceof Page && { meta: value.meta }) });
 }
 
 function jsonHeaders(type: string, body: string, more: HeaderValues = {}): HeaderValues {
