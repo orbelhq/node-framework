@@ -44,10 +44,12 @@ function readPage({ contract }: Route, { searchParams }: URL): PageRequest {
 /** What the handler of the route receives. Throws the problem of an input that its contract refuses. */
 export async function readContext(route: Route, exchange: Exchange, params: AnyContext['params']): Promise<AnyContext> {
   const { request, url } = exchange;
+  const session = route.contract.session?.authenticate(request);
 
   return {
     ...exchange,
     params,
+    session,
     query: readQuery(route, url),
     page: readPage(route, url),
     body: await readBody(route.contract.body, request),

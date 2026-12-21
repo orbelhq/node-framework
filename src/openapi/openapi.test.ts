@@ -58,6 +58,15 @@ test('a route without input nor value answers 204', () => {
   });
 });
 
+test('a route with a session asks for its token, and may answer 401', () => {
+  const contract = { session: { authenticate: String } };
+
+  expect(operationOf({ method: 'DELETE', path: '/v1/session', contract })).toMatchObject({
+    security: [{ Session: [] }],
+    responses: { 401: problem },
+  });
+});
+
 test('the methods of a path are together', () => {
   const route: Route = { method: 'GET', path: '/v1/cart', contract: {}, handle: String };
   const { paths } = openApiDocument({ title: 'Shop', version: '1.0.0' }, [route, { ...route, method: 'PUT' }]);

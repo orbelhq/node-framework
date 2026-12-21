@@ -12,6 +12,7 @@ export { cors, type CorsOptions, throttle, type ThrottleOptions } from './middle
 export { Problem, type ProblemOptions } from './problem/index.ts';
 export {
   type Answer,
+  type Authenticator,
   type Context,
   type Contract,
   created,
@@ -25,4 +26,5 @@ export {
   type Route,
   Router,
 } from './routing/index.ts';
+export { type Session, type SessionOptions, Sessions } from './sessions/index.ts';
 export { run } from './server/index.ts';

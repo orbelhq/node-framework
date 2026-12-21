@@ -91,6 +91,7 @@ These cannot be checked by a tool; the reviewer refuses the pull request.
   | `database`   | The tables, JSON documents in SQLite, and their pages                                    |
   | `routing`    | The contract of a route, its typed context, the router and the tree that finds a route   |
   | `middleware` | CORS and the limit of requests                                                           |
+  | `sessions`   | The sessions, by Bearer token, kept in the database                                      |
   | `openapi`    | The OpenAPI 3.1 document of the routes                                                   |
   | `http`       | `App`: a `Request` goes in, a `Response` comes out; input, `ETag`, errors and versions   |
   | `server`     | The application behind `node:http`, until a signal stops it                              |
