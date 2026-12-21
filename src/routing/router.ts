@@ -6,10 +6,11 @@ type Declare<Prefix extends string> = <
   Query extends Fields = Fields,
   Body = undefined,
   Returned = void,
+  Session = undefined,
 >(
   path: Path,
-  contract: Contract<Query, Body, Returned>,
-  handler: Handler<`${Prefix}${Path}`, Query, NoInfer<Body>, NoInfer<Returned>>,
+  contract: Contract<Query, Body, Returned, Session>,
+  handler: Handler<`${Prefix}${Path}`, Query, NoInfer<Body>, NoInfer<Returned>, NoInfer<Session>>,
 ) => void;
 
 /** Where a router sends the routes it declares, and the middlewares they all share. */

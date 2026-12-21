@@ -2,6 +2,7 @@ export { parsePath, type PathParams } from './path.ts';
 export {
   type AnyContext,
   type Answer,
+  type Authenticator,
   type Context,
   type Contract,
   created,

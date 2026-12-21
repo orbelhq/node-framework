@@ -10,6 +10,7 @@ export interface Info {
 const problemReference = { $ref: '#/components/responses/Problem' };
 
 const components = {
+  securitySchemes: { Session: { type: 'http', scheme: 'bearer' } },
   schemas: {
     Problem: {
       type: 'object',
@@ -91,9 +92,10 @@ function successOf(route: Route): JsonSchema {
 }
 
 // The problems that the contract itself makes possible; `default` stands for any other one.
-function problemsOf({ path, contract: { query, body, returns } }: Route): JsonSchema {
+function problemsOf({ path, contract: { query, body, returns, session } }: Route): JsonSchema {
   const possible = [
     { status: 400, reason: body ?? returns instanceof PageOutput },
+    { status: 401, reason: session },
     { status: 404, reason: path.includes('{') },
     { status: 422, reason: query ?? body },
   ];
@@ -106,6 +108,10 @@ function requestBody(body: Schema<unknown> | undefined): JsonSchema {
   return body ? { requestBody: { required: true, ...jsonContent(body.jsonSchema()) } } : {};
 }
 
+function security({ contract: { session } }: Route): JsonSchema {
+  return session ? { security: [{ Session: [] }] } : {};
+}
+
 function operation(route: Route): JsonSchema {
   const { summary, body } = route.contract;
   const parameters = parametersOf(route);
@@ -114,6 +120,7 @@ function operation(route: Route): JsonSchema {
     ...(summary !== undefined && { summary }),
     ...(parameters.length > 0 && { parameters }),
     ...requestBody(body),
+    ...security(route),
     responses: { ...successOf(route), ...problemsOf(route) },
   };
 }

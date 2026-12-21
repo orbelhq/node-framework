@@ -44,6 +44,7 @@ The contract of a route is written once: it validates the input, types the handl
 | Versions    | `/v1`, or `Accept-Version: 1`; `Deprecation` and `Sunset`                                          |
 | Database    | SQLite, included in Node.js: tables without a migration while you design                           |
 | Middlewares | `cors({ origins })`, `throttle({ requests, seconds })`, and your own `(exchange, next) => ...`     |
+| Sessions    | Bearer tokens stored as hashes: `session: sessions` protects a route and types `session.values`    |
 | OpenAPI     | The 3.1 document, on `/openapi.json` with `APP_DEBUG=true`                                         |
 | Tests       | `client(app).get('/v1/users')`, without a server                                                   |
 

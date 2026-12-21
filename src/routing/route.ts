@@ -35,11 +35,18 @@ export interface Output<T> {
   shape(value: T): unknown;
 }
 
+/** Finds who sends a request, before its input is read. Throws a `401` for a request without valid credentials. */
+export interface Authenticator<Session> {
+  authenticate(request: Request): Session;
+}
+
 /** What a handler receives: its input, already validated, and what it answers with. */
-export interface Context<Params, Query, Body> extends Exchange {
+export interface Context<Params, Query, Body, Session = undefined> extends Exchange {
   readonly params: Params;
   readonly query: Query;
   readonly body: Body;
+  /** The session of the request, on a route whose contract asks for one. */
+  readonly session: Session;
   /** The page asked by `?page=2&per_page=20`, on a route that returns a page. */
   readonly page: PageRequest;
   /** The path of the resource of that id under this one, for a `201`. */
@@ -53,10 +60,10 @@ export interface Context<Params, Query, Body> extends Exchange {
 }
 
 /** The context of a route whose types are not known, as the application sees every route. */
-export type AnyContext = Context<Readonly<Record<string, string | number>>, unknown, unknown>;
+export type AnyContext = Context<Readonly<Record<string, string | number>>, unknown, unknown, unknown>;
 
 /** The contract of a route: what it reads and what it answers, validated, typed and documented from one place. */
-export interface Contract<Query extends Fields, Body, Returned> {
+export interface Contract<Query extends Fields, Body, Returned, Session = undefined> {
   /** Names the operation in the OpenAPI document. */
   readonly summary?: string;
   /** The query string. */
@@ -65,6 +72,8 @@ export interface Contract<Query extends Fields, Body, Returned> {
   readonly body?: Schema<Body>;
   /** The value in `data`; without it the route answers `204`. */
   readonly returns?: Output<Returned>;
+  /** Who may call the route: any other request answers `401`. */
+  readonly session?: Authenticator<Session>;
   /** Middlewares of this route only, the first one outermost. */
   readonly use?: readonly Middleware[];
 }
@@ -89,15 +98,15 @@ export function created<T>(location: string, value: T): Reply<T> {
 export type Answer<T> = T | Reply<T> | Response;
 
 /** Answers the requests of a route. */
-export type Handler<Path extends string, Query extends Fields, Body, Returned> = (
-  context: Context<PathParams<Path>, ObjectOf<Query>, Body>,
+export type Handler<Path extends string, Query extends Fields, Body, Returned, Session = undefined> = (
+  context: Context<PathParams<Path>, ObjectOf<Query>, Body, Session>,
 ) => Answer<Returned> | Promise<Answer<Returned>>;
 
 /** A route once declared, its types checked and forgotten. */
 export interface Route {
   readonly method: Method;
   readonly path: string;
-  readonly contract: Contract<Fields, unknown, unknown>;
+  readonly contract: Contract<Fields, unknown, unknown, unknown>;
   handle(context: AnyContext): unknown;
 }
 
