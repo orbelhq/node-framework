@@ -1,0 +1,26 @@
+version: 2
+updates:
+  # The workflows pin each action to a commit SHA; Dependabot moves the pins forward.
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: 0.x
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+    commit-message:
+      prefix: ci
+
+  # The development tools of package.json and bun.lock.
+  - package-ecosystem: bun
+    directory: /
+    target-branch: 0.x
+    schedule:
+      interval: weekly
+    groups:
+      tools:
+        patterns: ['*']
+    commit-message:
+      prefix: build
+      include: scope

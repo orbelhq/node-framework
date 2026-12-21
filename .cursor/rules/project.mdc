@@ -1,0 +1,7 @@
+---
+description: Rules of the Orbel Node.js core
+alwaysApply: true
+---
+
+Read and follow @AGENTS.md: it is the single source of rules for this repository. A task is finished only when
+`bun run check` passes.

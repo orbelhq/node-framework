@@ -1,0 +1,7 @@
+#!/bin/sh
+# Installed by `bun install`: the fast checks before each commit. `bun run check` runs everything before a push.
+set -e
+bun run format
+bun run types
+bun run lint
+bun run guard
