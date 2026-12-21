@@ -15,7 +15,7 @@ function isCount(value: number): boolean {
 }
 
 /**
- * Keeps the results of slow work in the memory of the process: `rates.read('EUR', () => fetchRate('EUR'))`. Callers
+ * Keeps the results of slow work in the memory of the process: `rates.remember('EUR', () => fetchRate('EUR'))`. Callers
  * that ask for the same key at the same time share one load. Each instance of the API has its own cache.
  */
 export class Cache<T> {
@@ -31,7 +31,7 @@ export class Cache<T> {
   }
 
   /** The value of a key, loaded when the cache does not hold it. A load that fails is not kept. */
-  read(key: string, load: () => T | Promise<T>): Promise<T> {
+  remember(key: string, load: () => T | Promise<T>): Promise<T> {
     const held = this.#entries.get(key);
     const entry = held && held.expires > performance.now() ? held : this.#load(key, load);
 

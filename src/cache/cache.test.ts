@@ -17,19 +17,19 @@ test('a value is loaded once, then again when its time is over', async () => {
   const clock = spyOn(performance, 'now').mockReturnValue(0);
   const cache = new Cache<number>({ seconds: 2 });
   const load = counter();
-  const first = [await cache.read('a', load), await cache.read('b', load)];
+  const first = [await cache.remember('a', load), await cache.remember('b', load)];
 
   clock.mockReturnValue(1999);
-  first.push(await cache.read('a', load));
+  first.push(await cache.remember('a', load));
   clock.mockReturnValue(2000);
-  expect([...first, await cache.read('a', load)]).toEqual([1, 2, 1, 3]);
+  expect([...first, await cache.remember('a', load)]).toEqual([1, 2, 1, 3]);
 });
 
 test('callers at the same time share one load', async () => {
   const cache = new Cache<number>({ seconds: 60 });
   const load = counter();
 
-  expect(await Promise.all([cache.read('a', load), cache.read('a', load)])).toEqual([1, 1]);
+  expect(await Promise.all([cache.remember('a', load), cache.remember('a', load)])).toEqual([1, 1]);
 });
 
 test('a failed load reaches its callers, and the next one loads again', async () => {
@@ -39,21 +39,21 @@ test('a failed load reaches its callers, and the next one loads again', async ()
     throw new Error('offline');
   };
 
-  await expect(cache.read('a', fail)).rejects.toThrow('offline');
-  expect(await cache.read('a', () => 1)).toBe(1);
+  await expect(cache.remember('a', fail)).rejects.toThrow('offline');
+  expect(await cache.remember('a', () => 1)).toBe(1);
 });
 
 test('an old load that fails leaves the newer value', async () => {
   const cache = new Cache<number>({ seconds: 60 });
   const { promise, reject } = Promise.withResolvers<number>();
-  const old = cache.read('a', () => promise);
+  const old = cache.remember('a', () => promise);
 
   cache.forget('a');
-  await cache.read('a', () => 2);
+  await cache.remember('a', () => 2);
   reject(new Error('late'));
 
   await expect(old).rejects.toThrow('late');
-  expect(await cache.read('a', () => 3)).toBe(2);
+  expect(await cache.remember('a', () => 3)).toBe(2);
 });
 
 test('the least recently read value leaves first', async () => {
@@ -61,22 +61,22 @@ test('the least recently read value leaves first', async () => {
   const load = counter();
 
   for (const key of ['a', 'b', 'a', 'c']) {
-    await cache.read(key, load);
+    await cache.remember(key, load);
   }
 
-  expect([await cache.read('a', load), await cache.read('b', load)]).toEqual([1, 4]);
+  expect([await cache.remember('a', load), await cache.remember('b', load)]).toEqual([1, 4]);
 });
 
 test('forget drops one key, and clear all of them', async () => {
   const cache = new Cache<number>({ seconds: 60 });
   const load = counter();
 
-  await cache.read('a', load);
-  await cache.read('b', load);
+  await cache.remember('a', load);
+  await cache.remember('b', load);
   cache.forget('a');
-  expect([await cache.read('a', load), await cache.read('b', load)]).toEqual([3, 2]);
+  expect([await cache.remember('a', load), await cache.remember('b', load)]).toEqual([3, 2]);
   cache.clear();
-  expect(await cache.read('b', load)).toBe(4);
+  expect(await cache.remember('b', load)).toBe(4);
 });
 
 test.each([{ seconds: 0 }, { seconds: 1.5 }, { seconds: 1, entries: 0 }])('%j is refused', (options) => {

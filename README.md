@@ -43,12 +43,13 @@ The contract of a route is written once: it validates the input, types the handl
 | Caching     | An `ETag` on each `GET`, `304`, and `If-Match` against lost updates                                |
 | Versions    | `/v1`, or `Accept-Version: 1`; `Deprecation` and `Sunset`                                          |
 | Database    | SQLite, included in Node.js: tables without a migration while you design                           |
-| Middlewares | `cors({ origins })`, `throttle({ requests, seconds })`, `compress()`, and your own functions       |
+| Compression | gzip for a JSON or text response from 1 KB, when the client accepts it                             |
+| Middlewares | `cors({ origins })`, `throttle({ requests, seconds })`, and your own functions                     |
 | Files       | `body: form({ photo: file().types('image/png').max(5 << 20) })`, a standard `File` in the handler  |
 | Sessions    | Bearer tokens stored as hashes: `session: sessions` protects a route and types `session.values`    |
-| Cache       | `new Cache({ seconds: 60 }).read(key, load)`, in memory: one load per key at a time                |
+| Cache       | `new Cache({ seconds: 60 }).remember(key, load)`, in memory: one load per key at a time            |
 | OpenAPI     | The 3.1 document, on `/openapi.json`, and a page to read it on `/docs`, with `APP_DEBUG=true`      |
-| AI agents   | `tool: true` makes a route a tool of `POST /mcp` (MCP), with its session and its validation        |
+| AI agents   | `mcp: true` makes a route a tool of `POST /mcp` (MCP), with its session and its validation         |
 | Generator   | `bunx orbel make resource Product name:string` writes a module, its routes and its tests           |
 | Tests       | `client(app).get('/v1/users')`, without a server                                                   |
 
