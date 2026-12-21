@@ -74,6 +74,8 @@ export interface Contract<Query extends Fields, Body, Returned, Session = undefi
   readonly returns?: Output<Returned>;
   /** Who may call the route: any other request answers `401`. */
   readonly session?: Authenticator<Session>;
+  /** Lets an AI agent call the route, as a tool of `POST /mcp`: expose only what an agent should be able to do. */
+  readonly tool?: boolean;
   /** Middlewares of this route only, the first one outermost. */
   readonly use?: readonly Middleware[];
 }

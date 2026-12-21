@@ -19,6 +19,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - Sessions by Bearer token: `session: sessions` in the contract of a route answers `401` without a valid token, and
   gives the handler its typed values.
 - The OpenAPI 3.1 document of the routes, served on `/openapi.json` in debug.
+- `tool: true` in the contract of a route makes it a tool of `POST /mcp`, for the AI agents (Model Context Protocol
+  2026-07-28, 2025-11-25 and 2025-06-18). A call goes through the middlewares, the session and the validation of its
+  route.
 - The page `/docs`, in debug: every route with its schemas, without a script.
 - The server on `node:http`: limits of time and size, `/health`, trusted proxies, a stop that lets requests finish.
 - A test client without a server (`@orbel/framework/testing`).

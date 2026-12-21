@@ -137,6 +137,42 @@ test('each request is logged in debug level, without its query', async () => {
   expect(lines.join('')).not.toContain('secret');
 });
 
+function callTool(app: App): Promise<Response> {
+  const params = { name: 'get_v3_users_id', arguments: { id: 7 } };
+  const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params });
+
+  return send(app, '/mcp', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+}
+
+function v3(router: Router): void {
+  router.get('/users/{id}', { returns: User, tool: true }, ({ params }) => ({ id: params.id, name: 'Ada' }));
+}
+
+test('/mcp answers once a route is a tool', async () => {
+  const app = newApp();
+  const closed = await callTool(app);
+
+  app.version(3, v3);
+
+  expect(closed.status).toBe(404);
+  expect(await (await callTool(app)).json()).toHaveProperty('result.content.0.text', '{"data":{"id":7,"name":"Ada"}}');
+});
+
+test('the middlewares run around the call of a tool, once, with the path of its route', async () => {
+  const app = newApp();
+  const paths: string[] = [];
+
+  app.use((exchange, next) => {
+    paths.push(exchange.url.pathname);
+
+    return next();
+  });
+  app.version(3, v3);
+  await callTool(app);
+
+  expect(paths).toEqual(['/v3/users/7']);
+});
+
 test('a closed application has no database any more', () => {
   const app = newApp();
   const read = (): unknown => app.database.table('users');

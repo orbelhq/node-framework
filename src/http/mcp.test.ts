@@ -1,0 +1,33 @@
+import { expect, test } from 'bun:test';
+
+import { McpServer } from '../mcp/index.ts';
+import { answerMcp } from './mcp.ts';
+
+const server = new McpServer({ title: 'Shop', version: '1.0.0' }, () => Promise.resolve(new Response()));
+const json = { 'Content-Type': 'application/json' };
+
+function send(init: RequestInit, origin?: string): Promise<Response> {
+  const request = new Request('http://localhost:8000/mcp', { method: 'POST', ...init });
+
+  if (origin !== undefined) request.headers.set('Origin', origin);
+
+  return answerMcp(server, { request, url: new URL(request.url), id: 'a', address: '' });
+}
+
+test('a message is answered in JSON, and a notification without a body', async () => {
+  const ping = await send({ headers: json, body: '{"jsonrpc":"2.0","id":1,"method":"ping"}' }, 'http://localhost:8000');
+  const note = await send({ headers: json, body: '{"jsonrpc":"2.0","method":"a"}' });
+
+  expect([ping.status, ping.headers.get('Content-Type')]).toEqual([200, 'application/json']);
+  expect(await ping.json()).toMatchObject({ id: 1, result: {} });
+  expect([note.status, await note.text()]).toEqual([202, '']);
+});
+
+test.each([
+  ['a GET', { method: 'GET' }, undefined, 405],
+  ['a text', { body: '{}' }, undefined, 415],
+  ['a page of another site', { headers: json, body: '{}' }, 'https://evil.example', 403],
+  ['a page without a site', { headers: json, body: '{}' }, 'null', 403],
+])('%s is refused', async (_case, init, origin, status) => {
+  await expect(send(init, origin)).rejects.toMatchObject({ status });
+});
