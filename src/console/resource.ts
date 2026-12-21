@@ -2,6 +2,7 @@ import { applicationFiles } from './application.ts';
 import type { Field } from './fields.ts';
 import { interfaceFiles } from './interface.ts';
 import type { Names } from './names.ts';
+import { routesFiles } from './routes.ts';
 
 type Words = Readonly<Record<string, string>>;
 
@@ -38,11 +39,17 @@ function render(template: string, words: Words): string {
   return template.replace(/\{\{(\w+)\}\}/g, (_match, word: string) => String(words[word]));
 }
 
-/** The files of the module of a resource, by path from the root of the project. */
+function inModule(files: Words): Words {
+  return Object.fromEntries(
+    Object.entries(files).map(([path, template]) => [`src/modules/{{path}}/${path}`, template] as const),
+  );
+}
+
+/** The files of a resource, its module and its routes, by path from the root of the project. */
 export function resourceFiles(names: Names, fields: readonly [Field, ...Field[]]): ReadonlyMap<string, string> {
   const words = wordsOf(names, fields);
-  const written = Object.entries({ ...applicationFiles, ...interfaceFiles }).map(
-    ([path, template]) => [`src/modules/${names.path}/${render(path, words)}`, render(template, words)] as const,
+  const written = Object.entries({ ...inModule({ ...applicationFiles, ...interfaceFiles }), ...routesFiles }).map(
+    ([path, template]) => [render(path, words), render(template, words)] as const,
   );
 
   return new Map(written);
@@ -53,11 +60,8 @@ const versionPattern =
   /^(.*^import [^;]*;\n)(.*^export function v1\(router: Router, database: Database\)[^\n]*\n.*?)(^\}.*)$/ms;
 
 /** The lines that add a resource to a version: its import, and the call that declares its routes. */
-export function linesOf({ models, variable, path }: Names): readonly [imported: string, called: string] {
-  return [
-    `import { ${variable}Routes, ${models}Service } from '#modules/${path}';`,
-    `  ${variable}Routes(router, new ${models}Service(database));`,
-  ];
+export function linesOf({ variable, path }: Names): readonly [imported: string, called: string] {
+  return [`import { ${variable}Routes } from './${path}.ts';`, `  ${variable}Routes(router, database);`];
 }
 
 /** Version 1 of the API with the routes of the resource; `undefined` when the file is not written as expected. */

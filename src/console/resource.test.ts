@@ -9,7 +9,7 @@ const files = resourceFiles(names, parseFields(['name:string', 'price:number', '
 const folder = 'src/modules/product-lines';
 
 const version = `import type { Router } from '@orbel/framework';
-import { usersRoutes } from '#modules/users';
+import { usersRoutes } from './users.ts';
 
 /** Version 1. */
 export function v1(router: Router, database: Database): void {
@@ -30,7 +30,7 @@ test('the model holds the fields, and imports each schema once', () => {
 test('every name is filled in, in every file', () => {
   const written = [...files].flat().join('\n');
 
-  expect(files.size).toBe(10);
+  expect(files.size).toBe(12);
   expect(written).not.toMatch(/\{\{|\}\}|undefined/);
   expect(written).toContain("'/product-lines/{id}'");
 });
@@ -38,21 +38,15 @@ test('every name is filled in, in every file', () => {
 test('a resource is added after the last import and the last call of a version', () => {
   expect(register(version, names)).toBe(
     version
-      .replace(
-        "users';\n",
-        "users';\nimport { productLinesRoutes, ProductLinesService } from '#modules/product-lines';\n",
-      )
-      .replace(
-        '  usersRoutes(router);\n',
-        (call) => `${call}  productLinesRoutes(router, new ProductLinesService(database));\n`,
-      ),
+      .replace("users.ts';\n", "users.ts';\nimport { productLinesRoutes } from './product-lines.ts';\n")
+      .replace('  usersRoutes(router);\n', (call) => `${call}  productLinesRoutes(router, database);\n`),
   );
 });
 
 test('an import on several lines stays whole', () => {
   const long = version.replace('{ usersRoutes }', '{\n  usersRoutes,\n}');
 
-  expect(register(long, names)).toContain("  usersRoutes,\n} from '#modules/users';\nimport { productLinesRoutes,");
+  expect(register(long, names)).toContain("  usersRoutes,\n} from './users.ts';\nimport { productLinesRoutes }");
 });
 
 test.each(['', version.replace('router: Router, ', ''), version.replaceAll('import ', 'export ')])(
