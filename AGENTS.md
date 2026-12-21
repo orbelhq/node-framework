@@ -85,12 +85,12 @@ These cannot be checked by a tool; the reviewer refuses the pull request.
   | Module       | Holds                                                                                    |
   | ------------ | ---------------------------------------------------------------------------------------- |
   | `problem`    | The errors that a client may read (RFC 9457)                                             |
-  | `headers`    | The headers set on a response                                                            |
+  | `headers`    | The headers set on a response, the tags of its encodings                                 |
   | `schema`     | The schemas: one description for the type, the validation and the JSON Schema of a value |
   | `config`     | The settings of the environment, the log, the trusted proxies                            |
   | `database`   | The tables, JSON documents in SQLite, and their pages                                    |
   | `routing`    | The contract of a route, its typed context, the router and the tree that finds a route   |
-  | `middleware` | CORS and the limit of requests                                                           |
+  | `middleware` | CORS, the limit of requests and gzip                                                     |
   | `sessions`   | The sessions, by Bearer token, kept in the database                                      |
   | `openapi`    | The OpenAPI 3.1 document of the routes                                                   |
   | `docs`       | The page that shows the routes to a developer                                            |

@@ -11,6 +11,7 @@ test('the package exports these names and no other', () => {
     'Router',
     'Sessions',
     'TrustedProxies',
+    'compress',
     'cors',
     'createConfig',
     'created',

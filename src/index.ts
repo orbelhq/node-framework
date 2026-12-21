@@ -8,7 +8,7 @@ export {
   TrustedProxies,
 } from './config/index.ts';
 export { App, type Deprecation } from './http/index.ts';
-export { cors, type CorsOptions, throttle, type ThrottleOptions } from './middleware/index.ts';
+export { compress, cors, type CorsOptions, throttle, type ThrottleOptions } from './middleware/index.ts';
 export { Problem, type ProblemOptions } from './problem/index.ts';
 export {
   type Answer,

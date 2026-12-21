@@ -10,6 +10,7 @@ test('a tag changes with the body', () => {
 test.each([
   ['"a"', true],
   ['"b", W/"a"', true],
+  ['"a-gzip"', true],
   ['*', true],
   ['"b"', false],
   ['a', false],
@@ -18,16 +19,20 @@ test.each([
   expect(matchesWeakly(header, '"a"')).toBe(matched);
 });
 
-test.each([{}, { 'If-Match': '"a"' }, { 'If-Match': '"b", "a"' }, { 'If-Match': '*' }, { 'If-None-Match': '"b"' }])(
-  '%j lets the change through',
-  (headers) => {
-    const check = (): void => {
-      checkTag(new Headers(headers), '"a"');
-    };
+test.each([
+  {},
+  { 'If-Match': '"a"' },
+  { 'If-Match': '"b", "a"' },
+  { 'If-Match': '"a-gzip"' },
+  { 'If-Match': '*' },
+  { 'If-None-Match': '"b"' },
+])('%j lets the change through', (headers) => {
+  const check = (): void => {
+    checkTag(new Headers(headers), '"a"');
+  };
 
-    expect(check).not.toThrow();
-  },
-);
+  expect(check).not.toThrow();
+});
 
 test.each([
   [{ 'If-Match': '"b"' }, 'If-Match does not name'],
