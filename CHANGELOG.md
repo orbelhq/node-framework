@@ -25,5 +25,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - The page `/docs`, in debug: every route with its schemas, without a script.
 - The server on `node:http`: limits of time and size, `/health`, trusted proxies, a stop that lets requests finish.
 - A test client without a server (`@orbel/framework/testing`).
+- `orbel make resource Product name:string price:number`: the module of a resource, with its routes, its service and
+  its tests, added to version 1.
 - `scripts/pack.sh`, which builds the package.
 - The rules of the repository (`AGENTS.md`) and the checks that enforce them: `bun run check`, git hooks and CI.

@@ -11,6 +11,9 @@
     "./schema": "./src/schema/index.ts",
     "./testing": "./src/testing/index.ts"
   },
+  "bin": {
+    "orbel": "./src/console/orbel.ts"
+  },
   "engines": {
     "node": ">=26"
   },

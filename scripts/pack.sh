@@ -16,7 +16,9 @@ cp LICENSE README.md "$build/package/"
 # The manifest of the package: the entry points are the built files, and nothing of the repository's own tools.
 bun -e '
 	const { devDependencies, packageManager, private: _, scripts, ...manifest } = await Bun.file("package.json").json();
-	manifest.exports = JSON.parse(JSON.stringify(manifest.exports).replaceAll(".ts\"", ".js\""));
+	const built = (paths) => JSON.parse(JSON.stringify(paths).replaceAll(".ts\"", ".js\""));
+	manifest.exports = built(manifest.exports);
+	manifest.bin = built(manifest.bin);
 	console.log(JSON.stringify(manifest, null, 2));
 ' >"$build/package/package.json"
 
