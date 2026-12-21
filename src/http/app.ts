@@ -79,10 +79,10 @@ export class App {
   }
 
   /** Declares the routes of a version, served under its prefix: `app.version(1, v1)` for `/v1`. */
-  version(number: number, declare: (router: Router) => void, deprecation?: Deprecation): void {
+  version(number: number, declare: (router: Router, app: App) => void, deprecation?: Deprecation): void {
     const use = deprecation ? [announce(deprecation)] : [];
 
-    declare(new Router(`/v${String(number)}` as '', { add: this.#add.bind(this), use }));
+    declare(new Router(`/v${String(number)}` as '', { add: this.#add.bind(this), use }), this);
   }
 
   #add(route: Route): void {

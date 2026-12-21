@@ -1,109 +1,73 @@
-import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import type { App } from '../http/index.ts';
 
-import { parseFields } from './fields.ts';
-import { type Names, namesOf } from './names.ts';
-import { linesOf, register, resourceFiles } from './resource.ts';
+/** What a command gives back: one JSON value with `--json`, and its text otherwise. */
+export interface Output {
+  readonly value: unknown;
+  readonly text: string;
+  /** The exit code, 0 by default: a check that failed has a result too. */
+  readonly code?: number;
+}
 
-/** How the command is written. */
-const usage = `orbel make resource Product name:string price:number
-
-Writes the module of a resource and its routes, with their tests, and adds them to version 1.
-Types of a field: string, email, url, uuid, date, datetime, integer, number, boolean.`;
-
-const version = 'src/routes/v1.ts';
-
-/** Where a command runs, and where it writes what it has to say. */
-export interface Terminal {
+/** The project that a command runs in. */
+export interface Project {
   readonly root: string;
-  readonly print: (text: string) => void;
+  /** Builds the API with the settings of the environment. Only the commands that need it call it. */
+  readonly build: () => App;
 }
 
-// The project formats the files with its own settings: the length of a name moves the ends of the lines.
-function format(root: string, paths: readonly string[]): void {
-  const prettier = join('node_modules', 'prettier', 'bin', 'prettier.cjs');
-  const { status } = spawnSync(process.execPath, [prettier, '--log-level', 'silent', '--write', ...paths], {
-    cwd: root,
-  });
-
-  if (status !== 0) {
-    throw new Error('The files are written, but Prettier did not format them. Run: bunx prettier --write src');
-  }
+/** One call of a command. */
+export interface Call extends Project {
+  /** What follows the name of the command, without its options. */
+  readonly words: readonly string[];
+  /** The options that have a value: `--sunset=2027-07-01`. */
+  readonly options: Readonly<Record<string, string | undefined>>;
+  /** Shows a line while the command runs. Silent with `--json`. */
+  readonly print: (line: string) => void;
 }
 
-function write(root: string, path: string, content: string): void {
-  mkdirSync(dirname(join(root, path)), { recursive: true });
-  writeFileSync(join(root, path), content);
+/** A command of `orbel`. */
+export interface Command {
+  /** Its words: `make resource`. */
+  readonly name: string;
+  readonly description: string;
+  /** The names of its options besides `--json`. */
+  readonly options?: readonly string[];
+  readonly run: (call: Call) => Output | Promise<Output>;
 }
 
-function check(root: string, { path }: Names): void {
-  if (!existsSync(join(root, version))) {
-    throw new Error(`There is no ${version} here: run the command at the root of the project.`);
-  }
+/** A command line that says too little, or something else than the command reads: the exit code is 2. */
+export class UsageError extends Error {}
 
-  const present = [`src/modules/${path}`, `src/routes/${path}.ts`].find((written) => existsSync(join(root, written)));
-
-  if (present !== undefined) {
-    throw new Error(`${present} exists already: nothing was written.`);
-  }
+/** The files that a command wrote, and what to do next. */
+export interface Change {
+  readonly created: readonly string[];
+  readonly updated: readonly string[];
+  readonly next: string;
 }
 
-// A version that the project wrote in its own way is left alone, and the person adds the two lines.
-function versionFiles({ root, print }: Terminal, names: Names): readonly (readonly [string, string])[] {
-  const registered = register(readFileSync(join(root, version), 'utf8'), names);
+/** The output of a command that changes the code of the project. */
+export function changed({ created, updated, next }: Change): Output {
+  const lines = [...created.map((file) => `Created: ${file}`), ...updated.map((file) => `Updated: ${file}`), next];
 
-  if (registered === undefined) {
-    print(`Add these lines to ${version}:\n${linesOf(names).join('\n')}`);
-
-    return [];
-  }
-
-  return [[version, registered]];
+  return { value: { files: [...created, ...updated], next }, text: lines.filter(Boolean).join('\n') };
 }
 
-function finish({ root, print }: Terminal, paths: readonly string[]): void {
-  format(root, paths);
-  print(paths.map((path) => `Wrote ${path}`).join('\n'));
+type Row = readonly string[];
+
+function widthOf(rows: readonly Row[], column: number): number {
+  return Math.max(...rows.map((row) => String(row[column]).length));
 }
 
-function makeResource([model = '', ...fields]: readonly string[], terminal: Terminal): void {
-  const { root } = terminal;
-  const names = namesOf(model);
-  const files = resourceFiles(names, parseFields(fields));
-
-  check(root, names);
-
-  const written = [...files, ...versionFiles(terminal, names)];
-
-  written.forEach(([path, content]) => {
-    write(root, path, content);
-  });
-  finish(
-    terminal,
-    written.map(([path]) => path),
-  );
+function align(row: Row, widths: readonly number[]): string {
+  return row
+    .map((cell, column) => cell.padEnd(Number(widths[column])))
+    .join('  ')
+    .trimEnd();
 }
 
-function run([action, kind, ...rest]: readonly string[], terminal: Terminal): number {
-  if (`${String(action)} ${String(kind)}` !== 'make resource') {
-    terminal.print(usage);
+/** Rows in aligned columns. The first row has every column. */
+export function table(rows: readonly [Row, ...Row[]]): string {
+  const widths = rows[0].map((_cell, column) => widthOf(rows, column));
 
-    return action === undefined ? 0 : 1;
-  }
-
-  makeResource(rest, terminal);
-
-  return 0;
-}
-
-/** Runs the command of these words, and returns its exit code. An error is printed, never thrown. */
-export function command(words: readonly string[], terminal: Terminal): number {
-  try {
-    return run(words, terminal);
-  } catch (error) {
-    terminal.print(error instanceof Error ? error.message : String(error));
-
-    return 1;
-  }
+  return rows.map((row) => align(row, widths)).join('\n');
 }

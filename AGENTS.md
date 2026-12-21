@@ -99,9 +99,9 @@ These cannot be checked by a tool; the reviewer refuses the pull request.
   | `http`       | `App`: a `Request` goes in, a `Response` comes out; input, `ETag`, gzip, errors and versions |
   | `server`     | The application behind `node:http`, until a signal stops it                                  |
   | `testing`    | A client without a server                                                                    |
-  | `console`    | The command `orbel`, which writes the code of a resource; it depends on no other module      |
+  | `console`    | The command `orbel` of a project: it describes, checks, serves and writes the API            |
 
-- Projects import `@orbel/framework`, `/schema`, `/database` and `/testing` (`exports` of `package.json`). The package
+- Projects import `@orbel/framework`, `/schema`, `/database`, `/testing` and `/console` (`exports` of `package.json`). The package
   holds JavaScript, as Node.js does not strip the types of a dependency.
 - No global mutable state: everything hangs off the application object.
 - Node.js built-ins first (`node:` imports); a runtime dependency needs a reason that the pull request states.

@@ -27,6 +27,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - The server on `node:http`: limits of time and size, `/health`, trusted proxies, a stop that lets requests finish.
 - A test client without a server (`@orbel/framework/testing`).
 - A handler may be written apart from its route: `Context<{ id: number }, unknown, UpdateParams>` names what it reads.
+- The command of a project, `orbel(api)` of `@orbel/framework/console`: `list`, `about`, `routes`, `openapi`, `check`,
+  `serve`, `up`, `down`, `logs`, `make resource`, `version new` and `version deprecate`. Each one gives a JSON value with
+  `--json`; the exit code is 0, 1 for a failure and 2 for a command line that says too little.
+- `app.version(1, v1)` gives `v1` the router and the application.
 - `orbel make resource Product name:string price:number`: the module of a resource and its routes in `src/routes/`, with
   their tests, added to version 1.
 - `scripts/pack.sh`, which builds the package.

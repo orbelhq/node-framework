@@ -56,12 +56,11 @@ export function resourceFiles(names: Names, fields: readonly [Field, ...Field[]]
 }
 
 // The last import of the file, on one line or more, and the function that declares the routes, up to its closing brace.
-const versionPattern =
-  /^(.*^import [^;]*;\n)(.*^export function v1\(router: Router, database: Database\)[^\n]*\n.*?)(^\}.*)$/ms;
+const versionPattern = /^(.*^import [^;]*;\n)(.*^export function v1\(router: Router, app: App\)[^\n]*\n.*?)(^\}.*)$/ms;
 
 /** The lines that add a resource to a version: its import, and the call that declares its routes. */
 export function linesOf({ variable, path }: Names): readonly [imported: string, called: string] {
-  return [`import { ${variable}Routes } from './${path}.ts';`, `  ${variable}Routes(router, database);`];
+  return [`import { ${variable}Routes } from './${path}.ts';`, `  ${variable}Routes(router, app);`];
 }
 
 /** Version 1 of the API with the routes of the resource; `undefined` when the file is not written as expected. */
