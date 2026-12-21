@@ -99,6 +99,7 @@ These cannot be checked by a tool; the reviewer refuses the pull request.
   | `http`       | `App`: a `Request` goes in, a `Response` comes out; input, `ETag`, errors and versions   |
   | `server`     | The application behind `node:http`, until a signal stops it                              |
   | `testing`    | A client without a server                                                                |
+  | `console`    | The command `orbel`, which writes the code of a resource; it depends on no other module  |
 
 - Projects import `@orbel/framework`, `/schema`, `/database` and `/testing` (`exports` of `package.json`). The package
   holds JavaScript, as Node.js does not strip the types of a dependency.
