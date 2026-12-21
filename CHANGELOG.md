@@ -31,7 +31,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `serve`, `up`, `down`, `logs`, `make resource`, `version new` and `version deprecate`. Each one gives a JSON value with
   `--json`; the exit code is 0, 1 for a failure and 2 for a command line that says too little.
 - `app.version(1, v1)` gives `v1` the router and the application.
-- `orbel make resource Product name:string price:number`: the module of a resource and its routes in `src/routes/`, with
-  their tests, added to version 1.
+- `orbel make resource Product name:string price:number`: the module of a resource in `src/products/`, with its
+  model, params, service and controller, and its routes in `routes/`, with their tests, added to version 1.
 - `scripts/pack.sh`, which builds the package.
 - The rules of the repository (`AGENTS.md`) and the checks that enforce them: `bun run check`, git hooks and CI.

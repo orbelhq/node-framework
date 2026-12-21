@@ -21,18 +21,21 @@ export interface Names {
 // ESLint refuses these words in a name, whatever the project.
 const vague = /(^|-)(data|items?|temp|tmp|helpers?|managers?|utils?|foo|bar|baz)(-|$)/;
 
-// The names that the code of a resource already holds.
+// The names that the code of a resource, or one of its files, already holds.
 const taken = [
   'Context',
   'CreateParams',
   'Database',
+  'Index',
   'Infer',
   'ListParams',
   'Page',
   'PageRequest',
   'Param',
+  'Params',
   'Reply',
   'Row',
+  'Service',
   'Table',
 ];
 

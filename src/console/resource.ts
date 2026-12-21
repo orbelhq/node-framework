@@ -1,6 +1,6 @@
-import { applicationFiles } from './application.ts';
 import type { Field } from './fields.ts';
 import { interfaceFiles } from './interface.ts';
+import { moduleFiles } from './module.ts';
 import type { Names } from './names.ts';
 import { routesFiles } from './routes.ts';
 
@@ -41,14 +41,14 @@ function render(template: string, words: Words): string {
 
 function inModule(files: Words): Words {
   return Object.fromEntries(
-    Object.entries(files).map(([path, template]) => [`src/modules/{{path}}/${path}`, template] as const),
+    Object.entries(files).map(([path, template]) => [`src/{{path}}/${path}`, template] as const),
   );
 }
 
 /** The files of a resource, its module and its routes, by path from the root of the project. */
 export function resourceFiles(names: Names, fields: readonly [Field, ...Field[]]): ReadonlyMap<string, string> {
   const words = wordsOf(names, fields);
-  const written = Object.entries({ ...inModule({ ...applicationFiles, ...interfaceFiles }), ...routesFiles }).map(
+  const written = Object.entries({ ...inModule({ ...moduleFiles, ...interfaceFiles }), ...routesFiles }).map(
     ([path, template]) => [render(path, words), render(template, words)] as const,
   );
 

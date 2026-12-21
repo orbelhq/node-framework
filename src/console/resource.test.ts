@@ -6,7 +6,7 @@ import { register, resourceFiles } from './resource.ts';
 
 const names = namesOf('ProductLine');
 const files = resourceFiles(names, parseFields(['name:string', 'price:number', 'code:string']));
-const folder = 'src/modules/product-lines';
+const folder = 'src/product-lines';
 
 const version = `import type { Router } from '@orbel/framework';
 import { usersRoutes } from './users.ts';
@@ -19,18 +19,20 @@ export function v1(router: Router, app: App): void {
 export const other = 1;
 `;
 
-test('the model holds the fields, and imports each schema once', () => {
-  const model = String(files.get(`${folder}/application/product-line.ts`));
+test('the params and the model hold the fields, and imports each schema once', () => {
+  const params = String(files.get(`${folder}/params.ts`));
 
-  expect(model).toStartWith("import { type Infer, number, object, oneOf, string } from '@orbel/framework/schema';");
-  expect(model).toContain('  name: string().max(255),\n  price: number(),\n  code: string().max(255),\n');
-  expect(model).toContain('interface ProductLine {\n  readonly name: string;\n  readonly price: number;');
+  expect(params).toStartWith("import { type Infer, number, object, oneOf, string } from '@orbel/framework/schema';");
+  expect(params).toContain('  name: string().max(255),\n  price: number(),\n  code: string().max(255),\n');
+  expect(files.get(`${folder}/product-line.ts`)).toContain(
+    'interface ProductLine {\n  readonly name: string;\n  readonly price: number;',
+  );
 });
 
 test('every name is filled in, in every file', () => {
   const written = [...files].flat().join('\n');
 
-  expect(files.size).toBe(12);
+  expect(files.size).toBe(14);
   expect(written).not.toMatch(/\{\{|\}\}|undefined/);
   expect(written).toContain("'/product-lines/{id}'");
 });

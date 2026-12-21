@@ -12,7 +12,7 @@ export function v1(router: Router): void {
 }
 `;
 
-const api = `import { v1 } from './routes/v1.ts';
+const api = `import { v1 } from './v1.ts';
 
 export function api(app: App): void {
   app.version(1, v1);
@@ -26,9 +26,9 @@ afterEach(() => {
 function projectWith(source: string): string {
   const root = mkdtempSync(join(tmpdir(), 'orbel-'));
 
-  mkdirSync(join(root, 'src/routes'), { recursive: true });
-  writeFileSync(join(root, 'src/routes/v1.ts'), v1);
-  writeFileSync(join(root, 'src/api.ts'), source);
+  mkdirSync(join(root, 'routes'), { recursive: true });
+  writeFileSync(join(root, 'routes/v1.ts'), v1);
+  writeFileSync(join(root, 'routes/api.ts'), source);
   writeFileSync(join(root, '.prettierrc.json'), '{ "singleQuote": true, "printWidth": 120 }');
   symlinkSync(resolve('node_modules'), join(root, 'node_modules'));
 
@@ -44,10 +44,10 @@ type Given = Partial<Pick<Call, 'words' | 'options'>>;
 test('a version comes with its test, on its own number', () => {
   const root = projectWith(api);
 
-  writeFileSync(join(root, 'src/routes/v1.test.ts'), "import { v1 } from './v1.ts';\n\napp.version(1, v1);\n");
+  writeFileSync(join(root, 'routes/v1.test.ts'), "import { v1 } from './v1.ts';\n\napp.version(1, v1);\n");
 
-  expect(run(root, 'new').text).toStartWith('Created: src/routes/v2.ts\nCreated: src/routes/v2.test.ts\n');
-  expect(read(root, 'src/routes/v2.test.ts')).toBe("import { v2 } from './v2.ts';\n\napp.version(2, v2);\n");
+  expect(run(root, 'new').text).toStartWith('Created: routes/v2.ts\nCreated: routes/v2.test.ts\n');
+  expect(read(root, 'routes/v2.test.ts')).toBe("import { v2 } from './v2.ts';\n\napp.version(2, v2);\n");
 });
 
 function run(root: string, name: string, given: Given = {}): Output {
@@ -72,14 +72,14 @@ test('a new version is the copy of the last one, served beside it', () => {
   run(root, 'new');
 
   expect(run(root, 'new').value).toEqual({
-    files: ['src/routes/v3.ts', 'src/api.ts'],
-    next: 'Change in src/routes/v3.ts only what breaks clients; v2 keeps working.',
+    files: ['routes/v3.ts', 'routes/api.ts'],
+    next: 'Change in routes/v3.ts only what breaks clients; v2 keeps working.',
   });
-  expect(read(root, 'src/routes/v3.ts')).toContain('export function v3(router');
-  expect(read(root, 'src/api.ts')).toContain('  app.version(1, v1);\n  app.version(2, v2);\n  app.version(3, v3);\n');
-  expect(read(root, 'src/api.ts')).toContain(
-    "import { v2 } from './routes/v2.ts';\nimport { v3 } from './routes/v3.ts'",
+  expect(read(root, 'routes/v3.ts')).toContain('export function v3(router');
+  expect(read(root, 'routes/api.ts')).toContain(
+    '  app.version(1, v1);\n  app.version(2, v2);\n  app.version(3, v3);\n',
   );
+  expect(read(root, 'routes/api.ts')).toContain("import { v2 } from './v2.ts';\nimport { v3 } from './v3.ts'");
 });
 
 test('the quotes of the project do not matter', () => {
@@ -87,7 +87,7 @@ test('the quotes of the project do not matter', () => {
 
   run(root, 'new');
 
-  expect(read(root, 'src/api.ts')).toContain("import { v2 } from './routes/v2.ts'");
+  expect(read(root, 'routes/api.ts')).toContain("import { v2 } from './v2.ts'");
 });
 
 test('a version is deprecated from today, until its date', () => {
@@ -98,11 +98,11 @@ test('a version is deprecated from today, until its date', () => {
   expect(run(root, 'deprecate', { words: ['1'] }).text).toEndWith(
     'Every v1 response now carries the Deprecation header.',
   );
-  expect(read(root, 'src/api.ts')).toContain("app.version(1, v1, { since: new Date('2026-12-21') });");
+  expect(read(root, 'routes/api.ts')).toContain("app.version(1, v1, { since: new Date('2026-12-21') });");
   expect(run(root, 'deprecate', { words: ['1'], options: { sunset: '2027-07-01' } }).text).toContain(
     'Sunset 2027-07-01.',
   );
-  expect(read(root, 'src/api.ts')).toContain(
+  expect(read(root, 'routes/api.ts')).toContain(
     "app.version(1, v1, { since: new Date('2026-12-21'), sunset: new Date('2027-07-01') });",
   );
 });
@@ -118,7 +118,7 @@ test.each([
   const call = (): unknown => run(root, name, { words, options });
 
   expect(call).toThrow(message);
-  expect(read(root, 'src/api.ts')).toBe('export const mine = 1;\n');
+  expect(read(root, 'routes/api.ts')).toBe('export const mine = 1;\n');
 });
 
 test('a folder without a version has nothing to start from', () => {
