@@ -24,7 +24,7 @@ export async function listen(app: App): Promise<Server> {
   logger.info('serving', { url: urlOf(server.address() as AddressInfo) });
 
   if (debug && !isLoopback(host)) {
-    logger.warn('APP_DEBUG shows /openapi.json and the internal errors to every network: turn it off.');
+    logger.warn('APP_DEBUG shows /docs, /openapi.json and the internal errors to every network: turn it off.');
   }
 
   return server;
