@@ -7,6 +7,7 @@ import tsconfig from '../tsconfig.json' with { type: 'json' };
 // The strict options of AGENTS.md: turning one off fails this test.
 const strictOptions = [
   'strict',
+  'checkJs',
   'exactOptionalPropertyTypes',
   'noUncheckedIndexedAccess',
   'noImplicitOverride',

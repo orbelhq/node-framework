@@ -20,8 +20,8 @@ async function resolve(path: string): Promise<ResolvedConfig> {
   return (await eslint.calculateConfigForFile(path)) as ResolvedConfig;
 }
 
-// Every TypeScript file of the repository, and the paths that framework code will take.
-const tracked = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '*.ts'])
+// Every TypeScript or JavaScript file of the repository, and the paths that framework code will take.
+const tracked = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '*.ts', '*.js'])
   .toString()
   .split('\n')
   .filter(Boolean);

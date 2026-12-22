@@ -1,1 +1,1 @@
-export { docsPage } from './page.ts';
+export { docsPage, docsScript } from './page.ts';

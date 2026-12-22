@@ -40,7 +40,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
   of its route.
 - `orbel mcp`: the commands `check`, `openapi` and `routes` as tools of an AI agent, by the standard input and output.
 - `orbel ai install` copies the skills of `.ai/skills` to `.claude/skills` and `.agents/skills`.
-- The page `/docs`, in debug: every route with its schemas, without a script.
+- The page `/docs`, in debug: every route with its schemas, and a form that sends a request to it, with a Bearer token, a
+  JSON body or files. Its script calls this API only.
 - The server on `node:http`: limits of time and size, `/health`, trusted proxies, a stop that lets requests finish.
 - A test client without a server, and `testConfig()`, the settings of an API whose data and cache are its own
   (`@orbel/framework/testing`).

@@ -29,8 +29,8 @@ configs=$(printf '%s\n' "$files" |
 vague=$(printf '%s\n' "$files" | grep -iE '(^|[/._-])(data|items?|temp|tmp|helpers?|managers?|utils?|foo|bar|baz)([/._-]|$)')
 [ -z "$vague" ] || refuse 'A file or folder has a vague name: say its role.' "$vague"
 
-for source in $(printf '%s\n' "$files" | grep -E '^src/.*\.ts$' | grep -vE '\.test\.ts$'); do
-	grep -qF "from './$(basename "$source")'" "${source%.ts}.test.ts" 2>/dev/null ||
+for source in $(printf '%s\n' "$files" | grep -E '^src/.*\.(ts|js)$' | grep -vE '\.test\.ts$'); do
+	grep -qF "from './$(basename "$source")'" "${source%.*}.test.ts" 2>/dev/null ||
 		refuse 'A source file has no test next to it that imports it (coverage only sees loaded files).' "$source"
 done
 
