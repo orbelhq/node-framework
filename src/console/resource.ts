@@ -2,7 +2,7 @@ import type { Resource } from './document.ts';
 import type { Field } from './fields.ts';
 import { interfaceFiles } from './interface.ts';
 import { moduleFiles } from './module.ts';
-import { routesFiles, routesFunction } from './routes.ts';
+import { routesFiles } from './routes.ts';
 
 type Words = Readonly<Record<string, string>>;
 
@@ -41,7 +41,7 @@ function inModule(files: Words): Words {
   );
 }
 
-/** The files of a resource, its module, its tests and the test of its routes, by path from the root of the project. */
+/** The files of a resource, its module, its routes and their tests, by path from the root of the project. */
 export function resourceFiles(resource: Resource): ReadonlyMap<string, string> {
   const words = wordsOf(resource);
   const written = Object.entries({ ...inModule({ ...moduleFiles, ...interfaceFiles }), ...routesFiles }).map(
@@ -51,20 +51,16 @@ export function resourceFiles(resource: Resource): ReadonlyMap<string, string> {
   return new Map(written);
 }
 
-/** What a version holds of a resource: its import, the call that declares its routes, and the functions that do it. */
+/** What a version holds of a resource: the import of its routes, and the call that declares them. */
 export interface VersionCode {
   readonly imported: string;
   readonly called: string;
-  readonly declared: string;
 }
 
-export function versionCodeOf(resource: Resource): VersionCode {
-  const { variable, path } = resource.names;
-
+export function versionCodeOf({ names: { variable, path }, version }: Resource): VersionCode {
   return {
-    imported: `import * as ${variable} from '#${path}';`,
+    imported: `import { ${variable}Routes } from './v${String(version)}/${path}.ts';`,
     called: `  ${variable}Routes(router, app);`,
-    declared: render(routesFunction, wordsOf(resource)),
   };
 }
 
@@ -73,10 +69,10 @@ const versionPattern =
   /^(.*^import [^;]*;\n)(.*^export function v\d+\(router: Router, app: App\)[^\n]*\n.*?)(^\}.*)$/ms;
 
 /** The file of a version with the routes of the resource; `undefined` when the file is not written as expected. */
-export function register(source: string, { imported, called, declared }: VersionCode): string | undefined {
+export function register(source: string, { imported, called }: VersionCode): string | undefined {
   const written = source.replace(
     versionPattern,
-    (_match, before: string, body: string, end: string) => `${before}${imported}\n${body}${called}\n${end}${declared}`,
+    (_match, before: string, body: string, end: string) => `${before}${imported}\n${body}${called}\n${end}`,
   );
 
   return written === source ? undefined : written;

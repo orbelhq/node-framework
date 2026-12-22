@@ -71,22 +71,25 @@ function read(root: string, path: string): string {
   return readFileSync(join(root, path), 'utf8');
 }
 
+/** The file of a version, then the files of its folder, `routes/v1/products.ts`, one for each module. */
+function filesOf(root: string, version: number): readonly string[] {
+  const folder = `routes/v${String(version)}`;
+  const names = existsSync(join(root, folder)) ? readdirSync(join(root, folder)).toSorted() : [];
+
+  return [fileOf(version), ...names.map((name) => `${folder}/${name}`)];
+}
+
 function newVersion({ root }: Call): Output {
   const last = versionToCopy(root);
-  const file = fileOf(last + 1);
-  const source = renameVersion(read(root, fileOf(last)), last);
-  const updated = registerVersion(read(root, api), last);
-  const next = `Change in ${file} only what breaks clients; v${String(last)} keeps working.`;
-
-  writeSources(
-    root,
-    new Map([
-      [file, source],
-      [api, updated],
-    ]),
+  const copies = new Map(
+    filesOf(root, last).map((file) => [renameVersion(file, last), renameVersion(read(root, file), last)] as const),
   );
+  const updated = registerVersion(read(root, api), last);
+  const next = `Change in ${fileOf(last + 1)} only what breaks clients; v${String(last)} keeps working.`;
 
-  return changed({ created: [file], updated: [api], next });
+  writeSources(root, new Map([...copies, [api, updated]]));
+
+  return changed({ created: [...copies.keys()], updated: [api], next });
 }
 
 function readDate(text: string): string {

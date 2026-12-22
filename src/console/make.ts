@@ -10,14 +10,16 @@ import { register, resourceFiles, versionCodeOf } from './resource.ts';
 import { lastVersion } from './versions.ts';
 
 /** What the project has already of a resource. */
-function presentIn(root: string, { path }: Names): string | undefined {
-  return [`src/${path}`, `tests/unit/${path}`, `tests/feature/${path}.test.ts`].find((written) =>
+function presentIn(root: string, { names: { path }, version }: Resource): string | undefined {
+  const routes = `routes/v${String(version)}/${path}.ts`;
+
+  return [`src/${path}`, routes, `tests/unit/${path}`, `tests/feature/${path}.test.ts`].find((written) =>
     existsSync(join(root, written)),
   );
 }
 
-function check(root: string, { names, version }: Resource): void {
-  const file = `routes/v${String(version)}.ts`;
+function check(root: string, resource: Resource): void {
+  const file = `routes/v${String(resource.version)}.ts`;
 
   if (!existsSync(join(root, file))) {
     throw new Error(
@@ -25,7 +27,7 @@ function check(root: string, { names, version }: Resource): void {
     );
   }
 
-  const present = presentIn(root, names);
+  const present = presentIn(root, resource);
 
   if (present !== undefined) {
     throw new Error(`${present} exists already: nothing was written.`);
@@ -78,7 +80,7 @@ function makeOne(root: string, resource: Resource): Made {
   const { names, version } = resource;
 
   try {
-    return presentIn(root, names) === undefined ? writeResource(root, resource) : { present: names.path };
+    return presentIn(root, resource) === undefined ? writeResource(root, resource) : { present: names.path };
   } catch (error) {
     return { path: `/v${String(version)}/${names.path}`, reason: (error as Error).message };
   }

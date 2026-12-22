@@ -47,18 +47,20 @@ test('each file of the module has its test at the same path of tests/unit', () =
 test('every name is filled in, in every file', () => {
   const written = [...files].flat().join('\n');
 
-  expect(files.size).toBe(17);
+  expect(files.size).toBe(18);
   expect(written).not.toMatch(/\{\{|\}\}|undefined/);
   expect(written).toContain("'/product-lines/{id}'");
 });
 
-test('a resource is added after the last import, after the last call and at the end of a version', () => {
+test('a resource is added after the last import and after the last call of a version', () => {
   const written = version
-    .replace("'#users';\n", "'#users';\nimport * as productLines from '#product-lines';\n")
+    .replace("'#users';\n", "'#users';\nimport { productLinesRoutes } from './v1/product-lines.ts';\n")
     .replace('  usersRoutes(router);\n', (call) => `${call}  productLinesRoutes(router, app);\n`);
 
-  expect(register(version, code)).toBe(`${written}${code.declared}`);
-  expect(code.declared).toContain('function productLinesRoutes(router: Router, app: App): void {');
+  expect(register(version, code)).toBe(written);
+  expect(files.get('routes/v1/product-lines.ts')).toContain(
+    'export function productLinesRoutes(router: Router, app: App)',
+  );
 });
 
 test('an import on several lines stays whole', () => {
