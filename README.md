@@ -3,7 +3,7 @@
 The Orbel framework core for Node.js and TypeScript: an API-first micro framework to prototype and design APIs fast,
 with [Zod](https://zod.dev) for the validation and [Kysely](https://kysely.dev) for SQL.
 
-This is an alpha: its API may still change, and it is not on npm yet. Applications start from the skeleton
+This is an alpha: its API may still change. Applications start from the skeleton
 [orbelhq/node](https://github.com/orbelhq/node).
 
 ## A quick example

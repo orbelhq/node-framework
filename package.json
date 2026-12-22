@@ -4,6 +4,14 @@
   "private": true,
   "description": "The Orbel framework core for Node.js and TypeScript: an API-first micro framework to prototype and design APIs fast.",
   "license": "MIT",
+  "homepage": "https://orbelhq.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/orbelhq/node-framework.git"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

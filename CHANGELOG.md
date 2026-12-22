@@ -55,5 +55,6 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - `orbel make api openapi.json`: the same module for each `POST /v1/products` of an OpenAPI document, in the version of
   its path, with the fields of its JSON body: types, formats, bounds, enums, lists and objects. A module that exists is
   left alone. A body with a rule that the code would not follow is refused with its reason, and the exit code is then 1.
-- `scripts/pack.sh`, which builds the package.
+- `scripts/pack.sh`, which builds the package, and the workflow "Release", which publishes it on npm from a GitHub
+  release, without a stored token and with its provenance.
 - The rules of the repository (`AGENTS.md`) and the checks that enforce them: `bun run check`, git hooks and CI.
