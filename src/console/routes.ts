@@ -1,7 +1,11 @@
-/** The routes of a resource, a function in the file of its version: `{{model}}` stands for its name. */
-export const routesFunction = `
+/** The routes of a resource and their test, by path: `{{path}}` stands for its name. */
+export const routesFiles: Readonly<Record<string, string>> = {
+  'routes/v{{version}}/{{path}}.ts': `import type { App, Router } from '@orbel/framework';
+
+import * as {{variable}} from '#{{path}}';
+
 /** The routes of the {{many}}, one line each. */
-function {{variable}}Routes(router: Router, app: App): void {
+export function {{variable}}Routes(router: Router, app: App): void {
   const { contracts } = {{variable}};
   const controller = new {{variable}}.{{models}}Controller(new {{variable}}.{{models}}Service(app.storage));
 
@@ -11,10 +15,7 @@ function {{variable}}Routes(router: Router, app: App): void {
   router.patch('/{{path}}/{id}', contracts.update, controller.update);
   router.delete('/{{path}}/{id}', contracts.delete, controller.delete);
 }
-`;
-
-/** The test of these routes, by path. */
-export const routesFiles: Readonly<Record<string, string>> = {
+`,
   'tests/feature/{{path}}.test.ts': `import { type Client, client, testConfig } from '@orbel/framework/testing';
 import { expect, test } from 'bun:test';
 

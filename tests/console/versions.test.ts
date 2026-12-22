@@ -25,11 +25,17 @@ afterEach(() => {
 
 function projectWith(source: string): string {
   const root = mkdtempSync(join(tmpdir(), 'orbel-'));
+  const files = {
+    'routes/v1.ts': v1,
+    'routes/v1/users.ts': '/** The routes of v1. */\n',
+    'routes/api.ts': source,
+    '.prettierrc.json': '{ "singleQuote": true, "printWidth": 120 }',
+  };
 
-  mkdirSync(join(root, 'routes'), { recursive: true });
-  writeFileSync(join(root, 'routes/v1.ts'), v1);
-  writeFileSync(join(root, 'routes/api.ts'), source);
-  writeFileSync(join(root, '.prettierrc.json'), '{ "singleQuote": true, "printWidth": 120 }');
+  mkdirSync(join(root, 'routes/v1'), { recursive: true });
+  Object.entries(files).forEach(([path, content]) => {
+    writeFileSync(join(root, path), content);
+  });
   symlinkSync(resolve('node_modules'), join(root, 'node_modules'));
 
   return root;
@@ -71,10 +77,11 @@ test('a new version is the copy of the last one, served beside it', () => {
   run(root, 'new');
 
   expect(run(root, 'new').value).toEqual({
-    files: ['routes/v3.ts', 'routes/api.ts'],
+    files: ['routes/v3.ts', 'routes/v3/users.ts', 'routes/api.ts'],
     next: 'Change in routes/v3.ts only what breaks clients; v2 keeps working.',
   });
   expect(read(root, 'routes/v3.ts')).toContain('export function v3(router');
+  expect(read(root, 'routes/v3/users.ts')).toBe('/** The routes of v3. */\n');
   expect(read(root, 'routes/api.ts')).toContain(
     '  app.version(1, v1);\n  app.version(2, v2);\n  app.version(3, v3);\n',
   );
