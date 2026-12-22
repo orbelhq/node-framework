@@ -8,7 +8,7 @@ export {
   Logger,
   TrustedProxies,
 } from './config/index.ts';
-export { App, type Deprecation } from './http/index.ts';
+export { App, type Deprecation, type Routes } from './http/index.ts';
 export { cors, type CorsOptions, throttle, type ThrottleOptions } from './middleware/index.ts';
 export { Problem, type ProblemOptions } from './problem/index.ts';
 export {
@@ -25,6 +25,7 @@ export {
   pageOf,
   Reply,
   type Route,
+  type RouteBuilder,
   Router,
 } from './routing/index.ts';
 export { type Session, Sessions } from './sessions/index.ts';

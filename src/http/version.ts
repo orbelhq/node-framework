@@ -20,10 +20,17 @@ export function versionedPath({ headers }: Request, { pathname }: URL): string {
   return hasVersion(path) || !/^\d+$/.test(version) ? path : `/v${version}${path}`;
 }
 
-/** Announces the end of a version on each of its responses: `Deprecation` (RFC 9745) and `Sunset` (RFC 8594). */
-export function announce({ since, sunset }: Deprecation): Middleware {
-  const deprecation = `@${String(Math.floor(since.getTime() / 1000))}`;
-  const headers = { Deprecation: deprecation, ...(sunset && { Sunset: sunset.toUTCString() }) };
+/** A version of the API. Once deprecated, it announces its end on each of its responses. */
+export class Version {
+  #headers: Readonly<Record<string, string>> = {};
 
-  return async (_exchange, next) => setHeaders(await next(), headers);
+  /** Sets the headers `Deprecation` (RFC 9745) and `Sunset` (RFC 8594). */
+  deprecate({ since, sunset }: Deprecation): void {
+    const deprecation = `@${String(Math.floor(since.getTime() / 1000))}`;
+
+    this.#headers = { Deprecation: deprecation, ...(sunset && { Sunset: sunset.toUTCString() }) };
+  }
+
+  /** The middleware of its routes. */
+  readonly announce: Middleware = async (_exchange, next) => setHeaders(await next(), this.#headers);
 }

@@ -2,7 +2,9 @@ import type { Resource } from './document.ts';
 import type { Field } from './fields.ts';
 import { interfaceFiles } from './interface.ts';
 import { moduleFiles } from './module.ts';
-import { routesFiles } from './routes.ts';
+import type { Names } from './names.ts';
+import { testFiles } from './tests.ts';
+import { addModule, addVersion, modulesOf } from './versions.ts';
 
 type Words = Readonly<Record<string, string>>;
 
@@ -44,36 +46,26 @@ function inModule(files: Words): Words {
 /** The files of a resource, its module, its routes and their tests, by path from the root of the project. */
 export function resourceFiles(resource: Resource): ReadonlyMap<string, string> {
   const words = wordsOf(resource);
-  const written = Object.entries({ ...inModule({ ...moduleFiles, ...interfaceFiles }), ...routesFiles }).map(
+  const written = Object.entries({ ...inModule({ ...moduleFiles, ...interfaceFiles }), ...testFiles }).map(
     ([path, template]) => [render(path, words), render(template, words)] as const,
   );
 
   return new Map(written);
 }
 
-/** What a version holds of a resource: the import of its routes, and the call that declares them. */
-export interface VersionCode {
-  readonly imported: string;
-  readonly called: string;
+/** The function of the routes of a resource, which a version lists. */
+export function routesOf({ variable }: Names): string {
+  return `${variable}Routes`;
 }
 
-export function versionCodeOf({ names: { variable, path }, version }: Resource): VersionCode {
-  return {
-    imported: `import { ${variable}Routes } from './v${String(version)}/${path}.ts';`,
-    called: `  ${variable}Routes(router, app);`,
-  };
-}
+/** `routes/api.ts` with the resource in its version, which is added when the API does not have it yet. */
+export function register(source: string, { names, version }: Resource): string {
+  const routes = routesOf(names);
+  const listed =
+    modulesOf(source, version) === undefined ? addVersion(source, version, routes) : addModule(source, version, routes);
 
-// The last import of the file, on one line or more, and the function that declares the routes, up to its closing brace.
-const versionPattern =
-  /^(.*^import [^;]*;\n)(.*^export function v\d+\(router: Router, app: App\)[^\n]*\n.*?)(^\}.*)$/ms;
-
-/** The file of a version with the routes of the resource; `undefined` when the file is not written as expected. */
-export function register(source: string, { imported, called }: VersionCode): string | undefined {
-  const written = source.replace(
-    versionPattern,
-    (_match, before: string, body: string, end: string) => `${before}${imported}\n${body}${called}\n${end}`,
+  return listed.replace(
+    /^(?:.*^import [^;]*;\n)?/ms,
+    (imports) => `${imports}import { ${routes} } from '#${names.path}';\n`,
   );
-
-  return written === source ? undefined : written;
 }

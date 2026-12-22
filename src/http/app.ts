@@ -29,7 +29,7 @@ import { addDefaultHeaders, requestId } from './headers.ts';
 import { answerMcp } from './mcp.ts';
 import { jsonResponse, toResponse } from './reply.ts';
 import { databaseOf, storageOf } from './storage.ts';
-import { announce, type Deprecation, versionedPath } from './version.ts';
+import { type Deprecation, Version, versionedPath } from './version.ts';
 
 /** A request whose route is found. */
 interface RoutedExchange extends Exchange {
@@ -37,6 +37,9 @@ interface RoutedExchange extends Exchange {
 }
 
 type RouteLink = Link<RoutedExchange>;
+
+/** Declares the routes of a module in the version that lists it. */
+export type Routes = (router: Router, app: App) => void;
 
 /** An API: its settings, its tables, its cache, its uploads and its routes. Everything hangs off it. */
 export class App {
@@ -51,6 +54,7 @@ export class App {
   readonly #tree = new RouteTree<RouteLink>();
   readonly #entryPoints: ReadonlyMap<string, () => Response>;
   readonly #middlewares: Middleware[] = [];
+  readonly #versions = new Map<number, Version>();
   readonly #seeds: Seed[] = [];
   readonly #tools = new RouteTools((exchange) => this.#entry.answer(exchange));
   readonly #mcpEntry: Link<Exchange>;
@@ -112,11 +116,33 @@ export class App {
     );
   }
 
-  /** Declares the routes of a version, served under its prefix: `app.version(1, v1)` for `/v1`. */
-  version(number: number, declare: (router: Router, app: App) => void, deprecation?: Deprecation): void {
-    const use = deprecation ? [announce(deprecation)] : [];
+  /**
+   * Declares the routes of a version, served under its prefix, `/v1`, with a function for each module:
+   * `app.version(1, usersRoutes, productsRoutes)`.
+   */
+  version(number: number, ...modules: readonly Routes[]): void {
+    if (this.#versions.has(number)) {
+      throw new TypeError(`The version ${String(number)} is declared twice.`);
+    }
 
-    declare(new Router(`/v${String(number)}` as '', { add: this.#add.bind(this), use }), this);
+    const version = new Version();
+    const router = new Router(`/v${String(number)}` as '', { add: this.#add.bind(this), use: [version.announce] });
+
+    this.#versions.set(number, version);
+    modules.forEach((declare) => {
+      declare(router, this);
+    });
+  }
+
+  /** Announces the end of a version on its responses: `app.deprecate(1, { since: new Date('2026-12-20') })`. */
+  deprecate(number: number, deprecation: Deprecation): void {
+    const version = this.#versions.get(number);
+
+    if (version === undefined) {
+      throw new TypeError(`The version ${String(number)} is deprecated before it is declared.`);
+    }
+
+    version.deprecate(deprecation);
   }
 
   /** Adds the seeds of the modules, that `orbel db seed` runs in order. */

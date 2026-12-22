@@ -6,46 +6,22 @@ import { parseDocument, type Resource, resourcesOf, type Refused } from './docum
 import { parseFields } from './fields.ts';
 import { writeSources } from './files.ts';
 import { type Names, namesOf } from './names.ts';
-import { register, resourceFiles, versionCodeOf } from './resource.ts';
-import { lastVersion } from './versions.ts';
+import { register, resourceFiles } from './resource.ts';
+import { apiFile, lastVersion, readApi } from './versions.ts';
 
 /** What the project has already of a resource. */
-function presentIn(root: string, { names: { path }, version }: Resource): string | undefined {
-  const routes = `routes/v${String(version)}/${path}.ts`;
-
-  return [`src/${path}`, routes, `tests/unit/${path}`, `tests/feature/${path}.test.ts`].find((written) =>
+function presentIn(root: string, { names: { path } }: Resource): string | undefined {
+  return [`src/${path}`, `tests/unit/${path}`, `tests/feature/${path}.test.ts`].find((written) =>
     existsSync(join(root, written)),
   );
 }
 
 function check(root: string, resource: Resource): void {
-  const file = `routes/v${String(resource.version)}.ts`;
-
-  if (!existsSync(join(root, file))) {
-    throw new Error(
-      `There is no ${file} here: run the command at the root of the project, or first orbel version new.`,
-    );
-  }
-
   const present = presentIn(root, resource);
 
   if (present !== undefined) {
     throw new Error(`${present} exists already: nothing was written.`);
   }
-}
-
-// A version that the project wrote in its own way is left alone, and the person adds the code.
-function versionWith(
-  root: string,
-  resource: Resource,
-): Pick<Change, 'next'> & { readonly files: ReadonlyMap<string, string> } {
-  const file = `routes/v${String(resource.version)}.ts`;
-  const code = versionCodeOf(resource);
-  const source = register(readFileSync(join(root, file), 'utf8'), code);
-
-  return source === undefined
-    ? { files: new Map(), next: `Add this code to ${file}:\n${Object.values(code).join('\n')}` }
-    : { files: new Map([[file, source]]), next: '' };
 }
 
 function migrationOf({ table }: Names): string {
@@ -56,21 +32,17 @@ function writeResource(root: string, resource: Resource): Change {
   check(root, resource);
 
   const files = resourceFiles(resource);
-  const updated = versionWith(root, resource);
 
-  writeSources(root, new Map([...files, ...updated.files]));
+  writeSources(root, new Map([...files, [apiFile, register(readApi(root), resource)]]));
 
-  return {
-    created: [...files.keys()],
-    updated: [...updated.files.keys()],
-    next: [updated.next, migrationOf(resource.names)].filter(Boolean).join('\n'),
-  };
+  return { created: [...files.keys()], updated: [apiFile], next: migrationOf(resource.names) };
 }
 
 function makeResource({ root, words: [model = '', ...fields] }: Call): Output {
-  const version = Math.max(1, lastVersion(root));
+  const resource = { names: namesOf(model), fields: parseFields(fields) };
+  const version = Math.max(1, lastVersion(readApi(root)));
 
-  return changed(writeResource(root, { names: namesOf(model), fields: parseFields(fields), version }));
+  return changed(writeResource(root, { ...resource, version }));
 }
 
 /** What `make api` did of a `POST`: a change, a module that was there already, or why it did nothing. */
@@ -135,7 +107,8 @@ export const makeCommands: readonly Command[] = [
   },
   {
     name: 'make resource',
-    description: 'Create a module and its routes, in the last version: make resource Product name:string price:number',
+    description:
+      'Create a module, its routes listed in the last version: make resource Product name:string price:number',
     run: makeResource,
   },
 ];

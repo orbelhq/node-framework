@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { announce, hasVersion, versionedPath } from '../../src/http/version.ts';
+import { hasVersion, Version, versionedPath } from '../../src/http/version.ts';
 
 const request = new Request('http://localhost/v1/users');
 const exchange = { request, url: new URL(request.url), id: 'a', address: '' };
@@ -31,12 +31,19 @@ test('a path without the header stays as it is', () => {
   expect(versionedPath(request, exchange.url)).toBe('/v1/users');
 });
 
-test('a deprecated version announces its end', async () => {
-  const since = new Date('2026-12-21T00:00:00Z');
-  const next = (): Promise<Response> => Promise.resolve(new Response());
-  const { headers } = await announce({ since, sunset: new Date('2027-07-01T00:00:00Z') })(exchange, next);
-  const open = await announce({ since })(exchange, next);
+async function announcedBy(version: Version): Promise<unknown> {
+  const { headers } = await version.announce(exchange, () => Promise.resolve(new Response()));
 
-  expect([headers.get('Deprecation'), headers.get('Sunset')]).toEqual(['@1797811200', 'Thu, 01 Jul 2027 00:00:00 GMT']);
-  expect([open.headers.has('Deprecation'), open.headers.has('Sunset')]).toEqual([true, false]);
+  return [headers.get('Deprecation'), headers.get('Sunset')];
+}
+
+test('a version announces its end once it is deprecated', async () => {
+  const since = new Date('2026-12-21T00:00:00Z');
+  const version = new Version();
+
+  expect(await announcedBy(version)).toEqual([null, null]);
+  version.deprecate({ since });
+  expect(await announcedBy(version)).toEqual(['@1797811200', null]);
+  version.deprecate({ since, sunset: new Date('2027-07-01T00:00:00Z') });
+  expect(await announcedBy(version)).toEqual(['@1797811200', 'Thu, 01 Jul 2027 00:00:00 GMT']);
 });

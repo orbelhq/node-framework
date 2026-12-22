@@ -7,6 +7,7 @@ test('the module routing exports these names and no other', () => {
     'PageOutput',
     'PageQuery',
     'Reply',
+    'RouteBuilder',
     'RouteTree',
     'Router',
     'created',

@@ -45,8 +45,8 @@ function checkCsrf({ method, headers }: Request, { csrfToken }: Session<unknown>
 
 /**
  * The sessions of an API: `app.sessions(Account)`, with the schema of what a session holds. Only the hash of each
- * token is stored, so a copy of the store opens no session. A route asks for one with `session: sessions` in its
- * contract.
+ * token is stored, so a copy of the store opens no session. A route asks for one with
+ * `.requireSession(sessions)`.
  */
 export class Sessions<T> implements Authenticator<Session<T>> {
   readonly #schema: z.ZodType<T>;

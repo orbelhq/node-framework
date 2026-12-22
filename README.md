@@ -54,19 +54,29 @@ const app = new App(loadConfig());
 const users = app.storage.table('users', User, { unique: ['email'] });
 
 app.version(1, (router) => {
-  router.get('/users', { returns: pageOf(UserResponse) }, ({ page }) => users.paginate(page));
-  router.get('/users/{id}', { returns: UserResponse }, ({ params }) => users.find(params.id));
-  router.post('/users', { body: CreateParams, returns: UserResponse }, async ({ body, location }) => {
-    const user = await users.create({ ...body, created_at: new Date().toISOString() });
+  router
+    .get('/users')
+    .returns(pageOf(UserResponse))
+    .handle(({ page }) => users.paginate(page));
+  router
+    .get('/users/{id}')
+    .returns(UserResponse)
+    .handle(({ params }) => users.find(params.id));
+  router
+    .post('/users')
+    .body(CreateParams)
+    .returns(UserResponse)
+    .handle(async ({ body, location }) => {
+      const user = await users.create({ ...body, created_at: new Date().toISOString() });
 
-    return created(location(user.id), user);
-  });
+      return created(location(user.id), user);
+    });
 });
 
 await run(app);
 ```
 
-The contract of a route is written once: it validates the input, types the handler (`params.id` is a number, `body` a
+What a route reads and answers is written once: it validates the input, types the handler (`params.id` is a number, `body` a
 `{ email, name }`), limits the response to the declared fields and documents the route.
 
 ## Features
@@ -81,11 +91,11 @@ The contract of a route is written once: it validates the input, types the handl
 | Database    | SQLite, PostgreSQL or MySQL by `DATABASE_URL`, `.sql` migrations, and `app.database.queries`, a Kysely              |
 | Compression | gzip for a JSON or text response from 1 KB, when the client accepts it                                              |
 | Middlewares | `cors({ origins })`, `throttle({ requests, seconds })`, and your own functions                                      |
-| Files       | `body: z.object({ photo: z.file().mime(['image/png']) })`, kept by `app.uploads.store(photo, 'avatars')`            |
+| Files       | `.body(z.object({ photo: z.file().mime(['image/png']) }))`, kept by `app.uploads.store(photo, 'avatars')`           |
 | Sessions    | `app.sessions(Account)`: Bearer tokens stored as hashes, or a cookie with a CSRF token for a browser; typed values  |
 | Cache       | `app.cache.remember('rates', 60, fetchRates)`, in files of `storage/cache` that every process of the machine shares |
 | OpenAPI     | The 3.1 document, on `/openapi.json`, and a page to try the routes on `/docs`, with `APP_DEBUG=true`                |
-| AI agents   | `mcp: true` makes a route a tool of `POST /mcp` (MCP), with its session and its validation                          |
+| AI agents   | `.mcp()` makes a route a tool of `POST /mcp` (MCP), with its session and its validation                             |
 | Commands    | `bunx orbel list`: `make resource`, `make api`, `routes`, `openapi`, `check`, `migrate`, and `--json` for all       |
 | Tests       | `client(app).get('/v1/users')`, without a server                                                                    |
 
