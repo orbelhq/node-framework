@@ -84,27 +84,27 @@ These cannot be checked by a tool; the reviewer refuses the pull request.
   folders: ESLint refuses it. Modules are flat; a dependency between two modules goes one way only (review).
 - Each module depends only on the ones above it, `problem`, `headers` and `files` on none:
 
-  | Module              | Holds                                                                                        |
-  | ------------------- | -------------------------------------------------------------------------------------------- |
-  | `problem`           | The errors that a client may read (RFC 9457)                                                 |
-  | `headers`           | The headers set on a response, the tags of its encodings                                     |
-  | `files`             | The files that only the user of the process reads, written whole or not at all               |
-  | `cache`             | The results of slow work, in files that the processes of a machine share                     |
-  | `validation`        | What Zod does not say: the sentences of the errors, the JSON Schema of a route, typed texts  |
-  | `config`            | The settings of the environment, the log, the trusted proxies                                |
-  | `database`          | The SQL database: its queries (Kysely), its migrations, SQLite, and what a driver gives      |
-  | `postgres`, `mysql` | The drivers of these databases, that a project gives to its `App`                            |
-  | `store`             | The tables of the models and their pages, in JSON files or in the database                   |
-  | `routing`           | The contract of a route, its typed context, the router and the tree that finds a route       |
-  | `middleware`        | CORS and the limit of requests                                                               |
-  | `sessions`          | The sessions, by Bearer token or by cookie, kept in the cache or in a store of the project   |
-  | `openapi`           | The OpenAPI 3.1 document of the routes                                                       |
-  | `mcp`               | The Model Context Protocol, and the routes as tools for AI agents                            |
-  | `docs`              | The page that shows the routes to a developer                                                |
-  | `http`              | `App`: a `Request` goes in, a `Response` comes out; input, `ETag`, gzip, errors and versions |
-  | `server`            | The application behind `node:http`, until a signal stops it                                  |
-  | `testing`           | A client without a server, and the settings of an API under test                             |
-  | `console`           | The command `orbel` of a project: it describes, checks, serves and writes the API            |
+  | Module              | Holds                                                                                         |
+  | ------------------- | --------------------------------------------------------------------------------------------- |
+  | `problem`           | The errors that a client may read (RFC 9457)                                                  |
+  | `headers`           | The headers set on a response, the tags of its encodings                                      |
+  | `files`             | The files that only the user of the process reads, written whole, and those that clients send |
+  | `cache`             | The results of slow work, in files that the processes of a machine share                      |
+  | `validation`        | What Zod does not say: the sentences of the errors, the JSON Schema of a route, typed texts   |
+  | `config`            | The settings of the environment, the log, the trusted proxies                                 |
+  | `database`          | The SQL database: its queries (Kysely), its migrations, SQLite, and what a driver gives       |
+  | `postgres`, `mysql` | The drivers of these databases, that a project gives to its `App`                             |
+  | `store`             | The tables of the models and their pages, in JSON files or in the database                    |
+  | `routing`           | The contract of a route, its typed context, the router and the tree that finds a route        |
+  | `middleware`        | CORS and the limit of requests                                                                |
+  | `sessions`          | The sessions, by Bearer token or by cookie, kept in the cache or in a store of the project    |
+  | `openapi`           | The OpenAPI 3.1 document of the routes                                                        |
+  | `mcp`               | The Model Context Protocol, and the routes as tools for AI agents                             |
+  | `docs`              | The page that shows the routes to a developer                                                 |
+  | `http`              | `App`: a `Request` goes in, a `Response` comes out; input, `ETag`, gzip, errors and versions  |
+  | `server`            | The application behind `node:http`, until a signal stops it                                   |
+  | `testing`           | A client without a server, and the settings of an API under test                              |
+  | `console`           | The command `orbel` of a project: it describes, checks, serves and writes the API             |
 
 - Projects import `@orbel/framework`, `/store`, `/database`, `/postgres`, `/mysql`, `/testing` and
   `/console` (`exports` of `package.json`). The package

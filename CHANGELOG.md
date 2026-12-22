@@ -10,7 +10,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - Validation with Zod 4: one schema gives the TypeScript type, the check and the JSON Schema. The errors are sentences by
   field, and the texts of a query string are read as the types of the schema.
 - Files: `body: z.object({ title: z.string(), photo: z.file().mime(['image/png']).max(5 << 20) })`, a standard `File`
-  in the handler. The whole form is read in memory, up to 10 MB.
+  in the handler. The whole form is read in memory, up to 10 MB. The type of a JPEG, PNG, GIF, WebP or PDF comes from
+  its content: another file sent as an image is refused by `mime`.
+- `app.uploads.store(body.photo, 'avatars')` keeps a file in `storage/uploads/avatars` (`UPLOAD_PATH`), for the user of the
+  process only, and gives its path. Its name is random, and it has no extension that a server could run or a browser show
+  as a page.
 - Typed routes: the contract of a route validates its query, its body and its response, types its handler and documents
   it. Only the declared fields are sent. Versions, groups, `Accept-Version`, `Deprecation` and `Sunset`.
 - Problem details (RFC 9457) for every error, `ETag`, `If-None-Match`, `If-Match`, `HEAD`, `OPTIONS` and `405`.

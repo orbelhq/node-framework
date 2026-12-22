@@ -13,6 +13,7 @@ test('an empty environment gives a safe server on this computer', () => {
     storagePath: 'storage/data',
     storesInDatabase: false,
     cachePath: 'storage/cache',
+    uploadPath: 'storage/uploads',
     sessionLifetime: 7200,
     sessionCookie: false,
   });
@@ -42,6 +43,10 @@ test('the environment says where the tables are', () => {
     storesInDatabase: true,
     databaseUrl: 'sqlite:a.sqlite',
   });
+});
+
+test('the environment says where the uploads are kept', () => {
+  expect(loadConfig({ UPLOAD_PATH: '/srv/uploads' }).uploadPath).toBe('/srv/uploads');
 });
 
 test('the environment says how the sessions are kept', () => {

@@ -22,16 +22,16 @@ function filled(...entries: readonly (readonly [string, string | File])[]): Form
   return sent;
 }
 
-test('a form gives its texts and its files, and a field left alone is missing', async () => {
-  const photo = new File(['abc'], 'photo.png', { type: 'image/png' });
+test('a form gives its texts and its files with their true type, and a field left alone is missing', async () => {
+  const photo = new File(['%PDF-1.7'], 'photo.png', { type: 'image/png' });
   const sent = filled(['title', 'é'], ['rank', '2'], ['photo', new File([], '')], ['more', photo], ['more', photo]);
   const read = (await readForm(post(sent), fields)) as { more: readonly File[] };
 
   expect(read).toMatchObject({ title: 'é', rank: 2 });
   expect(read).not.toHaveProperty('photo');
   expect(read.more.map(({ name, type, size }) => [name, type, size])).toEqual([
-    ['photo.png', 'image/png', 3],
-    ['photo.png', 'image/png', 3],
+    ['photo.png', 'application/pdf', 8],
+    ['photo.png', 'application/pdf', 8],
   ]);
 });
 

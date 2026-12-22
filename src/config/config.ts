@@ -25,6 +25,8 @@ export interface Config {
   readonly storesInDatabase: boolean;
   /** The folder of the cache, that holds the sessions too. */
   readonly cachePath: string;
+  /** The folder of the files that the clients send. */
+  readonly uploadPath: string;
   /** Seconds a session lasts. */
   readonly sessionLifetime: number;
   /** Lets a browser send its session in a cookie: a request that changes something then needs `X-CSRF-Token`. */
@@ -47,6 +49,7 @@ const Environment = z.object({
   STORAGE_DRIVER: z.enum(['json', 'database']).default('json'),
   DATABASE_URL: z.string().optional(),
   CACHE_PATH: z.string().default('storage/cache'),
+  UPLOAD_PATH: z.string().default('storage/uploads'),
   SESSION_LIFETIME: z.int().min(1).default(7200),
   SESSION_COOKIE: z.boolean().default(false),
   TRUSTED_PROXIES: z.string().optional(),
@@ -92,6 +95,7 @@ function toConfig(values: z.infer<typeof Environment>): Config {
     storesInDatabase: values.STORAGE_DRIVER === 'database',
     databaseUrl: values.DATABASE_URL,
     cachePath: values.CACHE_PATH,
+    uploadPath: values.UPLOAD_PATH,
     sessionLifetime: values.SESSION_LIFETIME,
     sessionCookie: values.SESSION_COOKIE,
     logger: new Logger(values.LOG_LEVEL),

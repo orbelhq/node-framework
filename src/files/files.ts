@@ -27,14 +27,14 @@ export class PrivateFiles {
     return readFile(join(this.#folder, name), 'utf8').catch(nothingWhenMissing);
   }
 
-  /** Writes a file whole: a reader sees the old text or the new one, never a half, even after a crash. */
-  async write(name: string, text: string): Promise<void> {
+  /** Writes a file whole: a reader sees the old content or the new one, never a half, even after a crash. */
+  async write(name: string, content: string | Uint8Array): Promise<void> {
     const draft = join(this.#folder, `${randomUUID()}.tmp`);
 
     await mkdir(this.#folder, { recursive: true, mode: 0o700 });
 
     try {
-      await writeFile(draft, text, { flag: 'wx', mode: 0o600, flush: true });
+      await writeFile(draft, content, { flag: 'wx', mode: 0o600, flush: true });
       await rename(draft, join(this.#folder, name));
     } catch (error) {
       await rm(draft, { force: true });

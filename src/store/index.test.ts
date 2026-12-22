@@ -13,5 +13,6 @@ test('the module store exports these names and no other', () => {
     'SqlTables',
     'Storage',
     'TakenError',
+    'Uploads',
   ]);
 });
