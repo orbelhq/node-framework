@@ -1,3 +1,4 @@
+export { Uploads } from '../files/index.ts';
 export { ConflictError, MissingRowError, TakenError } from './errors.ts';
 export { Fake } from './fake.ts';
 export { JsonTables } from './json.ts';

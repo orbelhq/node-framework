@@ -47,7 +47,7 @@ The contract of a route is written once: it validates the input, types the handl
 | Database    | SQLite, PostgreSQL or MySQL by `DATABASE_URL`, `.sql` migrations, and `app.database.queries`, a Kysely              |
 | Compression | gzip for a JSON or text response from 1 KB, when the client accepts it                                              |
 | Middlewares | `cors({ origins })`, `throttle({ requests, seconds })`, and your own functions                                      |
-| Files       | `body: z.object({ photo: z.file().mime(['image/png']).max(5 << 20) })`, a standard `File` in the handler            |
+| Files       | `body: z.object({ photo: z.file().mime(['image/png']) })`, kept by `app.uploads.store(photo, 'avatars')`            |
 | Sessions    | `app.sessions(Account)`: Bearer tokens stored as hashes, or a cookie with a CSRF token for a browser; typed values  |
 | Cache       | `app.cache.remember('rates', 60, fetchRates)`, in files of `storage/cache` that every process of the machine shares |
 | OpenAPI     | The 3.1 document, on `/openapi.json`, and a page to read it on `/docs`, with `APP_DEBUG=true`                       |

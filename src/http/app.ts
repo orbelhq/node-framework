@@ -4,6 +4,7 @@ import { Cache } from '../cache/index.ts';
 import type { Config } from '../config/index.ts';
 import type { Database, DatabaseDriver } from '../database/index.ts';
 import { docsPage } from '../docs/index.ts';
+import { Uploads } from '../files/index.ts';
 import { McpServer, RouteTools } from '../mcp/index.ts';
 import { openApiDocument } from '../openapi/index.ts';
 import { Problem } from '../problem/index.ts';
@@ -37,12 +38,14 @@ interface RoutedExchange extends Exchange {
 
 type RouteLink = Link<RoutedExchange>;
 
-/** An API: its settings, its tables, its cache, its middlewares and its routes. Everything hangs off it. */
+/** An API: its settings, its tables, its cache, its uploads and its routes. Everything hangs off it. */
 export class App {
   readonly config: Config;
   /** The tables of the models: `app.storage.table('users', User)`. */
   readonly storage: Storage;
   readonly cache: Cache;
+  /** The files that the clients sent: `app.uploads.store(body.photo, 'avatars')`. */
+  readonly uploads: Uploads;
   readonly #database: Database | undefined;
   readonly #routes: Route[] = [];
   readonly #tree = new RouteTree<RouteLink>();
@@ -59,10 +62,9 @@ export class App {
     this.#database = databaseOf(config, drivers);
     this.storage = storageOf(config, this.#database);
     this.cache = new Cache(config.cachePath);
+    this.uploads = new Uploads(config.uploadPath);
     this.#entry = this.#link((exchange) => this.#dispatch(exchange));
-    const mcp = new McpServer({ name: config.name, version: config.version }, this.#tools);
-
-    this.#mcpEntry = this.#link((exchange) => answerMcp(mcp, exchange));
+    this.#mcpEntry = this.#mcpLink();
     this.#entryPoints = new Map([
       ['/health', () => uncached({ data: { status: 'ok' } })],
       ...(config.debug ? this.#debugEntryPoints() : []),
@@ -141,6 +143,13 @@ export class App {
     this.#tree.add(route, chain(route.contract.use ?? [], endpoint));
     this.#routes.push(route);
     this.#tools.add(route);
+  }
+
+  #mcpLink(): Link<Exchange> {
+    const { name, version } = this.config;
+    const server = new McpServer({ name, version }, this.#tools);
+
+    return this.#link((exchange) => answerMcp(server, exchange));
   }
 
   #link<E extends Exchange>(run: (exchange: E) => Response | Promise<Response>): Link<E> {
