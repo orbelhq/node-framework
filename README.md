@@ -1,12 +1,46 @@
-# Orbel for Node.js — core
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/art/orbel-logotype-reverse.svg">
+    <img src=".github/art/orbel-logotype.svg" alt="Orbel" width="260">
+  </picture>
+</p>
 
-The Orbel framework core for Node.js and TypeScript: an API-first micro framework to prototype and design APIs fast,
-with [Zod](https://zod.dev) for the validation and [Kysely](https://kysely.dev) for SQL.
+<p align="center"><strong>Ship APIs at the speed of thought.</strong></p>
 
-This is an alpha: its API may still change. Applications start from the skeleton
-[orbelhq/node](https://github.com/orbelhq/node).
+<p align="center">
+  <a href="https://github.com/orbelhq/node-framework/actions/workflows/ci.yml"><img src="https://github.com/orbelhq/node-framework/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://www.npmjs.com/package/@orbel/framework"><img src="https://img.shields.io/npm/v/@orbel/framework" alt="Latest version"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License"></a>
+</p>
 
-## A quick example
+## About Orbel
+
+> **Note:** This repository holds the core of Orbel for Node.js and TypeScript. To build an API, start from the skeleton,
+> [orbelhq/node](https://github.com/orbelhq/node).
+
+Orbel is a small, open source framework for building JSON APIs. You write one line per endpoint and a typed controller;
+Orbel validates the input, shapes the response, formats every error and documents the route. It follows the same design
+in PHP, Go, Node.js and Rust, and keeps the idioms of each language.
+
+The validation is [Zod](https://zod.dev) and the SQL is [Kysely](https://kysely.dev).
+
+> **Warning:** Version 0.x is an alpha: its API may still change. It is not ready for production.
+
+## Getting Started
+
+You need Node.js 26 or later, and [Bun](https://bun.sh) 1.5 to install and test the project:
+
+```bash
+git clone https://github.com/orbelhq/node my-api
+cd my-api
+bun install
+cp .env.example .env
+bun run dev
+```
+
+Your API answers on http://localhost:8000.
+
+## A Quick Example
 
 ```ts
 import { App, created, loadConfig, pageOf, run } from '@orbel/framework';
@@ -35,9 +69,9 @@ await run(app);
 The contract of a route is written once: it validates the input, types the handler (`params.id` is a number, `body` a
 `{ email, name }`), limits the response to the declared fields and documents the route.
 
-## What you get
+## Features
 
-| Topic       | Behaviour                                                                                                           |
+| Feature     | What you get                                                                                                        |
 | ----------- | ------------------------------------------------------------------------------------------------------------------- |
 | Responses   | `{"data": ...}`, with `meta` for a page; `201` with `Location`; `204`                                               |
 | Errors      | Problem details (RFC 9457): `422` with every wrong field, `404`, `405`, `409`, `412`, `413`, `415`                  |
@@ -55,47 +89,45 @@ The contract of a route is written once: it validates the input, types the handl
 | Commands    | `bunx orbel list`: `make resource`, `make api`, `routes`, `openapi`, `check`, `migrate`, and `--json` for all       |
 | Tests       | `client(app).get('/v1/users')`, without a server                                                                    |
 
-## From JSON files to a database
+Every change is listed in [CHANGELOG.md](CHANGELOG.md).
 
-The tables start as one JSON file each, in `storage/data`: a new field needs no migration. One process at a time writes
-them. For more, set `STORAGE_DRIVER=database` and a `DATABASE_URL`, then run `bunx orbel migrate`: the code stays.
+## Documentation
 
-| `DATABASE_URL`                       | Needs                                                                           |
-| ------------------------------------ | ------------------------------------------------------------------------------- |
-| `sqlite:storage/database.sqlite`     | Nothing: Node.js includes SQLite                                                |
-| `postgres://user:password@host/shop` | `bun add pg`, and `new App(config, [postgres])`, of `@orbel/framework/postgres` |
-| `mysql://user:password@host/shop`    | `bun add mysql2`, and `new App(config, [mysql])`, of `@orbel/framework/mysql`   |
+The guide on [orbelhq.com](https://orbelhq.com) covers PHP and Go today; the one for Node.js is not written yet. Until
+then:
 
-A MySQL server without TLS, such as one on your computer, also needs `?allowPublicKeyRetrieval=true` at the end of its
-address: without it, the driver refuses to send a password that the network could read. A query that a table does not
-have is written with Kysely: `app.database.queries.selectFrom('users')`.
-
-`app.addSeeds(seedUsers)` gives `bunx orbel db seed` the rows to start with, from fake values that are the same on every
-machine:
-
-```ts
-async function seedUsers(seeder: Seeder): Promise<void> {
-  const users = new UsersService(seeder.storage);
-
-  await seeder.add('users', 20, (fake, n) =>
-    users.create({ email: `user${String(n)}@example.com`, name: fake.name() }),
-  );
-}
-```
+- the [README of the skeleton](https://github.com/orbelhq/node#readme) shows how to add a resource, use a database and run
+  the API in a container;
+- its [skills](https://github.com/orbelhq/node/tree/0.x/.ai/skills) explain each task, step by step, for you and your
+  coding agent.
 
 ## Requirements
 
 Node.js 26 or later.
 
-## Contribute
+## Versions and Support
 
-Read [AGENTS.md](AGENTS.md), the single source of rules for humans and coding agents. Then:
+Orbel follows [Semantic Versioning](https://semver.org); before 1.0, a minor version may break the API. The default
+branch is `0.x`. How a version is released is in [RELEASES.md](RELEASES.md).
 
-```sh
-bun install     # also installs the git hooks
-bun run check   # what CI runs
-```
+## Contributing
+
+Thank you for considering contributing to Orbel! The [contribution guide](CONTRIBUTING.md) explains how to set up the
+project from your fork and send a change, and [AGENTS.md](AGENTS.md) shows where each feature lives.
+
+Questions, bugs and ideas go to the [issues of php-framework](https://github.com/orbelhq/php-framework/issues),
+whatever the language.
+
+## Code of Conduct
+
+To keep the Orbel community welcoming to all, please read and respect the
+[Code of Conduct](https://github.com/orbelhq/.github/blob/main/CODE_OF_CONDUCT.md).
+
+## Security Vulnerabilities
+
+Please do not open a public issue for a security problem: follow the
+[security policy](SECURITY.md).
 
 ## License
 
-[MIT](LICENSE)
+Orbel is open source software licensed under the [MIT license](LICENSE).
