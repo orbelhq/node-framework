@@ -86,10 +86,8 @@ const runtimeMessage = 'The code runs on Node.js: use node: modules.';
 const runtimeImports = [{ name: 'bun', message: runtimeMessage }];
 
 const facadeMessage = 'Another module is reached through its façade, <module>/index.ts (AGENTS.md, Architecture).';
-const moduleImports = [
-  { group: ['bun:*', '!bun:test'], message: runtimeMessage },
-  { group: ['../*/*', '!../*/index.ts', '../../*'], message: facadeMessage },
-];
+const runtimeModules = { group: ['bun:*', '!bun:test'], message: runtimeMessage };
+const moduleImports = [runtimeModules, { group: ['../*/*', '!../*/index.ts', '../../*'], message: facadeMessage }];
 const enterModule = { group: ['./*/**', '!./*/index.ts'], message: facadeMessage };
 
 export default defineConfig(
@@ -130,5 +128,10 @@ export default defineConfig(
     rules: {
       'no-restricted-imports': ['error', { paths: runtimeImports, patterns: [...moduleImports, enterModule] }],
     },
+  },
+  // A test reaches the file that it tests, behind its façade.
+  {
+    files: ['tests/**/*.ts'],
+    rules: { 'no-restricted-imports': ['error', { paths: runtimeImports, patterns: [runtimeModules] }] },
   },
 );

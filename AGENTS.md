@@ -45,9 +45,9 @@ both servers, as the CI job `Database servers` does.
 - A vague word counts as a whole name or a word of one, wherever the name is declared: `userData`, `$data`,
   `RAW_DATA`, `#helper`, `progressBar`; not `database` nor `TEMPLATE`. Object keys and type members are not
   checked: they spell the wire contract (`data`, `meta`). Destructure under a name of role: `const { data: user }`.
-- `tests/` lints every TypeScript file with the same rules, keeps every rule of the presets an error, pins the
-  limits above and the settings of `tsconfig.json`, `bunfig.toml`, `.prettierrc.json` and `package.json`, and
-  shows each limit refusing code. Loosening one fails `bun test`.
+- The tests at the root of `tests/` lint every TypeScript file with the same rules, keep every rule of the presets
+  an error, pin the limits above and the settings of `tsconfig.json`, `bunfig.toml`, `.prettierrc.json` and
+  `package.json`, and show each limit refusing code. Loosening one fails `bun test`.
 
 ## Never (blocking: `bun run check`)
 
@@ -58,8 +58,8 @@ both servers, as the CI job `Database servers` does.
   an ignore file of a tool, a raised limit, a lower coverage, a changed script of `package.json`.
 - A test left out: `only`, `skip`, `todo`, `if`, `failing` and their forms, `xit`, `xtest`, `xdescribe`.
 - The `Bun` global or a `bun` import outside `bun:test`: the code runs on Node.js.
-- A source file without its test next to it, importing it (`src/routing/tree.ts` → `src/routing/tree.test.ts`):
-  coverage only sees the files a test loads.
+- A test out of `tests/`, or a source file without its test in `tests/`, at the same path, importing it
+  (`src/routing/tree.ts` → `tests/routing/tree.test.ts`): coverage only sees the files a test loads.
 - A list of debt or of exceptions: the code starts within the limits and stays there.
 
 ## Never (review)

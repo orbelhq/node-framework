@@ -1,0 +1,58 @@
+import { expect, test } from 'bun:test';
+
+import { createConfig, Logger } from '../../src/config/index.ts';
+import { ConflictError, MissingRowError, TakenError } from '../../src/store/index.ts';
+import { Problem } from '../../src/problem/index.ts';
+import { answerError, invalid } from '../../src/http/failure.ts';
+
+const request = new Request('http://localhost/v1/users?token=secret');
+const exchange = { request, url: new URL(request.url), id: 'abc', address: '127.0.0.1' };
+
+async function answer(error: unknown, debug = false): Promise<{ readonly body: unknown; readonly log: string }> {
+  const lines: string[] = [];
+  const logger = new Logger('info', (line) => lines.push(line));
+  const response = answerError(createConfig({ logger, debug }), exchange, error);
+
+  return { body: await response.json(), log: lines.join('') };
+}
+
+test('an invalid input names each field', () => {
+  expect(invalid({ name: ['The name field is required.'] }).document()).toMatchObject({
+    status: 422,
+    errors: { name: ['The name field is required.'] },
+  });
+});
+
+test.each([
+  [new Problem(409, 'Paid.'), { status: 409, detail: 'Paid.' }],
+  [new MissingRowError('users', 4), { status: 404, detail: 'Nothing in users has the id 4.' }],
+  [new TakenError('email'), { status: 422, errors: { email: ['The email field is already taken.'] } }],
+  [new ConflictError(new Error('users_email_key')), { status: 409 }],
+])('an error for the client is answered and not logged: %p', async (error, document) => {
+  const { body, log } = await answer(error);
+
+  expect(body).toMatchObject(document);
+  expect(log).toBe('');
+});
+
+test('an internal error is logged, and hidden from the client', async () => {
+  const { body, log } = await answer(new Error('password of the database'));
+
+  expect(body).toEqual({ type: 'about:blank', title: 'Internal Server Error', status: 500 });
+  expect(JSON.parse(log)).toMatchObject({ level: 'error', method: 'GET', path: '/v1/users', id: 'abc' });
+  expect([log.includes('password of the database'), log.includes('secret')]).toEqual([true, false]);
+});
+
+test('debug shows the message of an internal error', async () => {
+  expect([(await answer(new Error('no'), true)).body, (await answer('text', true)).body]).toMatchObject([
+    { status: 500, detail: 'no' },
+    { status: 500, detail: 'text' },
+  ]);
+});
+
+test('the cause of a 503 is logged, and its detail is answered', async () => {
+  const { body, log } = await answer(new Problem(503, 'Later.', { cause: new Error('queue down') }));
+
+  expect(body).toMatchObject({ status: 503, detail: 'Later.' });
+  expect(log).toContain('queue down');
+});

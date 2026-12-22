@@ -10,7 +10,8 @@ function fileOf(version: number): string {
   return `routes/v${String(version)}.ts`;
 }
 
-function lastVersion(root: string): number {
+/** The last version of the project, 0 when it has none. */
+export function lastVersion(root: string): number {
   const folder = join(root, 'routes');
   const files = existsSync(folder) ? readdirSync(folder) : [];
 
@@ -70,23 +71,22 @@ function read(root: string, path: string): string {
   return readFileSync(join(root, path), 'utf8');
 }
 
-// The version comes with its test, when the last one has it: a file without a test fails the checks of the project.
-function nextFiles(root: string, last: number): ReadonlyMap<string, string> {
-  const files = [fileOf(last), fileOf(last).replace(/ts$/, 'test.ts')].filter((path) => existsSync(join(root, path)));
-
-  return new Map(files.map((path) => [renameVersion(path, last), renameVersion(read(root, path), last)]));
-}
-
 function newVersion({ root }: Call): Output {
   const last = versionToCopy(root);
   const file = fileOf(last + 1);
-  const created = nextFiles(root, last);
+  const source = renameVersion(read(root, fileOf(last)), last);
   const updated = registerVersion(read(root, api), last);
   const next = `Change in ${file} only what breaks clients; v${String(last)} keeps working.`;
 
-  writeSources(root, new Map([...created, [api, updated]]));
+  writeSources(
+    root,
+    new Map([
+      [file, source],
+      [api, updated],
+    ]),
+  );
 
-  return changed({ created: [...created.keys()], updated: [api], next });
+  return changed({ created: [file], updated: [api], next });
 }
 
 function readDate(text: string): string {

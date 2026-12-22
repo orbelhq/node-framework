@@ -7,10 +7,13 @@ import { parseFields } from './fields.ts';
 import { writeSources } from './files.ts';
 import { type Names, namesOf } from './names.ts';
 import { register, resourceFiles, versionCodeOf } from './resource.ts';
+import { lastVersion } from './versions.ts';
 
 /** What the project has already of a resource. */
 function presentIn(root: string, { path }: Names): string | undefined {
-  return [`src/${path}`, `routes/${path}.test.ts`].find((written) => existsSync(join(root, written)));
+  return [`src/${path}`, `tests/unit/${path}`, `tests/feature/${path}.test.ts`].find((written) =>
+    existsSync(join(root, written)),
+  );
 }
 
 function check(root: string, { names, version }: Resource): void {
@@ -63,7 +66,9 @@ function writeResource(root: string, resource: Resource): Change {
 }
 
 function makeResource({ root, words: [model = '', ...fields] }: Call): Output {
-  return changed(writeResource(root, { names: namesOf(model), fields: parseFields(fields), version: 1 }));
+  const version = Math.max(1, lastVersion(root));
+
+  return changed(writeResource(root, { names: namesOf(model), fields: parseFields(fields), version }));
 }
 
 /** What `make api` did of a `POST`: a change, a module that was there already, or why it did nothing. */
@@ -128,7 +133,7 @@ export const makeCommands: readonly Command[] = [
   },
   {
     name: 'make resource',
-    description: 'Create a module and its routes: make resource Product name:string price:number',
+    description: 'Create a module and its routes, in the last version: make resource Product name:string price:number',
     run: makeResource,
   },
 ];
