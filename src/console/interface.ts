@@ -1,18 +1,15 @@
 /** The façade and the interface layer of a resource, by path: `{{model}}` stands for its name. */
 export const interfaceFiles: Readonly<Record<string, string>> = {
-  'index.ts': `export { {{models}}Controller } from './interface/controller.ts';
-export { {{model}}Response } from './interface/response.ts';
-export { CreateParams, ListParams, UpdateParams } from './params.ts';
-export { {{models}}Service } from './service.ts';
+  'index.ts': `export { {{models}}Service } from './application/service.ts';
+export { contracts } from './interface/contracts.ts';
+export { {{models}}Controller } from './interface/controller.ts';
 `,
   'index.test.ts': `import { expect, test } from 'bun:test';
 
 import * as facade from './index.ts';
 
 test('the module shows its service, its controller and its contracts only', () => {
-  const contracts = ['CreateParams', 'ListParams', 'UpdateParams', '{{model}}Response'];
-
-  expect(Object.keys(facade).sort()).toEqual([...contracts, '{{models}}Controller', '{{models}}Service'].sort());
+  expect(Object.keys(facade).sort()).toEqual(['{{models}}Controller', '{{models}}Service', 'contracts']);
 });
 `,
   'interface/response.ts': `import { z } from 'zod';
@@ -35,12 +32,44 @@ test('a field that is not in the contract is never sent', () => {
   expect({{model}}Response.parse(stored)).toEqual(shown);
 });
 `,
+  'interface/contracts.ts': `import { pageOf } from '@orbel/framework';
+
+import { CreateParams, ListParams, UpdateParams } from '../application/params.ts';
+import { {{model}}Response } from './response.ts';
+
+/**
+ * What each route of the {{many}} reads and answers.
+ * A contract validates the input, types the controller and documents the route.
+ */
+export const contracts = {
+  list: { summary: 'List the {{many}}', query: ListParams, returns: pageOf({{model}}Response) },
+  show: { summary: 'Show {{one}}', returns: {{model}}Response },
+  create: { summary: 'Create {{one}}', body: CreateParams, returns: {{model}}Response },
+  update: { summary: 'Change {{one}}', body: UpdateParams, returns: {{model}}Response },
+  delete: { summary: 'Delete {{one}}' },
+};
+`,
+  'interface/contracts.test.ts': `import { expect, test } from 'bun:test';
+
+import { contracts } from './contracts.ts';
+
+const shown = { id: 1, {{samples}} };
+const { show, create, update } = contracts;
+
+test.each([show, create, update])('a contract answers with the public JSON only', ({ returns }) => {
+  expect(returns.parse({ ...shown, secret: 'hidden' })).toEqual(shown);
+});
+
+test('every contract says what its route does, for the documentation', () => {
+  expect(Object.values(contracts).filter(({ summary }) => summary === '')).toEqual([]);
+});
+`,
   'interface/controller.ts': `import { type Context, created, type Reply } from '@orbel/framework';
 import type { Page } from '@orbel/framework/store';
 
-import type { CreateParams, ListParams, UpdateParams } from '../params.ts';
-import type { {{models}}Service } from '../service.ts';
-import type { {{model}} } from '../{{file}}.ts';
+import type { CreateParams, ListParams, UpdateParams } from '../application/params.ts';
+import type { {{models}}Service } from '../application/service.ts';
+import type { {{model}} } from '../domain/{{file}}.ts';
 import { {{model}}Response } from './response.ts';
 
 /** The path of the routes of {{one}}. */
@@ -98,18 +127,17 @@ export class {{models}}Controller {
 import { type Client, client, testConfig } from '@orbel/framework/testing';
 import { expect, test } from 'bun:test';
 
-import { CreateParams, UpdateParams } from '../params.ts';
-import { {{models}}Service } from '../service.ts';
+import { {{models}}Service } from '../application/service.ts';
+import { contracts } from './contracts.ts';
 import { {{models}}Controller } from './controller.ts';
-import { {{model}}Response } from './response.ts';
 
 const first = { {{samples}} };
 
 function declare(router: Router, controller: {{models}}Controller): void {
-  router.get('/{{path}}/{id}', { returns: {{model}}Response }, controller.show);
-  router.post('/{{path}}', { body: CreateParams, returns: {{model}}Response }, controller.create);
-  router.patch('/{{path}}/{id}', { body: UpdateParams, returns: {{model}}Response }, controller.update);
-  router.delete('/{{path}}/{id}', {}, controller.delete);
+  router.get('/{{path}}/{id}', contracts.show, controller.show);
+  router.post('/{{path}}', contracts.create, controller.create);
+  router.patch('/{{path}}/{id}', contracts.update, controller.update);
+  router.delete('/{{path}}/{id}', contracts.delete, controller.delete);
 }
 
 /** A client of the controller alone, where one was created. */

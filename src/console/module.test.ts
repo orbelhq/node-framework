@@ -2,13 +2,15 @@ import { expect, test } from 'bun:test';
 
 import { moduleFiles } from './module.ts';
 
-test('a module holds the model, the params and the service, each with its test', () => {
+test('a module holds its use cases, its model and its table, each with its test', () => {
   expect(Object.keys(moduleFiles).sort()).toEqual([
-    'params.test.ts',
-    'params.ts',
-    'service.test.ts',
-    'service.ts',
-    '{{file}}.test.ts',
-    '{{file}}.ts',
+    'application/params.test.ts',
+    'application/params.ts',
+    'application/service.test.ts',
+    'application/service.ts',
+    'domain/{{file}}.test.ts',
+    'domain/{{file}}.ts',
+    'infrastructure/table.test.ts',
+    'infrastructure/table.ts',
   ]);
 });

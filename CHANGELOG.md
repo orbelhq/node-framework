@@ -50,8 +50,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `serve`, `up`, `down`, `logs`, `mcp`, `ai install`, `cache clear`, `migrate`, `migrate status`, `db seed`, `make api`,
   `make resource`, `make migration`, `version new` and `version deprecate`. Each one gives a JSON value with `--json`; the exit code is 0, 1 for a failure and 2 for a command line that says too little.
 - `app.version(1, v1)` gives `v1` the router and the application.
-- `orbel make resource Product name:string price:number`: the module of a resource in `src/products/`, with its
-  model, params, service and controller, and its routes in `routes/`, with their tests, added to version 1.
+- `orbel make resource Product name:string price:number`: the module of a resource in `src/products/`, a façade and four
+  layers, `interface/`, `application/`, `domain/` and `infrastructure/`, and its routes, a function of `routes/v1.ts`, all
+  with their tests.
 - `orbel make api openapi.json`: the same module for each `POST /v1/products` of an OpenAPI document, in the version of
   its path, with the fields of its JSON body: types, formats, bounds, enums, lists and objects. A module that exists is
   left alone. A body with a rule that the code would not follow is refused with its reason, and the exit code is then 1.

@@ -6,11 +6,11 @@ import { parseDocument, type Resource, resourcesOf, type Refused } from './docum
 import { parseFields } from './fields.ts';
 import { writeSources } from './files.ts';
 import { type Names, namesOf } from './names.ts';
-import { linesOf, register, resourceFiles } from './resource.ts';
+import { register, resourceFiles, versionCodeOf } from './resource.ts';
 
 /** What the project has already of a resource. */
 function presentIn(root: string, { path }: Names): string | undefined {
-  return [`src/${path}`, `routes/${path}.ts`].find((written) => existsSync(join(root, written)));
+  return [`src/${path}`, `routes/${path}.test.ts`].find((written) => existsSync(join(root, written)));
 }
 
 function check(root: string, { names, version }: Resource): void {
@@ -29,16 +29,17 @@ function check(root: string, { names, version }: Resource): void {
   }
 }
 
-// A version that the project wrote in its own way is left alone, and the person adds the two lines.
+// A version that the project wrote in its own way is left alone, and the person adds the code.
 function versionWith(
   root: string,
-  { names, version }: Resource,
+  resource: Resource,
 ): Pick<Change, 'next'> & { readonly files: ReadonlyMap<string, string> } {
-  const file = `routes/v${String(version)}.ts`;
-  const source = register(readFileSync(join(root, file), 'utf8'), names);
+  const file = `routes/v${String(resource.version)}.ts`;
+  const code = versionCodeOf(resource);
+  const source = register(readFileSync(join(root, file), 'utf8'), code);
 
   return source === undefined
-    ? { files: new Map(), next: `Add these lines to ${file}:\n${linesOf(names).join('\n')}` }
+    ? { files: new Map(), next: `Add this code to ${file}:\n${Object.values(code).join('\n')}` }
     : { files: new Map([[file, source]]), next: '' };
 }
 
@@ -47,11 +48,9 @@ function migrationOf({ table }: Names): string {
 }
 
 function writeResource(root: string, resource: Resource): Change {
-  const { names, fields } = resource;
-
   check(root, resource);
 
-  const files = resourceFiles(names, fields);
+  const files = resourceFiles(resource);
   const updated = versionWith(root, resource);
 
   writeSources(root, new Map([...files, ...updated.files]));
@@ -59,7 +58,7 @@ function writeResource(root: string, resource: Resource): Change {
   return {
     created: [...files.keys()],
     updated: [...updated.files.keys()],
-    next: [updated.next, migrationOf(names)].filter(Boolean).join('\n'),
+    next: [updated.next, migrationOf(resource.names)].filter(Boolean).join('\n'),
   };
 }
 

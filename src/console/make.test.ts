@@ -40,7 +40,7 @@ test('a resource is written, formatted and served by version 1', async () => {
   const root = projectWith(version);
   const [code, said] = await runIn(root, words);
 
-  expect([code, said.split('\n').length]).toEqual([0, 16]);
+  expect([code, said.split('\n').length]).toEqual([0, 19]);
   expect(said).toEndWith('bunx orbel make migration create_products');
   expect(readFileSync(join(root, 'routes/v1.ts'), 'utf8')).toContain('productsRoutes(router, app)');
   expect(readFileSync(join(root, 'src/products/index.ts'), 'utf8')).toContain('export { ProductsService }');
@@ -61,7 +61,7 @@ test('a version written in another way stays as it is, and the lines to add are 
   const [code, said] = await runIn(root, words);
 
   expect([code, readFileSync(join(root, 'routes/v1.ts'), 'utf8')]).toEqual([0, 'export const v1 = 1;\n']);
-  expect(said).toContain('\nAdd these lines to routes/v1.ts:\nimport { productsRoutes } from');
+  expect(said).toContain('\nAdd this code to routes/v1.ts:\nimport * as products from');
 });
 
 test('a project without Prettier is told to format the files', async () => {
