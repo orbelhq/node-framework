@@ -46,11 +46,11 @@ The contract of a route is written once: it validates the input, types the handl
 | Compression | gzip for a JSON or text response from 1 KB, when the client accepts it                                               |
 | Middlewares | `cors({ origins })`, `throttle({ requests, seconds })`, and your own functions                                       |
 | Files       | `body: z.object({ photo: z.file().mime(['image/png']).max(5 << 20) })`, a standard `File` in the handler             |
-| Sessions    | Bearer tokens stored as hashes: `session: sessions` protects a route and types `session.values`                      |
-| Cache       | `new Cache({ seconds: 60 }).remember(key, load)`, in memory: one load per key at a time                              |
+| Sessions    | `app.sessions(Account)`: Bearer tokens stored as hashes, or a cookie with a CSRF token for a browser; typed values   |
+| Cache       | `app.cache.remember('rates', 60, fetchRates)`, in files of `storage/cache` that every process of the machine shares  |
 | OpenAPI     | The 3.1 document, on `/openapi.json`, and a page to read it on `/docs`, with `APP_DEBUG=true`                        |
 | AI agents   | `mcp: true` makes a route a tool of `POST /mcp` (MCP), with its session and its validation                           |
-| Commands    | `bunx orbel list`: `make resource`, `routes`, `openapi`, `check`, `serve`, `up`, `version new`, and `--json` for all |
+| Commands    | `bunx orbel list`: `make resource`, `routes`, `openapi`, `check`, `serve`, `up`, `cache clear`, and `--json` for all |
 | Tests       | `client(app).get('/v1/users')`, without a server                                                                     |
 
 ## Requirements

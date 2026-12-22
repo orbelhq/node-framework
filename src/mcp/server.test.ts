@@ -1,11 +1,13 @@
 import { expect, mock, test } from 'bun:test';
 
+import { Problem } from '../problem/index.ts';
 import type { Authenticator, Exchange, Route } from '../routing/index.ts';
 import { McpServer } from './server.ts';
 
 const guarded: Authenticator<unknown> = {
   authenticate: ({ headers }) => {
-    if (!headers.has('Authorization')) throw new Error('no session');
+    if (!headers.has('Authorization')) throw new Problem(401);
+    if (headers.get('Authorization') === 'broken') throw new Error('no disk');
   },
 };
 
@@ -138,4 +140,10 @@ test('two routes of the same tool name are refused', () => {
   };
 
   expect(declare).toThrow('the same tool get_v1_users_slug');
+});
+
+test('a store of sessions that fails is an error, not a tool that is missing', async () => {
+  const listed = resultOf(newServer(), 'tools/list', {}, exchangeWith({ Authorization: 'broken' }));
+
+  await expect(listed).rejects.toThrow('no disk');
 });

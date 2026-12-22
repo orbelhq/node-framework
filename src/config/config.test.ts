@@ -11,6 +11,9 @@ test('an empty environment gives a safe server on this computer', () => {
     host: '127.0.0.1',
     port: 8000,
     databasePath: 'storage/database.sqlite',
+    cachePath: 'storage/cache',
+    sessionLifetime: 7200,
+    sessionCookie: false,
   });
 });
 
@@ -29,6 +32,16 @@ test('the environment gives each setting', () => {
     host: '0.0.0.0',
     port: 80,
     databasePath: 'a.sqlite',
+  });
+});
+
+test('the environment says how the sessions are kept', () => {
+  const environment = { CACHE_PATH: '/var/cache/api', SESSION_LIFETIME: '60', SESSION_COOKIE: 'true' };
+
+  expect(loadConfig(environment)).toMatchObject({
+    cachePath: '/var/cache/api',
+    sessionLifetime: 60,
+    sessionCookie: true,
   });
 });
 

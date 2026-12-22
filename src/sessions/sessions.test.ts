@@ -1,116 +1,161 @@
 import { afterEach, expect, setSystemTime, test } from 'bun:test';
 import { z } from 'zod';
 
-import { createConfig } from '../config/index.ts';
-import { Database } from '../database/index.ts';
+import type { SessionStore } from '../cache/index.ts';
 import { App } from '../http/index.ts';
 import type { Router } from '../routing/index.ts';
-import { client } from '../testing/index.ts';
+import { client, testConfig } from '../testing/index.ts';
+import type { Session } from './session.ts';
 import { Sessions } from './sessions.ts';
 
 const Account = z.object({ account: z.int() });
+const ada = { account: 7 };
+
+type AccountSession = Session<z.infer<typeof Account>>;
+
+/** A store in memory that shows its keys, and may fail to remove one. */
+class MemoryStore implements SessionStore {
+  readonly entries = new Map<string, unknown>();
+  failures = 0;
+
+  get(key: string): Promise<unknown> {
+    return Promise.resolve(this.entries.get(key));
+  }
+
+  set(key: string, value: unknown): Promise<void> {
+    return Promise.resolve(void this.entries.set(key, value));
+  }
+
+  delete(key: string): Promise<void> {
+    if (this.failures > 0) {
+      this.failures -= 1;
+
+      return Promise.reject(new Error('no disk'));
+    }
+
+    return Promise.resolve(void this.entries.delete(key));
+  }
+}
 
 afterEach(() => {
   setSystemTime();
 });
 
-function bearing(authorization: string): Request {
-  return new Request('http://localhost/', { headers: { Authorization: authorization } });
+function open(store: SessionStore = new MemoryStore()): Sessions<z.infer<typeof Account>> {
+  return new Sessions(Account, { store, lifetime: 60, acceptsCookie: true });
 }
 
-function open(database = new Database(':memory:')): Sessions<{ readonly account: number }> {
-  return new Sessions(database, { values: Account, seconds: 60 });
-}
-
-function refusal(sessions: Sessions<unknown>, authorization: string): unknown {
-  try {
-    return sessions.authenticate(bearing(authorization));
-  } catch (error) {
-    return (error as { status: number }).status;
-  }
-}
-
-test('a token opens its session, and no other text does', () => {
+test('a token opens its session, and no other text does', async () => {
   const sessions = open();
-  const token = sessions.start({ account: 7 });
+  const { token, values } = await sessions.start(ada);
 
   expect(token).toMatch(/^[\w-]{43}$/);
-  expect(sessions.authenticate(bearing(`bearer ${token}`))).toEqual({ id: 1, values: { account: 7 } });
-  expect([`Basic ${token}`, token, `Bearer ${token}x`, 'Bearer', ''].map((sent) => refusal(sessions, sent))).toEqual([
-    401, 401, 401, 401, 401,
-  ]);
+  expect(values).toEqual(ada);
+  expect((await sessions.find(token))?.values).toEqual(ada);
+  expect([await sessions.find(`${token}x`), await sessions.find('')]).toEqual([undefined, undefined]);
 });
 
-test('the database never holds the token', () => {
-  const database = new Database(':memory:');
-  const token = open(database).start({ account: 7 });
+test('the store never holds the token', async () => {
+  const store = new MemoryStore();
+  const { token } = await open(store).start(ada);
 
-  expect(JSON.stringify(database.table('sessions').find(1))).not.toContain(token);
+  expect([...store.entries.keys()].join()).toMatch(/^session\.[\da-f]{64}$/);
+  expect(JSON.stringify([...store.entries])).not.toContain(token);
 });
 
-test('a session ends with its time, and the next one removes it', () => {
-  const database = new Database(':memory:');
-  const sessions = open(database);
-  const token = sessions.start({ account: 7 });
-
-  setSystemTime(Date.now() + 60_000);
-  expect(refusal(sessions, `Bearer ${token}`)).toBe(401);
-  sessions.start({ account: 8 });
-  expect(database.table('sessions').count()).toBe(1);
-});
-
-test('a session ended or rotated opens no more with its old token', () => {
+test('a session ended or rotated opens no more with its old token', async () => {
   const sessions = open();
-  const old = sessions.start({ account: 7 });
-  const token = sessions.rotate(sessions.authenticate(bearing(`Bearer ${old}`)));
-  const session = sessions.authenticate(bearing(`Bearer ${token}`));
+  const old = await sessions.start(ada);
+  const session = await sessions.rotate(old);
 
-  expect([session.values, refusal(sessions, `Bearer ${old}`)]).toEqual([{ account: 7 }, 401]);
-  sessions.end(session);
-  sessions.end(session);
-  expect(refusal(sessions, `Bearer ${token}`)).toBe(401);
+  expect([session.values, await sessions.find(old.token)]).toEqual([ada, undefined]);
+  await sessions.end(session);
+  await sessions.end(session);
+  expect(await sessions.find(session.token)).toBeUndefined();
 });
 
-test('values stored with another schema open no session', () => {
-  const database = new Database(':memory:');
-  const token = open(database).start({ account: 7 });
+test('a rotation that fails leaves the old session alone', async () => {
+  const store = new MemoryStore();
+  const sessions = open(store);
+  const session = await sessions.start(ada);
 
-  expect(refusal(new Sessions(database, { values: z.object({ email: z.string() }) }), `Bearer ${token}`)).toBe(401);
+  store.failures = 1;
+  await expect(sessions.rotate(session)).rejects.toThrow('no disk');
+  expect(store.entries.size).toBe(1);
+  expect((await sessions.find(session.token))?.values).toEqual(ada);
 });
 
-test('a session lasts at least a second', () => {
-  const create = (): unknown => new Sessions(new Database(':memory:'), { values: Account, seconds: 0 });
+test('values stored with another schema open no session', async () => {
+  const store = new MemoryStore();
+  const { token } = await open(store).start(ada);
+  const renamed = z.object({ email: z.string() });
 
-  expect(create).toThrow('seconds is a whole number from 1');
+  expect(await new Sessions(renamed, { store, lifetime: 60, acceptsCookie: false }).find(token)).toBeUndefined();
 });
 
-test('a token opens only the sessions of its own table', () => {
-  const database = new Database(':memory:');
-  const admins = new Sessions(database, { values: Account, table: 'admin_sessions' });
+test('the cookie lasts as long as the session, and goes when the client signs out', async () => {
+  const sessions = open();
+  const session = await sessions.start(ada);
 
-  expect(refusal(admins, `Bearer ${open(database).start({ account: 7 })}`)).toBe(401);
+  expect(sessions.cookie(session)).toStartWith(`__Host-orbel_session=${session.token}; Path=/; Max-Age=60;`);
+  expect(sessions.expiredCookie()).toStartWith('__Host-orbel_session=; Path=/; Max-Age=0;');
 });
 
-function newApp(sessions: (database: Database) => Sessions<{ readonly account: number }>): App {
-  const app = new App(createConfig({ databasePath: ':memory:' }));
-
-  app.version(1, declareMe.bind(undefined, sessions(app.database)));
-
-  return app;
+interface Api {
+  readonly app: App;
+  readonly session: AccountSession;
 }
 
-function declareMe(sessions: Sessions<{ readonly account: number }>, router: Router): void {
+async function newApi(sessionCookie = false): Promise<Api> {
+  const app = new App(testConfig({ sessionCookie, sessionLifetime: 60 }));
+  const sessions = app.sessions(Account);
+
+  app.version(1, declareMe.bind(undefined, sessions));
+
+  return { app, session: await sessions.start(ada) };
+}
+
+function declareMe(sessions: Sessions<z.infer<typeof Account>>, router: Router): void {
+  router.get('/me', { session: sessions, returns: Account }, ({ session }) => session.values);
   router.post('/me', { session: sessions, body: Account, returns: Account }, ({ session }) => session.values);
 }
 
 test('a protected route answers 401 before it reads its input, and gives the session to its handler', async () => {
-  const app = newApp(open);
-  const refused = await client(app).post('/v1/me', 'not an object');
-  const headers = { Authorization: `Bearer ${open(app.database).start({ account: 7 })}` };
-
-  const wrong = await client(app).post('/v1/me', {}, { Authorization: 'Bearer abc' });
+  const { app, session } = await newApi();
+  const post = client(app).post.bind(client(app), '/v1/me');
+  const refused = await post('not an object');
+  const wrong = await post({}, { Authorization: 'Bearer abc' });
+  const answer = await post({ account: 1 }, { Authorization: `Bearer ${session.token}` });
 
   expect([refused.status, refused.headers.get('WWW-Authenticate')]).toEqual([401, 'Bearer']);
   expect([wrong.status, wrong.headers.get('WWW-Authenticate')]).toEqual([401, 'Bearer error="invalid_token"']);
-  expect(await (await client(app).post('/v1/me', { account: 1 }, headers)).json()).toEqual({ data: { account: 7 } });
+  expect(await answer.json()).toEqual({ data: ada });
+});
+
+test('a session ends with its time', async () => {
+  const { app, session } = await newApi();
+  const headers = { Authorization: `Bearer ${session.token}` };
+
+  expect((await client(app).get('/v1/me', headers)).status).toBe(200);
+  setSystemTime(Date.now() + 60_000);
+  expect((await client(app).get('/v1/me', headers)).status).toBe(401);
+});
+
+test('by cookie, a request that changes something needs the CSRF token of the session', async () => {
+  const { app, session } = await newApi(true);
+  const Cookie = `__Host-orbel_session=${session.token}`;
+  const statusWith = async (token: string): Promise<number> =>
+    (await client(app).post('/v1/me', ada, { Cookie, 'X-CSRF-Token': token })).status;
+
+  expect((await client(app).get('/v1/me', { Cookie })).status).toBe(200);
+  expect((await client(app).post('/v1/me', ada, { Cookie })).status).toBe(403);
+  expect([await statusWith('0'.repeat(64)), await statusWith('é'), await statusWith(session.csrfToken)]).toEqual([
+    403, 403, 201,
+  ]);
+});
+
+test('an API that does not accept the cookie ignores it', async () => {
+  const { app, session } = await newApi();
+
+  expect((await client(app).get('/v1/me', { Cookie: `__Host-orbel_session=${session.token}` })).status).toBe(401);
 });

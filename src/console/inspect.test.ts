@@ -26,14 +26,14 @@ function build(): App {
   return app;
 }
 
-function run(name: string, given: Partial<Call> = {}): unknown {
+async function run(name: string, given: Partial<Call> = {}): Promise<Partial<Output>> {
   const command = inspectCommands.find((known) => known.name === name);
 
-  return command?.run({ root: '.', build, options: {}, words: [], print: () => undefined, ...given });
+  return { ...(await command?.run({ root: '.', build, options: {}, words: [], print: () => undefined, ...given })) };
 }
 
-test('about shows the versions and the settings', () => {
-  const { value, text } = run('about') as Output;
+test('about shows the versions and the settings', async () => {
+  const { value, text } = await run('about');
 
   expect(value).toEqual({
     orbel: frameworkVersion(),
@@ -46,10 +46,10 @@ test('about shows the versions and the settings', () => {
   expect(text).toContain('environment  production\ndebug        false\n');
 });
 
-test('routes shows each route, with its input for a program', () => {
-  const { value, text } = run('routes') as Output;
+test('routes shows each route, with its input for a program', async () => {
+  const { value, text } = await run('routes');
 
-  expect(text.split('\n').slice(0, 2)).toEqual([
+  expect(text?.split('\n').slice(0, 2)).toEqual([
     'METHOD  PATH            VERSION  HANDLER  SUMMARY',
     'GET     /v2/users/{id}  2        show     Show a user',
   ]);
@@ -61,17 +61,17 @@ test('routes shows each route, with its input for a program', () => {
   });
 });
 
-test('openapi prints the document', () => {
-  const { value, text } = run('openapi') as Output;
+test('openapi prints the document', async () => {
+  const { value, text } = await run('openapi');
 
   expect(value).toMatchObject({ info: { title: 'Shop' }, paths: { '/v2/users/{id}': {} } });
-  expect(JSON.parse(text)).toEqual(value);
+  expect(JSON.parse(String(text))).toEqual(value);
 });
 
-test('openapi writes the document in a file of the project', () => {
+test('openapi writes the document in a file of the project', async () => {
   const root = mkdtempSync(join(tmpdir(), 'orbel-'));
 
-  expect(run('openapi', { options: { output: 'openapi.json' }, root })).toEqual({
+  expect(await run('openapi', { options: { output: 'openapi.json' }, root })).toEqual({
     value: { written: 'openapi.json' },
     text: 'Written: openapi.json',
   });

@@ -11,6 +11,9 @@ const timeouts = { headersTimeout: 10_000, requestTimeout: 60_000 };
 // The time that the requests in flight have to finish once the server stops.
 const shutdownTimeout = 10_000;
 
+// A session that no client uses again stays on the disk until then.
+const pruneInterval = 3_600_000;
+
 function urlOf({ address, port }: AddressInfo): string {
   return `http://${isIPv6(address) ? `[${address}]` : address}:${String(port)}`;
 }
@@ -54,6 +57,13 @@ async function stopSignal(): Promise<void> {
   await promise;
 }
 
+/** Removes the values of the cache whose time is over. A cache that fails is a warning: the API still answers. */
+export function pruneCache({ cache, config: { logger } }: App): void {
+  cache.prune().catch((error: unknown) => {
+    logger.warn('the cache cannot be pruned', { error });
+  });
+}
+
 /**
  * Serves the application until the process gets a SIGINT or a SIGTERM, then lets the requests in flight finish, for
  * up to 10 seconds, and closes the application.
@@ -61,7 +71,10 @@ async function stopSignal(): Promise<void> {
 export async function run(app: App): Promise<void> {
   const server = await listen(app);
 
+  const pruning = setInterval(pruneCache, pruneInterval, app);
+
   await stopSignal();
+  clearInterval(pruning);
   await shutdown(server);
   app.close();
 }

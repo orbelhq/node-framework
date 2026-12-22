@@ -1,6 +1,8 @@
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 
-import { changed, table } from './command.ts';
+import { App } from '../http/index.ts';
+import { testConfig } from '../testing/index.ts';
+import { changed, onApi, table } from './command.ts';
 
 test('a change lists its files, the created ones first, then what to do next', () => {
   expect(changed({ created: ['a.ts'], updated: ['b.ts'], next: 'Go on.' })).toEqual({
@@ -17,4 +19,13 @@ test('the columns of a table are aligned, without spaces at the end', () => {
       ['longer', 'b'],
     ]),
   ).toBe('a       long name\nlonger  b');
+});
+
+test('the API of a command is closed, even when the command fails', async () => {
+  const app = new App(testConfig());
+  const close = spyOn(app, 'close');
+  const run = onApi(() => Promise.reject(new Error('no disk')));
+
+  await expect(run({ root: '.', build: () => app, options: {}, words: [], print: String })).rejects.toThrow('no disk');
+  expect(close).toHaveBeenCalledTimes(1);
 });

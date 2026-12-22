@@ -40,6 +40,7 @@ test('a header that the route set is kept', () => {
 
 test.each([
   ['a signed-in client', {}, { Authorization: 'Bearer a' }, 'private, no-cache'],
+  ['a browser with a session', {}, { Cookie: '__Host-orbel_session=a' }, 'private, no-cache'],
   ['a 401', { status: 401 }, {}, 'no-store'],
   ['a cookie', { headers: { 'Set-Cookie': 'a=1' } }, {}, 'no-store'],
 ])('the response of %s stays out of shared caches', (_case, init, sent, value) => {

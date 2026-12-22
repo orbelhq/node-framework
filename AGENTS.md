@@ -86,19 +86,19 @@ These cannot be checked by a tool; the reviewer refuses the pull request.
   | ------------ | -------------------------------------------------------------------------------------------- |
   | `problem`    | The errors that a client may read (RFC 9457)                                                 |
   | `headers`    | The headers set on a response, the tags of its encodings                                     |
-  | `cache`      | The results of slow work, kept in memory                                                     |
+  | `cache`      | The results of slow work, in files that the processes of a machine share                     |
   | `validation` | What Zod does not say: the sentences of the errors, the JSON Schema of a route, typed texts  |
   | `config`     | The settings of the environment, the log, the trusted proxies                                |
   | `database`   | The tables, JSON documents in SQLite, and their pages                                        |
   | `routing`    | The contract of a route, its typed context, the router and the tree that finds a route       |
   | `middleware` | CORS and the limit of requests                                                               |
-  | `sessions`   | The sessions, by Bearer token, kept in the database                                          |
+  | `sessions`   | The sessions, by Bearer token or by cookie, kept in the cache or in a store of the project   |
   | `openapi`    | The OpenAPI 3.1 document of the routes                                                       |
   | `mcp`        | The routes as tools for AI agents, by the Model Context Protocol                             |
   | `docs`       | The page that shows the routes to a developer                                                |
   | `http`       | `App`: a `Request` goes in, a `Response` comes out; input, `ETag`, gzip, errors and versions |
   | `server`     | The application behind `node:http`, until a signal stops it                                  |
-  | `testing`    | A client without a server                                                                    |
+  | `testing`    | A client without a server, and the settings of an API under test                             |
   | `console`    | The command `orbel` of a project: it describes, checks, serves and writes the API            |
 
 - Projects import `@orbel/framework`, `/database`, `/testing` and `/console` (`exports` of `package.json`). The package

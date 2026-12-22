@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { setHeaders } from '../headers/index.ts';
 import type { Exchange } from '../routing/index.ts';
+import { hasSessionCookie } from '../sessions/index.ts';
 import { hasVersion } from './version.ts';
 
 const defaults = {
@@ -21,12 +22,16 @@ function givesSecret({ status, headers }: Response): boolean {
   return status === 401 || headers.has('Set-Cookie');
 }
 
+function isPersonal({ headers }: Request): boolean {
+  return headers.has('Authorization') || hasSessionCookie(headers);
+}
+
 function cacheControl(request: Request, response: Response): string {
   if (givesSecret(response)) {
     return 'no-store';
   }
 
-  return request.headers.has('Authorization') ? 'private, no-cache' : 'no-cache';
+  return isPersonal(request) ? 'private, no-cache' : 'no-cache';
 }
 
 /** Adds the headers that every response has, except those it already set. */

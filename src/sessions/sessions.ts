@@ -1,44 +1,25 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 
 import type { z } from 'zod';
 
-import type { Database, Row, Table } from '../database/index.ts';
+import type { SessionStore } from '../cache/index.ts';
 import { Problem } from '../problem/index.ts';
 import type { Authenticator } from '../routing/index.ts';
 import { check } from '../validation/index.ts';
+import { cookieOf, credentialOf } from './credential.ts';
+import { Session } from './session.ts';
 
-/** What a session holds, and how long it lasts. */
-export interface SessionOptions<T> {
-  /** The values of a session, such as the id of an account. */
-  readonly values: z.ZodType<T>;
-  /** Seconds a session lasts, 2 hours by default. */
-  readonly seconds?: number;
-  /** The table of the sessions, `sessions` by default. Give each kind its own: a token then opens only its kind. */
-  readonly table?: string;
+/** Where the sessions of an API are kept, for how long, and how a client sends them. */
+export interface SessionSettings {
+  readonly store: SessionStore;
+  /** Seconds a session lasts. */
+  readonly lifetime: number;
+  /** Whether a browser may send its token in the session cookie. */
+  readonly acceptsCookie: boolean;
 }
 
-/** A session that a request opened with its token. */
-export interface Session<T> {
-  readonly id: number;
-  readonly values: T;
-}
-
-interface StoredSession {
-  readonly hash: string;
-  readonly expires: number;
-  readonly values: unknown;
-}
-
-// How many old sessions a new one looks at, so that the expired ones never pile up.
-const swept = { number: 1, size: 20 };
-
-function hashOf(token: string): string {
-  return createHash('sha256').update(token).digest('base64url');
-}
-
-// A header without a token gives a text that no session has.
-function tokenOf(headers: Headers): string {
-  return /^Bearer +(\S+)$/i.exec(String(headers.get('Authorization')))?.[1] ?? '';
+function keyOf(token: string): string {
+  return `session.${createHash('sha256').update(token).digest('hex')}`;
 }
 
 // RFC 6750 §3: a request without a token learns the scheme only, one with a wrong token why it is refused.
@@ -51,85 +32,97 @@ function unauthorized(token: string): Problem {
   return new Problem(401, detail, { headers: { 'WWW-Authenticate': challenge } });
 }
 
+function isSame(expected: string, given: string): boolean {
+  return expected.length === given.length && timingSafeEqual(Buffer.from(expected), Buffer.from(given));
+}
+
+// A browser sends the cookie by itself, even for the page of another site: only a page of the client knows the token.
+function checkCsrf({ method, headers }: Request, { csrfToken }: Session<unknown>): void {
+  if (!['GET', 'HEAD'].includes(method) && !isSame(csrfToken, String(headers.get('X-CSRF-Token')))) {
+    throw new Problem(403, 'The X-CSRF-Token header is missing or does not match the session.');
+  }
+}
+
 /**
- * The sessions of an API: opaque tokens sent as `Authorization: Bearer <token>`. The database holds their SHA-256 only,
- * so a copy of it opens no session. A route asks for one with `session: sessions` in its contract.
+ * The sessions of an API: `app.sessions(Account)`, with the schema of what a session holds. Only the hash of each
+ * token is stored, so a copy of the store opens no session. A route asks for one with `session: sessions` in its
+ * contract.
  */
 export class Sessions<T> implements Authenticator<Session<T>> {
-  readonly #database: Database;
-  readonly #table: Table<StoredSession>;
-  readonly #options: Required<SessionOptions<T>>;
+  readonly #schema: z.ZodType<T>;
+  readonly #settings: SessionSettings;
 
-  constructor(database: Database, options: SessionOptions<T>) {
-    this.#database = database;
-    this.#options = { seconds: 7200, table: 'sessions', ...options };
+  constructor(schema: z.ZodType<T>, settings: SessionSettings) {
+    this.#schema = schema;
+    this.#settings = settings;
+  }
 
-    if (![Number.isSafeInteger(this.#options.seconds), this.#options.seconds > 0].every(Boolean)) {
-      throw new RangeError('Sessions: seconds is a whole number from 1.');
+  /** Starts a session: give its token to the client, or its cookie to a browser. */
+  async start(values: T): Promise<Session<T>> {
+    const session = new Session(randomBytes(32).toString('base64url'), this.#schema.parse(values));
+
+    await this.#settings.store.set(keyOf(session.token), session.values, this.#settings.lifetime);
+
+    return session;
+  }
+
+  /** The session of a token, `undefined` when it is wrong or expired. */
+  async find(token: string): Promise<Session<T> | undefined> {
+    const stored = await this.#settings.store.get(keyOf(token));
+    // An older version of the API may have stored other values.
+    const { success, data: values } = check(this.#schema, stored);
+
+    return success ? new Session(token, values) : undefined;
+  }
+
+  /**
+   * Gives a session a new token, with the same values: do it when its rights change. The old token stops working. On an
+   * error, the old session goes on alone.
+   */
+  async rotate(session: Session<T>): Promise<Session<T>> {
+    const rotated = await this.start(session.values);
+
+    try {
+      await this.end(session);
+    } catch (error) {
+      await this.end(rotated);
+      throw error;
     }
 
-    this.#table = database.table<StoredSession>(this.#options.table, { unique: ['hash'] });
+    return rotated;
   }
 
-  /** Starts a session, and returns its token: the only time it can be read. */
-  start(values: T): string {
-    const token = randomBytes(32).toString('base64url');
-    const expires = Date.now() + this.#options.seconds * 1000;
-
-    this.#sweep();
-    this.#table.create({ hash: hashOf(token), expires, values: this.#options.values.parse(values) });
-
-    return token;
+  /** Ends a session: its token stops working. One that has already ended is no error. */
+  end({ token }: Session<T>): Promise<void> {
+    return this.#settings.store.delete(keyOf(token));
   }
 
-  /** Gives a session a new token, with the same values: do it when its rights change. The old one ends. */
-  rotate(session: Session<T>): string {
-    return this.#database.transaction(() => {
-      this.end(session);
-
-      return this.start(session.values);
-    });
+  /** The `Set-Cookie` header that gives the session to a browser, for an API with `SESSION_COOKIE=true`. */
+  cookie({ token }: Session<T>): string {
+    return cookieOf(token, this.#settings.lifetime);
   }
 
-  /** Ends a session. One that has already ended is no error. */
-  end({ id }: Session<T>): void {
-    if (this.#table.count({ where: { id } }) > 0) {
-      this.#table.delete(id);
-    }
+  /** The `Set-Cookie` header that removes the session from a browser, when it signs out. */
+  expiredCookie(): string {
+    return cookieOf('', 0);
   }
 
-  /** The session of the token of a request. Throws a `401` without a valid one. */
-  authenticate({ headers }: Request): Session<T> {
-    const token = tokenOf(headers);
-    const session = this.#find(token);
+  /**
+   * The session of a request. Throws a `401` without a valid token, and a `403` for the cookie without its
+   * `X-CSRF-Token` on a request that changes something.
+   */
+  async authenticate(request: Request): Promise<Session<T>> {
+    const { token, byCookie } = credentialOf(request.headers, this.#settings.acceptsCookie);
+    const session = await this.find(token);
 
     if (session === undefined) {
       throw unauthorized(token);
     }
 
+    if (byCookie) {
+      checkCsrf(request, session);
+    }
+
     return session;
-  }
-
-  #find(token: string): Session<T> | undefined {
-    const stored = this.#table.first({ where: { hash: hashOf(token) } });
-
-    return stored && stored.expires > Date.now() ? this.#open(stored) : undefined;
-  }
-
-  // The values were stored by an older version of the API, perhaps with another schema.
-  #open({ id, values }: Row<StoredSession>): Session<T> | undefined {
-    const { success, data: opened } = check(this.#options.values, values);
-
-    return success ? { id, values: opened } : undefined;
-  }
-
-  // Every session lasts as long as the others: the oldest ids expire first.
-  #sweep(): void {
-    const now = Date.now();
-    const expired = this.#table.list(swept).rows.filter(({ expires }) => expires <= now);
-
-    expired.forEach(({ id }) => {
-      this.#table.delete(id);
-    });
   }
 }

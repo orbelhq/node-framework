@@ -1,1 +1,1 @@
-export { Cache, type CacheOptions } from './cache.ts';
+export { Cache, type SessionStore } from './cache.ts';

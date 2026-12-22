@@ -17,19 +17,25 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - Tables in SQLite (`@orbel/framework/database`): JSON documents, unique fields, filters, sorts, pages, transactions.
 - Middlewares: `cors` and `throttle`.
 - gzip for every JSON or text response from 1 KB, when the client accepts it.
-- `Cache`, with `remember(key, load)`: the results of slow work in memory, with one load for the callers of a same key.
-- Sessions by Bearer token: `session: sessions` in the contract of a route answers `401` without a valid token
-  (`error="invalid_token"` for a wrong one, RFC 6750), and gives the handler its typed values.
+- `app.cache`: JSON values kept for a time in files of `storage/cache` (`CACHE_PATH`), that every process of the machine
+  shares. `remember(key, seconds, load)` loads once for the callers of a same key, the server removes what is over every
+  hour, and `orbel cache clear` everything.
+- Sessions: `app.sessions(Account)` starts, finds, rotates and ends them, and `session: sessions` in the contract of a
+  route answers `401` without a valid token (`error="invalid_token"` for a wrong one, RFC 6750) and gives the handler
+  its typed values. They last `SESSION_LIFETIME` seconds in the cache, or in the `sessionStore` of the settings.
+- `SESSION_COOKIE=true` accepts the session in a cookie too (`HttpOnly`, `Secure`, `SameSite=Lax`); a request that
+  changes something then needs its `X-CSRF-Token`.
 - The OpenAPI 3.1 document of the routes, served on `/openapi.json` in debug.
 - `mcp: true` in the contract of a route makes it a tool of `POST /mcp`, for the AI agents (Model Context Protocol
   2026-07-28, 2025-11-25 and 2025-06-18). A call goes through the middlewares, the session and the validation of its
   route.
 - The page `/docs`, in debug: every route with its schemas, without a script.
 - The server on `node:http`: limits of time and size, `/health`, trusted proxies, a stop that lets requests finish.
-- A test client without a server (`@orbel/framework/testing`).
+- A test client without a server, and `testConfig()`, the settings of an API whose data and cache are its own
+  (`@orbel/framework/testing`).
 - A handler may be written apart from its route: `Context<{ id: number }, unknown, UpdateParams>` names what it reads.
 - The command of a project, `orbel(api)` of `@orbel/framework/console`: `list`, `about`, `routes`, `openapi`, `check`,
-  `serve`, `up`, `down`, `logs`, `make resource`, `version new` and `version deprecate`. Each one gives a JSON value with
+  `serve`, `up`, `down`, `logs`, `cache clear`, `make resource`, `version new` and `version deprecate`. Each one gives a JSON value with
   `--json`; the exit code is 0, 1 for a failure and 2 for a command line that says too little.
 - `app.version(1, v1)` gives `v1` the router and the application.
 - `orbel make resource Product name:string price:number`: the module of a resource in `src/products/`, with its
