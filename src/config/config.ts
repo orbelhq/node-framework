@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import type { SessionStore } from '../cache/index.ts';
 import { check, FieldsReader, messageOf, objectSchemaOf } from '../validation/index.ts';
 import { levels, Logger } from './logger.ts';
 import { TrustedProxies } from './proxies.ts';
@@ -18,6 +19,14 @@ export interface Config {
   readonly port: number;
   /** The SQLite file, or `:memory:`. */
   readonly databasePath: string;
+  /** The folder of the cache, that holds the sessions too. */
+  readonly cachePath: string;
+  /** Seconds a session lasts. */
+  readonly sessionLifetime: number;
+  /** Lets a browser send its session in a cookie: a request that changes something then needs `X-CSRF-Token`. */
+  readonly sessionCookie: boolean;
+  /** Keeps the sessions instead of the cache. Several machines need one that they share, such as Redis. */
+  readonly sessionStore?: SessionStore;
   readonly logger: Logger;
   readonly trustedProxies: TrustedProxies;
 }
@@ -31,6 +40,9 @@ const Environment = z.object({
   PORT: z.int().min(0).max(65_535).default(8000),
   LOG_LEVEL: z.enum(levels).default('info'),
   DATABASE_PATH: z.string().default('storage/database.sqlite'),
+  CACHE_PATH: z.string().default('storage/cache'),
+  SESSION_LIFETIME: z.int().min(1).default(7200),
+  SESSION_COOKIE: z.boolean().default(false),
   TRUSTED_PROXIES: z.string().optional(),
 });
 
@@ -71,6 +83,9 @@ function toConfig(values: z.infer<typeof Environment>): Config {
     host: values.HOST,
     port: values.PORT,
     databasePath: values.DATABASE_PATH,
+    cachePath: values.CACHE_PATH,
+    sessionLifetime: values.SESSION_LIFETIME,
+    sessionCookie: values.SESSION_COOKIE,
     logger: new Logger(values.LOG_LEVEL),
     trustedProxies: new TrustedProxies(splitList(values.TRUSTED_PROXIES ?? '')),
   };

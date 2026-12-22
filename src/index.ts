@@ -1,4 +1,4 @@
-export { Cache, type CacheOptions } from './cache/index.ts';
+export { Cache, type SessionStore } from './cache/index.ts';
 export {
   type Config,
   createConfig,
@@ -27,5 +27,5 @@ export {
   type Route,
   Router,
 } from './routing/index.ts';
-export { type Session, type SessionOptions, Sessions } from './sessions/index.ts';
+export { type Session, Sessions } from './sessions/index.ts';
 export { run } from './server/index.ts';

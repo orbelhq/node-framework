@@ -21,7 +21,7 @@ export class ContextReader {
   /** What the handler receives. Throws the problem of an input that the contract refuses. */
   async read(exchange: Exchange, params: AnyContext['params']): Promise<AnyContext> {
     const { request, url } = exchange;
-    const session = this.#contract.session?.authenticate(request);
+    const session = await this.#contract.session?.authenticate(request);
 
     return {
       ...exchange,

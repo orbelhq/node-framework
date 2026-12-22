@@ -35,6 +35,21 @@ export interface Command {
   readonly run: (call: Call) => Output | Promise<Output>;
 }
 
+async function ask(read: (app: App, call: Call) => Output | Promise<Output>, call: Call): Promise<Output> {
+  const app = call.build();
+
+  try {
+    return await read(app, call);
+  } finally {
+    app.close();
+  }
+}
+
+/** Runs a command on the API, and closes it after. */
+export function onApi(read: (app: App, call: Call) => Output | Promise<Output>): Command['run'] {
+  return ask.bind(undefined, read);
+}
+
 /** A command line that says too little, or something else than the command reads: the exit code is 2. */
 export class UsageError extends Error {}
 

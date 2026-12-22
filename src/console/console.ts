@@ -2,6 +2,7 @@ import { parseArgs } from 'node:util';
 
 import { type Config, loadConfig } from '../config/index.ts';
 import type { App } from '../http/index.ts';
+import { cacheCommands } from './cache.ts';
 import { type Call, type Command, type Output, type Project, table, UsageError } from './command.ts';
 import { frameworkVersion, inspectCommands } from './inspect.ts';
 import { makeCommands } from './make.ts';
@@ -11,9 +12,14 @@ import { type Terminal, type Writer, writerFor } from './writer.ts';
 
 const list: Command = { name: 'list', description: 'List the commands', run: () => listed() };
 
-const commands = [list, ...inspectCommands, ...processCommands, ...makeCommands, ...versionCommands].sort(
-  (one, other) => one.name.localeCompare(other.name),
-);
+const commands = [
+  list,
+  ...inspectCommands,
+  ...cacheCommands,
+  ...processCommands,
+  ...makeCommands,
+  ...versionCommands,
+].sort((one, other) => one.name.localeCompare(other.name));
 
 function listed(): Output {
   const version = frameworkVersion();

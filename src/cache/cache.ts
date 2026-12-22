@@ -1,81 +1,156 @@
-/** How long a cache keeps a value, and how many. */
-export interface CacheOptions {
-  readonly seconds: number;
-  /** The most values kept, 1,000 by default. Beyond, the least recently read one leaves. */
-  readonly entries?: number;
+import { createHash } from 'node:crypto';
+
+import { PrivateFiles } from './files.ts';
+
+/**
+ * Keeps the sessions for their time, under a key that is not their token. The cache of the application is one, for one
+ * machine; for several, set `sessionStore` in the settings to a store that they share, such as Redis.
+ */
+export interface SessionStore {
+  /** The value of a key, `undefined` when it is missing or its time is over. */
+  get(key: string): Promise<unknown>;
+  /** Keeps a JSON value for a number of seconds. */
+  set(key: string, value: unknown, seconds: number): Promise<void>;
+  /** Removes a key, if it is there. */
+  delete(key: string): Promise<void>;
 }
 
-interface Entry<T> {
-  readonly value: Promise<T>;
-  readonly expires: number;
+interface Entry {
+  readonly value?: unknown;
+  /** When the value leaves, in milliseconds since 1970. Without it, the value stays. */
+  readonly expires?: number;
 }
 
-function isCount(value: number): boolean {
-  return Number.isSafeInteger(value) && value > 0;
+const entryName = /^[\da-f]{64}\.json$/;
+
+// The hash makes any key a safe name.
+function nameOf(key: string): string {
+  return `${createHash('sha256').update(key).digest('hex')}.json`;
+}
+
+function expiryOf(seconds: number): number {
+  if (!Number.isSafeInteger(seconds) || seconds < 1) {
+    throw new RangeError('Cache: seconds is a whole number from 1.');
+  }
+
+  return Date.now() + seconds * 1000;
+}
+
+function isLive({ expires = Infinity }: Entry): boolean {
+  return expires > Date.now();
+}
+
+// A damaged file holds no value: the next `set` replaces it.
+function parseEntry(text: string): Entry {
+  try {
+    return Object(JSON.parse(text)) as Entry;
+  } catch {
+    return { expires: 0 };
+  }
 }
 
 /**
- * Keeps the results of slow work in the memory of the process: `rates.remember('EUR', () => fetchRate('EUR'))`. Callers
- * that ask for the same key at the same time share one load. Each instance of the API has its own cache.
+ * Keeps JSON values for a time in files, one per key, under `storage/cache` (`CACHE_PATH`): every process of the
+ * machine shares them, and `orbel cache clear` removes them.
  */
-export class Cache<T> {
-  readonly #entries = new Map<string, Entry<T>>();
-  readonly #options: Required<CacheOptions>;
+export class Cache implements SessionStore {
+  readonly #files: PrivateFiles;
+  readonly #loads = new Map<string, Promise<unknown>>();
 
-  constructor(options: CacheOptions) {
-    this.#options = { entries: 1000, ...options };
+  constructor(folder: string) {
+    this.#files = new PrivateFiles(folder);
+  }
 
-    if (!Object.values(this.#options).every(isCount)) {
-      throw new RangeError('Cache: seconds and entries are whole numbers from 1.');
+  /** The value of a key, `undefined` when it is missing or its time is over. */
+  async get(key: string): Promise<unknown> {
+    const entry = await this.#read(nameOf(key));
+
+    return isLive(entry) ? entry.value : undefined;
+  }
+
+  async #read(name: string): Promise<Entry> {
+    const text = await this.#files.read(name);
+
+    return text === undefined ? {} : parseEntry(text);
+  }
+
+  /** Keeps a JSON value for a number of seconds, or until it is removed. */
+  async set(key: string, value: unknown, seconds?: number): Promise<void> {
+    const entry: Entry = seconds === undefined ? { value } : { value, expires: expiryOf(seconds) };
+
+    await this.#files.write(nameOf(key), JSON.stringify(entry));
+  }
+
+  /** Removes a key, once its value has changed. A key that is not there is no error. */
+  async delete(key: string): Promise<void> {
+    this.#loads.delete(key);
+    await this.#files.remove(nameOf(key));
+  }
+
+  /**
+   * The value of a key, or what `load` gives, then kept: `cache.remember('rates', 60, fetchRates)`. The calls of a
+   * process at the same time share one load; one that fails is not kept. The value is read back from JSON: a `Date`
+   * comes back as a text.
+   */
+  remember<T>(key: string, seconds: number, load: () => T | Promise<T>): Promise<T> {
+    const pending = this.#loads.get(key) ?? this.#start(key, this.#load.bind(this, key, seconds, load));
+
+    return pending as Promise<T>;
+  }
+
+  #start(key: string, work: (isCurrent: () => boolean) => Promise<unknown>): Promise<unknown> {
+    const pending: Promise<unknown> = work(() => this.#loads.get(key) === pending);
+
+    this.#loads.set(key, pending);
+
+    return pending.finally(this.#settle.bind(this, key, pending));
+  }
+
+  // A key removed during its load may have a newer load, which stays.
+  #settle(key: string, load: Promise<unknown>): void {
+    if (this.#loads.get(key) === load) {
+      this.#loads.delete(key);
     }
   }
 
-  /** The value of a key, loaded when the cache does not hold it. A load that fails is not kept. */
-  remember(key: string, load: () => T | Promise<T>): Promise<T> {
-    const held = this.#entries.get(key);
-    const entry = held && held.expires > performance.now() ? held : this.#load(key, load);
+  // What was loaded before the key was removed is old: it is given to who waits for it, and not kept.
+  async #load(key: string, seconds: number, load: () => unknown, isCurrent: () => boolean): Promise<unknown> {
+    const held = await this.get(key);
 
-    // A map keeps the order of insertion: the entry read last goes to the end, and the first one is the next to leave.
-    this.#entries.delete(key);
-    this.#entries.set(key, entry);
-    this.#evict();
+    if (held !== undefined) {
+      return held;
+    }
 
-    return entry.value;
+    const value = await load();
+
+    if (isCurrent()) {
+      await this.set(key, value, seconds);
+    }
+
+    return value;
   }
 
-  #load(key: string, load: () => T | Promise<T>): Entry<T> {
-    const value = Promise.try(load);
-    const entry = { value, expires: performance.now() + this.#options.seconds * 1000 };
-
-    value.catch(() => {
-      this.#drop(key, entry);
-    });
-
-    return entry;
-  }
-
-  // The key may hold a newer load by the time an old one fails.
-  #drop(key: string, entry: Entry<T>): void {
-    if (this.#entries.get(key) === entry) {
-      this.#entries.delete(key);
+  /** Removes every key. The files that the cache did not write stay. */
+  async clear(): Promise<void> {
+    for (const name of await this.#entries()) {
+      await this.#files.remove(name);
     }
   }
 
-  #evict(): void {
-    const [oldest] = this.#entries.keys();
-
-    if (oldest !== undefined && this.#entries.size > this.#options.entries) {
-      this.#entries.delete(oldest);
+  /** Removes the values whose time is over and the damaged files. The server does it every hour. */
+  async prune(): Promise<void> {
+    for (const name of await this.#entries()) {
+      await this.#pruneEntry(name);
     }
   }
 
-  /** Forgets a key, once its value has changed. A load in progress is not kept either. */
-  forget(key: string): void {
-    this.#entries.delete(key);
+  async #entries(): Promise<readonly string[]> {
+    return (await this.#files.names()).filter((name) => entryName.test(name));
   }
 
-  /** Forgets every key. */
-  clear(): void {
-    this.#entries.clear();
+  async #pruneEntry(name: string): Promise<void> {
+    if (!isLive(await this.#read(name))) {
+      await this.#files.remove(name);
+    }
   }
 }

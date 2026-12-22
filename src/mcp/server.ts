@@ -1,4 +1,5 @@
 import type { Info } from '../openapi/index.ts';
+import { Problem } from '../problem/index.ts';
 import { type Exchange, type Route, RouteTree } from '../routing/index.ts';
 import { type Call, type Fields, handshakes, idOf, isFields, readCall, RpcError, versions } from './message.ts';
 import { ArgumentError, Tool } from './tool.ts';
@@ -29,14 +30,19 @@ async function readResult(response: Response): Promise<Fields> {
   return toolResult(text === '' ? `Done: ${String(response.status)}, without a body.` : text, response.status >= 400);
 }
 
-function isOpenTo({ contract: { session } }: Route, request: Request): boolean {
-  try {
-    session?.authenticate(request);
+async function isOpenTo({ contract: { session } }: Route, request: Request): Promise<boolean> {
+  await session?.authenticate(request);
 
-    return true;
-  } catch {
+  return true;
+}
+
+// Only a refusal closes a tool: a store of sessions that fails is an error of the server.
+function closedBy(error: unknown): false {
+  if (error instanceof Problem) {
     return false;
   }
+
+  throw error;
 }
 
 // The agent reads the message of its mistake as a result, so that it can call again.
@@ -163,10 +169,11 @@ export class McpServer {
     return { protocolVersion: agreeOn(protocolVersion), capabilities, serverInfo: this.#serverInfo() };
   }
 
-  #list(request: Request): Fields {
-    const open = [...this.#tools.values()].filter(({ route }) => isOpenTo(route, request));
+  async #list(request: Request): Promise<Fields> {
+    const tools = [...this.#tools.values()];
+    const open = await Promise.all(tools.map(({ route }) => isOpenTo(route, request).catch(closedBy)));
 
-    return { tools: open.map((tool) => tool.describe()), ...uncached };
+    return { tools: tools.filter((_tool, index) => open[index]).map((tool) => tool.describe()), ...uncached };
   }
 
   async #call(params: Fields, exchange: Exchange): Promise<Fields> {

@@ -1,3 +1,6 @@
+import type { z } from 'zod';
+
+import { Cache } from '../cache/index.ts';
 import type { Config } from '../config/index.ts';
 import { Database } from '../database/index.ts';
 import { docsPage } from '../docs/index.ts';
@@ -14,6 +17,7 @@ import {
   Router,
   RouteTree,
 } from '../routing/index.ts';
+import { Sessions } from '../sessions/index.ts';
 import type { JsonSchema } from '../validation/index.ts';
 import { chain, Link } from './chain.ts';
 import { compress } from './compress.ts';
@@ -31,10 +35,11 @@ interface RoutedExchange extends Exchange {
 
 type RouteLink = Link<RoutedExchange>;
 
-/** An API: its settings, its database, its middlewares and its routes. Everything hangs off it. */
+/** An API: its settings, its database, its cache, its middlewares and its routes. Everything hangs off it. */
 export class App {
   readonly config: Config;
   readonly database: Database;
+  readonly cache: Cache;
   readonly #routes: Route[] = [];
   readonly #tree = new RouteTree<RouteLink>();
   readonly #entryPoints: ReadonlyMap<string, () => Response>;
@@ -46,6 +51,7 @@ export class App {
   constructor(config: Config) {
     this.config = config;
     this.database = new Database(config.databasePath);
+    this.cache = new Cache(config.cachePath);
     this.#entry = this.#link((exchange) => this.#dispatch(exchange));
     this.#mcp = new McpServer({ title: config.name, version: config.version }, (exchange) =>
       this.#entry.answer(exchange),
@@ -62,6 +68,16 @@ export class App {
       ['/openapi.json', () => uncached(this.openapi())],
       ['/docs', () => docsPage({ title: this.config.name, version: this.config.version }, this.#routes)],
     ];
+  }
+
+  /**
+   * The sessions of the API, that hold the values of a schema: `app.sessions(z.object({ account: z.int() }))`. Two
+   * kinds of session say theirs in their values: `z.object({ kind: z.literal('admin'), account: z.int() })`.
+   */
+  sessions<T>(values: z.ZodType<T>): Sessions<T> {
+    const { sessionStore: store = this.cache, sessionLifetime: lifetime, sessionCookie: acceptsCookie } = this.config;
+
+    return new Sessions(values, { store, lifetime, acceptsCookie });
   }
 
   /** Every route, in the order of declaration. */

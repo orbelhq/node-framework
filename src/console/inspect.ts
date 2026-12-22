@@ -4,25 +4,13 @@ import { resolve } from 'node:path';
 import type { App } from '../http/index.ts';
 import type { Route } from '../routing/index.ts';
 import { jsonSchemaOf } from '../validation/index.ts';
-import { type Call, type Command, type Output, table } from './command.ts';
+import { type Call, type Command, onApi, type Output, table } from './command.ts';
 
 /** The version of the framework, as its package gives it. */
 export function frameworkVersion(): string {
   const manifest = readFileSync(new URL('../../package.json', import.meta.url), 'utf8');
 
   return (JSON.parse(manifest) as { readonly version: string }).version;
-}
-
-// The API opens its database: the command closes it, or the file would stay locked.
-function readApi(read: (app: App, call: Call) => Output): Command['run'] {
-  return (call) => {
-    const app = call.build();
-    const output = read(app, call);
-
-    app.close();
-
-    return output;
-  };
 }
 
 function showAbout({ config, routes }: App): Output {
@@ -90,12 +78,12 @@ function showDocument(app: App, call: Call): Output {
 
 /** The commands that describe the API. */
 export const inspectCommands: readonly Command[] = [
-  { name: 'about', description: 'Show the versions and settings of the project', run: readApi(showAbout) },
-  { name: 'routes', description: 'List the routes by version, with their input and handler', run: readApi(showRoutes) },
+  { name: 'about', description: 'Show the versions and settings of the project', run: onApi(showAbout) },
+  { name: 'routes', description: 'List the routes by version, with their input and handler', run: onApi(showRoutes) },
   {
     name: 'openapi',
     description: 'Print the OpenAPI 3.1 document of the routes, or write it with --output=file',
     options: ['output'],
-    run: readApi(showDocument),
+    run: onApi(showDocument),
   },
 ];

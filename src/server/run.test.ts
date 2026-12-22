@@ -5,7 +5,8 @@ import { expect, test } from 'bun:test';
 import { type Config, createConfig, Logger } from '../config/index.ts';
 import { App } from '../http/index.ts';
 import type { Router } from '../routing/index.ts';
-import { listen, run, shutdown } from './run.ts';
+import { testConfig } from '../testing/index.ts';
+import { listen, pruneCache, run, shutdown } from './run.ts';
 
 const slow = Promise.withResolvers<Response>();
 
@@ -88,4 +89,13 @@ test('debug on every network is a warning', async () => {
 
   expect(urlIn(lines)).toStartWith('http://0.0.0.0:');
   expect(lines[1]).toContain('APP_DEBUG');
+});
+
+test('the cache loses what is over, and one that fails is a warning', async () => {
+  const warned = Promise.withResolvers<string>();
+  const logger = new Logger('info', warned.resolve);
+  const app = new App(testConfig({ cachePath: import.meta.path, logger }));
+
+  pruneCache(app);
+  expect(await warned.promise).toContain('the cache cannot be pruned');
 });

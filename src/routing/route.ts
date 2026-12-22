@@ -25,7 +25,7 @@ export type Middleware = (exchange: Exchange, next: Next) => Response | Promise<
 
 /** Finds who sends a request, before its input is read. Throws a `401` for a request without valid credentials. */
 export interface Authenticator<Session> {
-  authenticate(request: Request): Session;
+  authenticate(request: Request): Session | Promise<Session>;
 }
 
 /**
