@@ -15,22 +15,20 @@ function {{variable}}Routes(router: Router, app: App): void {
 
 /** The test of these routes, by path. */
 export const routesFiles: Readonly<Record<string, string>> = {
-  'routes/{{path}}.test.ts': `import { App } from '@orbel/framework';
-import { type Client, client, testConfig } from '@orbel/framework/testing';
+  'tests/feature/{{path}}.test.ts': `import { type Client, client, testConfig } from '@orbel/framework/testing';
 import { expect, test } from 'bun:test';
 
-import { v{{version}} } from './v{{version}}.ts';
+import { api } from '../../routes/api.ts';
 
 const first = { {{samples}} };
 
 /** A client of an API of its own, where one was created. */
 async function apiWithOne(): Promise<Client> {
-  const app = new App(testConfig());
+  const calls = client(api(testConfig()));
 
-  app.version({{version}}, v{{version}});
-  await client(app).post('/v{{version}}/{{path}}', first);
+  await calls.post('/v{{version}}/{{path}}', first);
 
-  return client(app);
+  return calls;
 }
 
 test('all are listed with their page', async () => {
@@ -45,11 +43,10 @@ test('one is changed', async () => {
 });
 
 test('a deleted one is gone', async () => {
-  const api = await apiWithOne();
+  const calls = await apiWithOne();
+  const deleted = await calls.delete('/v{{version}}/{{path}}/1');
 
-  const deleted = await api.delete('/v{{version}}/{{path}}/1');
-
-  expect([deleted.status, (await api.get('/v{{version}}/{{path}}/1')).status]).toEqual([204, 404]);
+  expect([deleted.status, (await calls.get('/v{{version}}/{{path}}/1')).status]).toEqual([204, 404]);
 });
 
 test('a wrong field is refused by name', async () => {

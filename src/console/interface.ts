@@ -6,7 +6,7 @@ export { {{models}}Controller } from './interface/controller.ts';
 `,
   'index.test.ts': `import { expect, test } from 'bun:test';
 
-import * as facade from './index.ts';
+import * as facade from '../../../src/{{path}}/index.ts';
 
 test('the module shows its service, its controller and its contracts only', () => {
   expect(Object.keys(facade).sort()).toEqual(['{{models}}Controller', '{{models}}Service', 'contracts']);
@@ -22,14 +22,14 @@ export const {{model}}Response = z.object({
 `,
   'interface/response.test.ts': `import { expect, test } from 'bun:test';
 
-import { {{model}}Response } from './response.ts';
+import * as response from '../../../../src/{{path}}/interface/response.ts';
 
 const shown = { id: 1, {{samples}} };
 
 test('a field that is not in the contract is never sent', () => {
   const stored = { ...shown, secret: 'hidden' };
 
-  expect({{model}}Response.parse(stored)).toEqual(shown);
+  expect(response.{{model}}Response.parse(stored)).toEqual(shown);
 });
 `,
   'interface/contracts.ts': `import { pageOf } from '@orbel/framework';
@@ -51,7 +51,7 @@ export const contracts = {
 `,
   'interface/contracts.test.ts': `import { expect, test } from 'bun:test';
 
-import { contracts } from './contracts.ts';
+import { contracts } from '../../../../src/{{path}}/interface/contracts.ts';
 
 const shown = { id: 1, {{samples}} };
 const { show, create, update } = contracts;
@@ -127,13 +127,13 @@ export class {{models}}Controller {
 import { type Client, client, testConfig } from '@orbel/framework/testing';
 import { expect, test } from 'bun:test';
 
-import { {{models}}Service } from '../application/service.ts';
-import { contracts } from './contracts.ts';
-import { {{models}}Controller } from './controller.ts';
+import * as application from '../../../../src/{{path}}/application/service.ts';
+import { contracts } from '../../../../src/{{path}}/interface/contracts.ts';
+import * as controllers from '../../../../src/{{path}}/interface/controller.ts';
 
 const first = { {{samples}} };
 
-function declare(router: Router, controller: {{models}}Controller): void {
+function declare(router: Router, controller: controllers.{{models}}Controller): void {
   router.get('/{{path}}/{id}', contracts.show, controller.show);
   router.post('/{{path}}', contracts.create, controller.create);
   router.patch('/{{path}}/{id}', contracts.update, controller.update);
@@ -145,7 +145,7 @@ async function controllerWithOne(): Promise<Client> {
   const app = new App(testConfig());
 
   app.version(1, (router) => {
-    declare(router, new {{models}}Controller(new {{models}}Service(app.storage)));
+    declare(router, new controllers.{{models}}Controller(new application.{{models}}Service(app.storage)));
   });
   await client(app).post('/v1/{{path}}', first);
 

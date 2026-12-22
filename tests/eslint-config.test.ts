@@ -25,7 +25,7 @@ const tracked = execFileSync('git', ['ls-files', '--cached', '--others', '--excl
   .toString()
   .split('\n')
   .filter(Boolean);
-const paths = [...new Set([...tracked, 'src/main.ts', 'src/routing/tree.ts', 'src/routing/tree.test.ts'])];
+const paths = [...new Set([...tracked, 'src/main.ts', 'src/routing/tree.ts', 'tests/routing/tree.test.ts'])];
 const canonical = await resolve('src/routing/tree.ts');
 
 test.each(paths)('%s is linted, with the same rules as every other file', async (path) => {

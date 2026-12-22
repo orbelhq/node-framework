@@ -57,16 +57,16 @@ function isUsable(model: string, file: string): boolean {
   return !taken.includes(model) && !vague.test(file);
 }
 
-// A longer name would push the generated code past the limits of the project.
+// The name of the file of a model: a longer one would push the generated code past the limits of the project.
 const longest = 32;
 
-function isWritten(model: string): boolean {
-  return model.length <= longest && /^([A-Z][a-z\d]+)+$/.test(model);
+function isWritten(model: string, file: string): boolean {
+  return file.length <= longest && /^([A-Z][a-z\d]+)+$/.test(model);
 }
 
 function check(model: string, file: string): void {
-  if (!isWritten(model)) {
-    const rule = `write it as Product or ProductLine, in ${String(longest)} letters at most`;
+  if (!isWritten(model, file)) {
+    const rule = `write it as Product or ProductLine, in ${String(longest)} characters at most as product-line`;
 
     throw new TypeError(`${JSON.stringify(model)} is no name of a model: ${rule}.`);
   }

@@ -34,12 +34,12 @@ export type {{model}} = z.infer<typeof {{model}}>;
 `,
   'domain/{{file}}.test.ts': `import { expect, test } from 'bun:test';
 
-import { {{model}} } from './{{file}}.ts';
+import * as model from '../../../../src/{{path}}/domain/{{file}}.ts';
 
 const first = { id: 1, {{samples}} };
 
 test('only the fields of the model are stored', () => {
-  expect({{model}}.parse({ ...first, secret: 'hidden' })).toEqual(first);
+  expect(model.{{model}}.parse({ ...first, secret: 'hidden' })).toEqual(first);
 });
 `,
   'infrastructure/table.ts': `import type { Storage, Table } from '@orbel/framework/store';
@@ -55,12 +55,12 @@ export function {{variable}}Table(storage: Storage): Table<{{model}}> {
 import { testConfig } from '@orbel/framework/testing';
 import { expect, test } from 'bun:test';
 
-import { {{variable}}Table } from './table.ts';
+import * as infrastructure from '../../../../src/{{path}}/infrastructure/table.ts';
 
 const first = { {{samples}} };
 
 test('a row is kept in the table with its id', async () => {
-  const table = {{variable}}Table(new Storage(new JsonTables(testConfig().storagePath)));
+  const table = infrastructure.{{variable}}Table(new Storage(new JsonTables(testConfig().storagePath)));
 
   await table.create(first);
 
@@ -69,7 +69,7 @@ test('a row is kept in the table with its id', async () => {
 `,
   'application/params.test.ts': `import { expect, test } from 'bun:test';
 
-import { CreateParams, ListParams, UpdateParams } from './params.ts';
+import { CreateParams, ListParams, UpdateParams } from '../../../../src/{{path}}/application/params.ts';
 
 const first = { {{samples}} };
 
@@ -130,12 +130,12 @@ export class {{models}}Service {
 import { testConfig } from '@orbel/framework/testing';
 import { expect, test } from 'bun:test';
 
-import { {{models}}Service } from './service.ts';
+import * as application from '../../../../src/{{path}}/application/service.ts';
 
 const first = { {{samples}} };
 
-async function serviceWithTwo(): Promise<{{models}}Service> {
-  const service = new {{models}}Service(new Storage(new JsonTables(testConfig().storagePath)));
+async function serviceWithTwo(): Promise<application.{{models}}Service> {
+  const service = new application.{{models}}Service(new Storage(new JsonTables(testConfig().storagePath)));
 
   await service.create(first);
   await service.create(first);

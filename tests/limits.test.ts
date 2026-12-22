@@ -116,7 +116,7 @@ const skippedTests = ['describe', 'it', 'test'].flatMap((object) =>
 test.each(skippedTests)('the limits refuse %s', async (call) => {
   const code = `import { describe, it, test } from 'bun:test';\nexport const left = [describe, it, test, ${call}];`;
 
-  expect(await rulesOf(code, 'src/routing/tree.test.ts')).toEqual(['no-restricted-properties']);
+  expect(await rulesOf(code, 'tests/routing/tree.test.ts')).toEqual(['no-restricted-properties']);
 });
 
 const allowed: [string, string, string][] = [
@@ -137,6 +137,11 @@ const allowed: [string, string, string][] = [
   ['object keys of the wire contract', 'export const body = { data: [], meta: { total: 0 } };', tree],
   ['a file of its own module', "import { node } from './node.ts';\nexport const at = node;", tree],
   ['another module through its façade', "import { node } from '../http/index.ts';\nexport const at = node;", tree],
+  [
+    'a file of src from its test',
+    "import { node } from '../../src/routing/tree.ts';\nexport const at = node;",
+    'tests/routing/tree.test.ts',
+  ],
   ['a façade from the root of src', "import { node } from './http/index.ts';\nexport const at = node;", 'src/main.ts'],
 ];
 

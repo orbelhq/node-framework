@@ -30,13 +30,18 @@ function render(template: string, words: Words): string {
   return template.replace(/\{\{(\w+)\}\}/g, (_match, word: string) => String(words[word]));
 }
 
+/** The folder of the modules, or that of their tests, which has the same folders. */
+function folderOf(path: string): string {
+  return path.endsWith('.test.ts') ? 'tests/unit' : 'src';
+}
+
 function inModule(files: Words): Words {
   return Object.fromEntries(
-    Object.entries(files).map(([path, template]) => [`src/{{path}}/${path}`, template] as const),
+    Object.entries(files).map(([path, template]) => [`${folderOf(path)}/{{path}}/${path}`, template] as const),
   );
 }
 
-/** The files of a resource, its module and the test of its routes, by path from the root of the project. */
+/** The files of a resource, its module, its tests and the test of its routes, by path from the root of the project. */
 export function resourceFiles(resource: Resource): ReadonlyMap<string, string> {
   const words = wordsOf(resource);
   const written = Object.entries({ ...inModule({ ...moduleFiles, ...interfaceFiles }), ...routesFiles }).map(

@@ -29,9 +29,13 @@ configs=$(printf '%s\n' "$files" |
 vague=$(printf '%s\n' "$files" | grep -iE '(^|[/._-])(data|items?|temp|tmp|helpers?|managers?|utils?|foo|bar|baz)([/._-]|$)')
 [ -z "$vague" ] || refuse 'A file or folder has a vague name: say its role.' "$vague"
 
-for source in $(printf '%s\n' "$files" | grep -E '^src/.*\.(ts|js)$' | grep -vE '\.test\.ts$'); do
-	grep -qF "from './$(basename "$source")'" "${source%.*}.test.ts" 2>/dev/null ||
-		refuse 'A source file has no test next to it that imports it (coverage only sees loaded files).' "$source"
+misplaced=$(printf '%s\n' "$tests" | grep -vE '^tests/')
+[ -z "$misplaced" ] || refuse 'Every test is in tests/, which has the folders of src/.' "$misplaced"
+
+for source in $(printf '%s\n' "$files" | grep -E '^src/.*\.(ts|js)$'); do
+	unit="tests/${source#src/}"
+	grep -qF "/$source'" "${unit%.*}.test.ts" 2>/dev/null ||
+		refuse 'A source file has no test in tests/ that imports it (coverage only sees loaded files).' "$source"
 done
 
 # The settings tests run only if these scripts stay as they are.
