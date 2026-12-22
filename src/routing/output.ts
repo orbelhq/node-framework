@@ -26,7 +26,7 @@ export class PageOutput<P> {
  */
 export type Output<T> = z.ZodType<unknown, T> | PageOutput<T>;
 
-/** A page of values, answered in `data` with its position in `meta`: `returns: pageOf(UserResponse)`. */
+/** A page of values, answered in `data` with its position in `meta`: `.returns(pageOf(UserResponse))`. */
 export function pageOf<T>(row: z.ZodType<unknown, T>): PageOutput<Page<T>> {
   return new PageOutput(z.array(row));
 }

@@ -1,95 +1,92 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { type Call, changed, type Command, type Output, UsageError } from './command.ts';
 import { writeSources } from './files.ts';
 
-const api = 'routes/api.ts';
+/** The only file of routes of a project: its middlewares, and the modules that each version serves. */
+export const apiFile = 'routes/api.ts';
 
-function fileOf(version: number): string {
-  return `routes/v${String(version)}.ts`;
+/** The code of `routes/api.ts`. Throws out of a project. */
+export function readApi(root: string): string {
+  const path = join(root, apiFile);
+
+  if (!existsSync(path)) {
+    throw new Error(`There is no ${apiFile} here: run the command at the root of the project.`);
+  }
+
+  return readFileSync(path, 'utf8');
 }
 
-/** The last version of the project, 0 when it has none. */
-export function lastVersion(root: string): number {
-  const folder = join(root, 'routes');
-  const files = existsSync(folder) ? readdirSync(folder) : [];
-
-  return Math.max(0, ...files.map((file) => Number(/^v(\d+)\.ts$/.exec(file)?.[1] ?? 0)));
+/** The last version that `routes/api.ts` serves, 0 when it has none. */
+export function lastVersion(source: string): number {
+  return Math.max(0, ...Array.from(source.matchAll(/app\.version\(\s*(\d+)/g), ([, number]) => Number(number)));
 }
 
-/** The code of a version for the next one: its function, and what its comments say of its number. */
-export function renameVersion(source: string, last: number): string {
-  const number = String(last);
-
-  return source.replace(
-    new RegExp(`(\\bv|\\bversion[ (])${number}\\b`, 'gi'),
-    (_match, word: string) => `${word}${String(last + 1)}`,
-  );
+// The list of the modules of a version: `const v1 = [usersRoutes];`, on one line or more, with its type if it has one.
+function listPattern(version: number): RegExp {
+  return new RegExp(`^(?:export )?const v${String(version)}\\b[^=]*= \\[([^\\]]*)\\];`, 'm');
 }
 
-// The line that serves a version, on one line or more: `app.version(1, v1);`, with its deprecation if it has one.
+// The line that serves a version, `app.version(1, ...v1);`, and the one that deprecates it, if any.
 function callPattern(version: number): RegExp {
   const number = String(version);
 
-  return new RegExp(`app\\.version\\(\\s*${number},\\s*v${number}\\b[^;]*;`);
+  return new RegExp(`app\\.version\\(\\s*${number}\\b[^;]*;(\\s*app\\.deprecate\\(\\s*${number}\\b[^;]*;)?`);
 }
 
-// The import of a version, with the quotes that the project uses.
-function importPattern(version: number): RegExp {
-  const number = String(version);
-
-  return new RegExp(`import \\{ v${number} \\} from (['"])\\./v${number}\\.ts\\1;`);
-}
-
-function replaceLine(source: string, pattern: RegExp, replace: (line: string) => string): string {
+function replaceCode(source: string, pattern: RegExp, replace: (...found: readonly string[]) => string): string {
   if (!pattern.test(source)) {
-    throw new Error(`${api} imports and serves no such version, as app.version(1, v1) does: nothing was written.`);
+    throw new Error(
+      `${apiFile} has no such version, as const v1 = [...] and app.version(1, ...v1) declare it: nothing was written.`,
+    );
   }
 
   return source.replace(pattern, replace);
 }
 
-function registerVersion(source: string, last: number): string {
-  const next = String(last + 1);
-  const imported = replaceLine(source, importPattern(last), (line) => `${line}\n${renameVersion(line, last)}`);
-
-  return replaceLine(imported, callPattern(last), (line) => `${line}\n  app.version(${next}, v${next});`);
+/** What a version lists: the functions of the routes of its modules. Undefined without its list. */
+export function modulesOf(source: string, version: number): string | undefined {
+  return listPattern(version).exec(source)?.[1];
 }
 
-function versionToCopy(root: string): number {
-  const last = lastVersion(root);
+// A comma for the last module of a list that has none after it. It goes on a line of its own, out of a comment.
+function separatorOf(listed: string): string {
+  const code = listed.replace(/\/\/.*|\/\*.*?\*\//g, '').trimEnd();
 
-  if (last === 0) {
-    throw new Error(`There is no ${fileOf(1)} here: there is no version to start from.`);
-  }
-
-  return last;
+  return code === '' || code.endsWith(',') ? '\n' : '\n, ';
 }
 
-function read(root: string, path: string): string {
-  return readFileSync(join(root, path), 'utf8');
+/** Adds a module at the end of the list of a version. */
+export function addModule(source: string, version: number, routes: string): string {
+  const separator = separatorOf(modulesOf(source, version) ?? '');
+
+  return replaceCode(source, listPattern(version), (list) => `${list.replace(/\s*\];$/, '')}${separator}${routes}];`);
 }
 
-/** The file of a version, then the files of its folder, `routes/v1/products.ts`, one for each module. */
-function filesOf(root: string, version: number): readonly string[] {
-  const folder = `routes/v${String(version)}`;
-  const names = existsSync(join(root, folder)) ? readdirSync(join(root, folder)).toSorted() : [];
+/** Adds a version after the last one, with these modules. */
+export function addVersion(source: string, version: number, modules: string): string {
+  const last = lastVersion(source);
+  const next = String(version);
+  const words = `/** Version ${next} of the API, served under /v${next}: the routes of each module. */`;
+  const listed = replaceCode(
+    source,
+    listPattern(last),
+    (code) => `${code}\n\n${words}\nconst v${next} = [${modules}];`,
+  );
 
-  return [fileOf(version), ...names.map((name) => `${folder}/${name}`)];
+  return replaceCode(listed, callPattern(last), (code) => `${code}\n  app.version(${next}, ...v${next});`);
 }
 
 function newVersion({ root }: Call): Output {
-  const last = versionToCopy(root);
-  const copies = new Map(
-    filesOf(root, last).map((file) => [renameVersion(file, last), renameVersion(read(root, file), last)] as const),
-  );
-  const updated = registerVersion(read(root, api), last);
-  const next = `Change in ${fileOf(last + 1)} only what breaks clients; v${String(last)} keeps working.`;
+  const source = readApi(root);
+  const last = lastVersion(source);
+  const [list, kept] = [`v${String(last + 1)}`, `v${String(last)}`];
+  const next = `In the list ${list}, replace only the routes of the modules that break clients; ${kept} keeps working.`;
 
-  writeSources(root, new Map([...copies, [api, updated]]));
+  writeSources(root, new Map([[apiFile, addVersion(source, last + 1, modulesOf(source, last) ?? '')]]));
 
-  return changed({ created: [...copies.keys()], updated: [api], next });
+  return changed({ created: [], updated: [apiFile], next });
 }
 
 function readDate(text: string): string {
@@ -124,12 +121,15 @@ function deprecateVersion({ root, words: [version = ''], options }: Call): Outpu
     throw new UsageError('Give the version to deprecate: orbel version deprecate --sunset=2027-07-01 1');
   }
 
-  const { code, headers } = datesOf(options['sunset']);
-  const call = `app.version(${version}, v${version}, ${code});`;
+  const { code: dates, headers } = datesOf(options['sunset']);
+  const pattern = callPattern(Number(version));
+  const written = replaceCode(readApi(root), pattern, (code, earlier = '') => {
+    return `${code.slice(0, code.length - earlier.length)}\n  app.deprecate(${version}, ${dates});`;
+  });
 
-  writeSources(root, new Map([[api, replaceLine(read(root, api), callPattern(Number(version)), () => call)]]));
+  writeSources(root, new Map([[apiFile, written]]));
 
-  return changed({ created: [], updated: [api], next: `Every v${version} response now carries ${headers}.` });
+  return changed({ created: [], updated: [apiFile], next: `Every v${version} response now carries ${headers}.` });
 }
 
 /** The commands that start and end a version of the API. */

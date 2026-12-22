@@ -1,3 +1,4 @@
+export { RouteBuilder } from './builder.ts';
 export { parsePath, type PathParams } from './path.ts';
 export { type Output, outputSchema, PageOutput, pageOf, PageQuery } from './output.ts';
 export {

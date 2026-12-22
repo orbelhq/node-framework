@@ -116,8 +116,17 @@ async function newApi(sessionCookie = false): Promise<Api> {
 }
 
 function declareMe(sessions: Sessions<z.infer<typeof Account>>, router: Router): void {
-  router.get('/me', { session: sessions, returns: Account }, ({ session }) => session.values);
-  router.post('/me', { session: sessions, body: Account, returns: Account }, ({ session }) => session.values);
+  router
+    .get('/me')
+    .requireSession(sessions)
+    .returns(Account)
+    .handle(({ session }) => session.values);
+  router
+    .post('/me')
+    .requireSession(sessions)
+    .body(Account)
+    .returns(Account)
+    .handle(({ session }) => session.values);
 }
 
 test('a protected route answers 401 before it reads its input, and gives the session to its handler', async () => {

@@ -27,12 +27,19 @@ afterAll(() => {
 });
 
 function declare(router: Router): void {
-  router.post('/notes', { body: Note, returns: Note }, ({ body }) => created('/v1/notes/1', body));
-  router.get('/address', { returns: Note }, ({ address }) => ({ text: address }));
-  router.get('/unwritable', {}, () => {
+  router
+    .post('/notes')
+    .body(Note)
+    .returns(Note)
+    .handle(({ body }) => created('/v1/notes/1', body));
+  router
+    .get('/address')
+    .returns(Note)
+    .handle(({ address }) => ({ text: address }));
+  router.get('/unwritable').handle(() => {
     throw new Problem(409, '', { extensions: { large: 1n } });
   });
-  router.get('/cut', {}, () => new Response(cutStream()));
+  router.get('/cut').handle(() => new Response(cutStream()));
 }
 
 function newApp(settings: Partial<Config>): App {

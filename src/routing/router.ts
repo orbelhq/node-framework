@@ -1,16 +1,7 @@
-import type { Contract, Handler, Method, Middleware, Route } from './route.ts';
+import { RouteBuilder } from './builder.ts';
+import type { Method, Middleware, Route } from './route.ts';
 
-type Declare<Prefix extends string> = <
-  const Path extends string,
-  Query = undefined,
-  Body = undefined,
-  Returned = void,
-  Session = undefined,
->(
-  path: Path,
-  contract: Contract<Query, Body, Returned, Session>,
-  handler: Handler<`${Prefix}${Path}`, NoInfer<Query>, NoInfer<Body>, NoInfer<Returned>, NoInfer<Session>>,
-) => void;
+type Declared<Prefix extends string, Path extends string> = RouteBuilder<`${Prefix}${Path}`>;
 
 /** Where a router sends the routes it declares, and the middlewares they all share. */
 export interface RouterOptions {
@@ -19,41 +10,49 @@ export interface RouterOptions {
 }
 
 /**
- * Declares routes under a prefix. The contract of a route types its handler:
- * `router.get('/users/{id}', { returns: UserResponse }, ({ params }) => users.find(params.id))`.
+ * Declares routes under a prefix. What a route reads and returns types its handler, which comes last:
+ * `router.get('/users/{id}').returns(UserResponse).handle(({ params }) => users.find(params.id))`.
  */
 export class Router<Prefix extends string = ''> {
   readonly #prefix: Prefix;
   readonly #options: RouterOptions;
 
-  /** Reads one or more resources. */
-  readonly get: Declare<Prefix>;
-  /** Creates a resource. */
-  readonly post: Declare<Prefix>;
-  /** Replaces a resource. */
-  readonly put: Declare<Prefix>;
-  /** Changes the fields sent. */
-  readonly patch: Declare<Prefix>;
-  /** Removes a resource. */
-  readonly delete: Declare<Prefix>;
-
   constructor(prefix: Prefix, options: RouterOptions) {
     this.#prefix = prefix;
     this.#options = options;
-    this.get = this.#declare('GET');
-    this.post = this.#declare('POST');
-    this.put = this.#declare('PUT');
-    this.patch = this.#declare('PATCH');
-    this.delete = this.#declare('DELETE');
   }
 
-  #declare(method: Method): Declare<Prefix> {
-    return (path, contract, handler) => {
-      const { add, use = [] } = this.#options;
-      const chain = { ...contract, use: [...use, ...(contract.use ?? [])] };
+  /** Reads one or more resources. */
+  get<const Path extends string>(path: Path): Declared<Prefix, Path> {
+    return this.#route('GET', path);
+  }
 
-      add({ method, path: `${this.#prefix}${path}`, contract: chain, handle: handler });
-    };
+  /** Creates a resource. */
+  post<const Path extends string>(path: Path): Declared<Prefix, Path> {
+    return this.#route('POST', path);
+  }
+
+  /** Replaces a resource. */
+  put<const Path extends string>(path: Path): Declared<Prefix, Path> {
+    return this.#route('PUT', path);
+  }
+
+  /** Changes the fields sent. */
+  patch<const Path extends string>(path: Path): Declared<Prefix, Path> {
+    return this.#route('PATCH', path);
+  }
+
+  /** Removes a resource. */
+  delete<const Path extends string>(path: Path): Declared<Prefix, Path> {
+    return this.#route('DELETE', path);
+  }
+
+  #route<Path extends string>(method: Method, path: Path): Declared<Prefix, Path> {
+    const { add, use = [] } = this.#options;
+
+    return new RouteBuilder({ use }, (route) => {
+      add({ ...route, method, path: `${this.#prefix}${path}` });
+    });
   }
 
   /** Declares routes under a longer prefix, with middlewares they share: `router.group('/admin', [adminOnly], ...)`. */

@@ -9,9 +9,16 @@ const User = z.object({ id: z.int(), name: z.string() });
 const quiet = { logger: new Logger('error', () => undefined) };
 
 function v1(router: Router): void {
-  router.get('/users/{id}', { returns: User }, ({ params }) => ({ id: params.id, name: 'Ada' }));
-  router.post('/users', { returns: User, body: z.object({ name: z.string() }) }, ({ body }) => ({ id: 1, ...body }));
-  router.get('/broken', {}, () => {
+  router
+    .get('/users/{id}')
+    .returns(User)
+    .handle(({ params }) => ({ id: params.id, name: 'Ada' }));
+  router
+    .post('/users')
+    .returns(User)
+    .body(z.object({ name: z.string() }))
+    .handle(({ body }) => ({ id: 1, ...body }));
+  router.get('/broken').handle(() => {
     throw new Error('secret');
   });
 }
@@ -53,7 +60,10 @@ test('HEAD answers the headers of GET, without its body', async () => {
 });
 
 function longText(router: Router): void {
-  router.get('/long', { returns: z.string() }, () => 'a'.repeat(2000));
+  router
+    .get('/long')
+    .returns(z.string())
+    .handle(() => 'a'.repeat(2000));
 }
 
 test('a long response is compressed, with what the middlewares added', async () => {
@@ -135,11 +145,35 @@ test('/docs shows the routes on a page, in debug only', async () => {
 test('a deprecated version announces it on its own routes', async () => {
   const app = newApp();
 
-  app.version(2, v1, { since: new Date(0) });
+  app.version(2, v1);
+  app.deprecate(2, { since: new Date(0) });
 
   const [current, deprecated] = await Promise.all([send(app, '/v1/users/7'), send(app, '/v2/users/7')]);
 
   expect([current.headers.get('Deprecation'), deprecated.headers.get('Deprecation')]).toEqual([null, '@0']);
+});
+
+test('a version serves the routes of each of its modules', async () => {
+  const app = newApp();
+
+  app.version(3, v1, longText);
+
+  const answers = await Promise.all([send(app, '/v3/users/7'), send(app, '/v3/long')]);
+
+  expect(answers.map(({ status }) => status)).toEqual([200, 200]);
+});
+
+test('a version is declared once, before it is deprecated', () => {
+  const app = newApp();
+  const declareAgain = (): void => {
+    app.version(1, longText);
+  };
+  const deprecateUnknown = (): void => {
+    app.deprecate(2, { since: new Date(0) });
+  };
+
+  expect(declareAgain).toThrow('The version 1 is declared twice.');
+  expect(deprecateUnknown).toThrow('The version 2 is deprecated before it is declared.');
 });
 
 test('each request is logged in debug level, without its query', async () => {
@@ -166,7 +200,11 @@ function callTool(app: App): Promise<Response> {
 }
 
 function v3(router: Router): void {
-  router.get('/users/{id}', { returns: User, mcp: true }, ({ params }) => ({ id: params.id, name: 'Ada' }));
+  router
+    .get('/users/{id}')
+    .returns(User)
+    .mcp()
+    .handle(({ params }) => ({ id: params.id, name: 'Ada' }));
 }
 
 test('/mcp answers once a route is a tool', async () => {

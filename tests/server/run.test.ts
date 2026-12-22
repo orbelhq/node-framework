@@ -11,8 +11,8 @@ import { listen, pruneCache, run, shutdown } from '../../src/server/run.ts';
 const slow = Promise.withResolvers<Response>();
 
 function declareWaiting(router: Router): void {
-  router.get('/slow', {}, () => slow.promise);
-  router.get('/never', {}, () => Promise.withResolvers<Response>().promise);
+  router.get('/slow').handle(() => slow.promise);
+  router.get('/never').handle(() => Promise.withResolvers<Response>().promise);
 }
 
 function newApp(lines: string[], settings: Partial<Config> = {}): App {

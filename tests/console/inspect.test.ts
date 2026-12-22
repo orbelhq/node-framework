@@ -14,8 +14,16 @@ const User = z.object({ id: z.int() });
 const show = ({ params }: { readonly params: { readonly id: number } }): { readonly id: number } => params;
 
 function v2(router: Router): void {
-  router.get('/users/{id}', { summary: 'Show a user', query: z.object({ sort: z.int() }), returns: User }, show);
-  router.post('/users', { body: User }, () => undefined);
+  router
+    .get('/users/{id}')
+    .summary('Show a user')
+    .query(z.object({ sort: z.int() }))
+    .returns(User)
+    .handle(show);
+  router
+    .post('/users')
+    .body(User)
+    .handle(() => undefined);
 }
 
 function build(): App {
