@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-<p align="center"><strong>Ship APIs at the speed of thought.</strong></p>
+<p align="center"><strong>Production APIs, domain by domain.</strong></p>
 
 <p align="center">
   <a href="https://github.com/orbelhq/node-framework/actions/workflows/ci.yml"><img src="https://github.com/orbelhq/node-framework/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -18,9 +18,9 @@
 > **Note:** This repository holds the core of Orbel for Node.js and TypeScript. To build an API, start from the skeleton,
 > [orbelhq/node](https://github.com/orbelhq/node).
 
-Orbel is a small, open source framework for building JSON APIs. You write one line per endpoint and a typed controller;
-Orbel validates the input, shapes the response, formats every error and documents the route. It follows the same design
-in PHP, Go, Node.js and Rust, and keeps the idioms of each language.
+Orbel is an open source framework for JSON APIs, organised by business domain. You write one line per endpoint and a
+typed controller; Orbel validates the input, shapes the response, formats every error and documents the route. It
+follows the same design in PHP, Go, Node.js and Rust, and keeps the idioms of each language.
 
 The validation is [Zod](https://zod.dev) and the SQL is [Kysely](https://kysely.dev).
 
