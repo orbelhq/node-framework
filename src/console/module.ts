@@ -1,6 +1,6 @@
-/** The model, the params and the service of a resource, by path: `{{model}}` stands for its name. */
+/** The three layers of a resource under its interface, by path: `{{model}}` stands for its name. */
 export const moduleFiles: Readonly<Record<string, string>> = {
-  'params.ts': `import { z } from 'zod';
+  'application/params.ts': `import { z } from 'zod';
 
 /** What a request that creates {{one}} must give. */
 export const CreateParams = z.object({
@@ -19,7 +19,7 @@ export type CreateParams = z.infer<typeof CreateParams>;
 export type UpdateParams = z.infer<typeof UpdateParams>;
 export type ListParams = z.infer<typeof ListParams>;
 `,
-  '{{file}}.ts': `import { z } from 'zod';
+  'domain/{{file}}.ts': `import { z } from 'zod';
 
 /**
  * What is stored of {{one}}.
@@ -32,20 +32,42 @@ export const {{model}} = z.object({
 
 export type {{model}} = z.infer<typeof {{model}}>;
 `,
-  '{{file}}.test.ts': `import { expect, test } from 'bun:test';
+  'domain/{{file}}.test.ts': `import { expect, test } from 'bun:test';
 
-import { CreateParams } from './params.ts';
 import { {{model}} } from './{{file}}.ts';
+
+const first = { id: 1, {{samples}} };
+
+test('only the fields of the model are stored', () => {
+  expect({{model}}.parse({ ...first, secret: 'hidden' })).toEqual(first);
+});
+`,
+  'infrastructure/table.ts': `import type { Storage, Table } from '@orbel/framework/store';
+
+import { {{model}} } from '../domain/{{file}}.ts';
+
+/** The table of the {{many}}. */
+export function {{variable}}Table(storage: Storage): Table<{{model}}> {
+  return storage.table('{{table}}', {{model}});
+}
+`,
+  'infrastructure/table.test.ts': `import { JsonTables, Storage } from '@orbel/framework/store';
+import { testConfig } from '@orbel/framework/testing';
+import { expect, test } from 'bun:test';
+
+import { {{variable}}Table } from './table.ts';
 
 const first = { {{samples}} };
 
-test('what a valid request gives is stored as it is', () => {
-  const sent = CreateParams.parse(first);
+test('a row is kept in the table with its id', async () => {
+  const table = {{variable}}Table(new Storage(new JsonTables(testConfig().storagePath)));
 
-  expect({{model}}.parse({ id: 1, ...sent })).toEqual({ id: 1, ...first });
+  await table.create(first);
+
+  expect(await table.find(1)).toEqual({ id: 1, ...first });
 });
 `,
-  'params.test.ts': `import { expect, test } from 'bun:test';
+  'application/params.test.ts': `import { expect, test } from 'bun:test';
 
 import { CreateParams, ListParams, UpdateParams } from './params.ts';
 
@@ -66,10 +88,11 @@ test('a list is sorted by id unless it says otherwise', () => {
   expect(ListParams.parse({})).toEqual({ sort: 'id' });
 });
 `,
-  'service.ts': `import type { Page, PageRequest, Storage, Table } from '@orbel/framework/store';
+  'application/service.ts': `import type { Page, PageRequest, Storage, Table } from '@orbel/framework/store';
 
+import type { {{model}} } from '../domain/{{file}}.ts';
+import { {{variable}}Table } from '../infrastructure/table.ts';
 import type { CreateParams, ListParams, UpdateParams } from './params.ts';
-import { {{model}} } from './{{file}}.ts';
 
 /**
  * Reads and changes the {{many}}. Every other module goes through it.
@@ -79,7 +102,7 @@ export class {{models}}Service {
   readonly #table: Table<{{model}}>;
 
   constructor(storage: Storage) {
-    this.#table = storage.table('{{table}}', {{model}});
+    this.#table = {{variable}}Table(storage);
   }
 
   list(page: PageRequest, { sort }: ListParams): Promise<Page<{{model}}>> {
@@ -103,7 +126,7 @@ export class {{models}}Service {
   }
 }
 `,
-  'service.test.ts': `import { JsonTables, Storage } from '@orbel/framework/store';
+  'application/service.test.ts': `import { JsonTables, Storage } from '@orbel/framework/store';
 import { testConfig } from '@orbel/framework/testing';
 import { expect, test } from 'bun:test';
 
