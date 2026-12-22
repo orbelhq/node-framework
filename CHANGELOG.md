@@ -19,6 +19,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   (`STORAGE_PATH`), or in the database with `STORAGE_DRIVER=database`.
 - SQL: `app.database`, on SQLite, PostgreSQL or MySQL by `DATABASE_URL`, with its queries by Kysely. `orbel migrate`,
   `migrate status` and `make migration` handle the `.sql` files of `database/migrations`.
+- Seeds: `app.addSeeds(seedUsers)` and `orbel db seed`, with `Fake` values that are the same on every machine.
 - Middlewares: `cors` and `throttle`.
 - gzip for every JSON or text response from 1 KB, when the client accepts it.
 - `app.cache`: JSON values kept for a time in files of `storage/cache` (`CACHE_PATH`), that every process of the machine
@@ -39,7 +40,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   (`@orbel/framework/testing`).
 - A handler may be written apart from its route: `Context<{ id: number }, unknown, UpdateParams>` names what it reads.
 - The command of a project, `orbel(api)` of `@orbel/framework/console`: `list`, `about`, `routes`, `openapi`, `check`,
-  `serve`, `up`, `down`, `logs`, `cache clear`, `migrate`, `migrate status`, `make resource`, `make migration`, `version new` and `version deprecate`. Each one gives a JSON value with
+  `serve`, `up`, `down`, `logs`, `cache clear`, `migrate`, `migrate status`, `db seed`, `make resource`, `make migration`, `version new` and `version deprecate`. Each one gives a JSON value with
   `--json`; the exit code is 0, 1 for a failure and 2 for a command line that says too little.
 - `app.version(1, v1)` gives `v1` the router and the application.
 - `orbel make resource Product name:string price:number`: the module of a resource in `src/products/`, with its

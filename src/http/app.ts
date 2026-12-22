@@ -18,7 +18,7 @@ import {
   RouteTree,
 } from '../routing/index.ts';
 import { Sessions } from '../sessions/index.ts';
-import type { Storage } from '../store/index.ts';
+import { type Seed, Seeder, type Storage } from '../store/index.ts';
 import type { JsonSchema } from '../validation/index.ts';
 import { chain, Link } from './chain.ts';
 import { compress } from './compress.ts';
@@ -48,6 +48,7 @@ export class App {
   readonly #tree = new RouteTree<RouteLink>();
   readonly #entryPoints: ReadonlyMap<string, () => Response>;
   readonly #middlewares: Middleware[] = [];
+  readonly #seeds: Seed[] = [];
   readonly #mcp: McpServer;
   readonly #mcpEntry: Link<Exchange>;
   #entry: Link<Exchange>;
@@ -114,6 +115,22 @@ export class App {
     const use = deprecation ? [announce(deprecation)] : [];
 
     declare(new Router(`/v${String(number)}` as '', { add: this.#add.bind(this), use }), this);
+  }
+
+  /** Adds the seeds of the modules, that `orbel db seed` runs in order. */
+  addSeeds(...seeds: readonly Seed[]): void {
+    this.#seeds.push(...seeds);
+  }
+
+  /** Runs the seeds, and gives how many rows each table received. It stops at the first row refused. */
+  async seed(): Promise<Readonly<Record<string, number>>> {
+    const seeder = new Seeder(this.storage);
+
+    for (const fill of this.#seeds) {
+      await fill(seeder);
+    }
+
+    return seeder.counts;
   }
 
   #add(route: Route): void {
