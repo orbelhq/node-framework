@@ -71,7 +71,10 @@ test('each connection works in UTC', async () => {
   const asked: string[] = [];
   const port = await freePort();
 
-  createServer(welcome.bind(undefined, asked)).listen(port);
+  const server = createServer(welcome.bind(undefined, asked));
+
+  // The types of mysql2 omit the host. Without it the server needs IPv6, that a container may not have.
+  Reflect.apply(server.listen.bind(server), undefined, [port, '127.0.0.1']);
 
   const database = new Database(`mysql://ada:secret@127.0.0.1:${String(port)}/shop`, [mysql]);
 
