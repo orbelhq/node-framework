@@ -1,58 +1,80 @@
-import { mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { Kysely, sql } from 'kysely';
 
-import { Table, type TableOptions } from './table.ts';
+import type { Connection, DatabaseDriver, Queries } from './driver.ts';
+import { applyMigrations, type Migration, readMigrations } from './migrations.ts';
+import { sqlite } from './sqlite.ts';
 
-// A write waits up to 5 seconds for another process to finish its own, instead of failing at once.
-const busyTimeout = 5000;
+const migrationsFolder = 'database/migrations';
 
-/** The SQLite file of the application, or a database in memory for a test (`:memory:`). */
+function driverOf(url: string, drivers: readonly DatabaseDriver[]): DatabaseDriver {
+  const [scheme = ''] = url.split(':', 1);
+  const driver = [sqlite, ...drivers].find(({ schemes }) => schemes.includes(scheme));
+
+  // The URL may hold a password: the error shows its scheme only.
+  if (driver === undefined) {
+    throw new TypeError(
+      `No driver opens a DATABASE_URL in ${scheme}: give one to the App, as new App(config, [postgres]).`,
+    );
+  }
+
+  return driver;
+}
+
+// The error of several addresses, such as those of localhost, has a code and no message.
+function reasonOf({ message, code }: { readonly message?: string; readonly code?: string }): string {
+  return message === '' ? String(code) : String(message);
+}
+
+/** The SQL database of an API, at its `DATABASE_URL`. It connects with its first query. */
 export class Database {
-  readonly #sqlite: DatabaseSync;
+  /** Its queries, by Kysely: `queries.withTables<{ users: User }>()` types them. */
+  readonly queries: Queries;
+  readonly driver: DatabaseDriver;
+  readonly #url: string;
+  readonly #connection: Connection;
 
-  constructor(path: string) {
-    mkdirSync(dirname(path), { recursive: true });
-    this.#sqlite = new DatabaseSync(path, { timeout: busyTimeout });
-    this.#sqlite.exec('PRAGMA journal_mode = WAL');
+  /** Opens a URL with SQLite, included, or with one of the drivers given. */
+  constructor(url: string, drivers: readonly DatabaseDriver[] = []) {
+    this.#url = url;
+    this.driver = driverOf(url, drivers);
+    this.#connection = this.driver.open(url);
+    this.queries = new Kysely({ dialect: this.#connection.dialect });
   }
 
-  /** The table of a model, created on first use: `database.table<User>('users', { unique: ['email'] })`. */
-  table<T extends object>(name: string, options: TableOptions<T> = {}): Table<T> {
-    const connection = { sqlite: this.#sqlite, transaction: <R>(work: () => R): R => this.transaction(work) };
-
-    return new Table(connection, { ...options, name });
-  }
-
-  /**
-   * Runs the work whole or not at all: an error undoes its changes. One inside another joins it.
-   * The work is synchronous: a promise would outlive the transaction.
-   */
-  transaction<R>(work: () => R): R {
-    if (this.#sqlite.isTransaction) {
-      return work();
-    }
-
-    this.#sqlite.exec('BEGIN IMMEDIATE');
-
-    return this.#finish(work);
-  }
-
-  #finish<R>(work: () => R): R {
+  /** Throws when the database does not answer. */
+  async ping(): Promise<void> {
     try {
-      const result = work();
-
-      this.#sqlite.exec('COMMIT');
-
-      return result;
-    } catch (error) {
-      this.#sqlite.exec('ROLLBACK');
-      throw error;
+      await sql`SELECT 1`.execute(this.queries);
+    } catch (cause) {
+      throw new Error(`The database of DATABASE_URL does not answer: ${reasonOf(cause as Error)}`, { cause });
     }
   }
 
-  /** Closes the file. The database cannot be used any more. */
-  close(): void {
-    this.#sqlite.close();
+  /** The migrations of `database/migrations`, with when each was applied. */
+  migrations(folder = migrationsFolder): Promise<readonly Migration[]> {
+    return readMigrations(this.queries, folder);
+  }
+
+  /** Applies the migrations of `database/migrations` that wait, each in a transaction, and gives their names. */
+  async migrate(folder = migrationsFolder): Promise<readonly string[]> {
+    const { driver, queries } = this;
+
+    if (driver.openForScripts === undefined) {
+      return applyMigrations({ driver, queries, connection: this.#connection }, folder);
+    }
+
+    const connection = driver.openForScripts(this.#url);
+    const scripts: Queries = new Kysely({ dialect: connection.dialect });
+
+    try {
+      return await applyMigrations({ driver, queries: scripts, connection }, folder);
+    } finally {
+      await scripts.destroy();
+    }
+  }
+
+  /** Closes the connections, once their queries have ended. */
+  close(): Promise<void> {
+    return this.queries.destroy();
   }
 }

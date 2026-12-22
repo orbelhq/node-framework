@@ -10,7 +10,8 @@ test('an empty environment gives a safe server on this computer', () => {
     debug: false,
     host: '127.0.0.1',
     port: 8000,
-    databasePath: 'storage/database.sqlite',
+    storagePath: 'storage/data',
+    storesInDatabase: false,
     cachePath: 'storage/cache',
     sessionLifetime: 7200,
     sessionCookie: false,
@@ -23,7 +24,6 @@ test('the environment gives each setting', () => {
     APP_VERSION: '2.1.0',
     HOST: '0.0.0.0',
     PORT: '80',
-    DATABASE_PATH: 'a.sqlite',
   };
 
   expect(loadConfig(environment)).toMatchObject({
@@ -31,7 +31,16 @@ test('the environment gives each setting', () => {
     version: '2.1.0',
     host: '0.0.0.0',
     port: 80,
-    databasePath: 'a.sqlite',
+  });
+});
+
+test('the environment says where the tables are', () => {
+  const environment = { STORAGE_PATH: '/var/lib/api', STORAGE_DRIVER: 'database', DATABASE_URL: 'sqlite:a.sqlite' };
+
+  expect(loadConfig(environment)).toMatchObject({
+    storagePath: '/var/lib/api',
+    storesInDatabase: true,
+    databaseUrl: 'sqlite:a.sqlite',
   });
 });
 

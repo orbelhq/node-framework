@@ -1,10 +1,8 @@
 /** What the code of a field needs to know of its type. */
 interface FieldType {
-  /** The type in TypeScript. */
-  readonly type: string;
   /** The schema that validates it. */
   readonly input: string;
-  /** The schema that shows it. */
+  /** The schema that stores and shows it. */
   readonly output: string;
   /** Two valid values, for the tests. */
   readonly samples: readonly [first: string, second: string];
@@ -16,11 +14,11 @@ export interface Field extends FieldType {
 }
 
 function text(input: string, samples: FieldType['samples']): FieldType {
-  return { type: 'string', input, output: 'z.string()', samples };
+  return { input, output: 'z.string()', samples };
 }
 
-function plain(type: string, schema: string, samples: FieldType['samples']): FieldType {
-  return { type, input: schema, output: schema, samples };
+function plain(schema: string, samples: FieldType['samples']): FieldType {
+  return { input: schema, output: schema, samples };
 }
 
 const types: ReadonlyMap<string, FieldType> = new Map([
@@ -28,11 +26,11 @@ const types: ReadonlyMap<string, FieldType> = new Map([
   ['email', text('z.email().max(254)', ["'first@example.com'", "'second@example.com'"])],
   ['url', text('z.httpUrl()', ["'https://example.com/first'", "'https://example.com/second'"])],
   ['uuid', text('z.uuid()', ["'0b0e7c1e-52b1-4a50-9d0e-0c5d5c9f0a01'", "'0b0e7c1e-52b1-4a50-9d0e-0c5d5c9f0a02'"])],
-  ['date', text('z.iso.date()', ["'2026-01-01'", "'2026-01-02'"])],
-  ['datetime', text('z.iso.datetime({ offset: true })', ["'2026-01-01T00:00:00Z'", "'2026-01-02T00:00:00Z'"])],
-  ['integer', plain('number', 'z.int()', ['1', '2'])],
-  ['number', plain('number', 'z.number()', ['1.5', '2.5'])],
-  ['boolean', plain('boolean', 'z.boolean()', ['true', 'false'])],
+  ['date', plain('z.iso.date()', ["'2026-01-01'", "'2026-01-02'"])],
+  ['datetime', plain('z.iso.datetime({ offset: true })', ["'2026-01-01T00:00:00Z'", "'2026-01-02T00:00:00Z'"])],
+  ['integer', plain('z.int()', ['1', '2'])],
+  ['number', plain('z.number()', ['1.5', '2.5'])],
+  ['boolean', plain('z.boolean()', ['true', 'false'])],
 ]);
 
 function parseField(written: string): Field {

@@ -39,8 +39,11 @@ test.each(['', 'product', 'Product-Line', 'product_line', '../Product', 'URL', '
   },
 );
 
-test.each(['Page', 'Row', 'Param', 'Service', 'Item', 'OrderItem', 'DataSource'])('%s is taken or vague', (model) => {
-  const call = (): unknown => namesOf(model);
+test.each(['Page', 'Storage', 'Param', 'Service', 'Item', 'OrderItem', 'DataSource'])(
+  '%s is taken or vague',
+  (model) => {
+    const call = (): unknown => namesOf(model);
 
-  expect(call).toThrow('taken by the framework, or too vague');
-});
+    expect(call).toThrow('taken by the framework, or too vague');
+  },
+);

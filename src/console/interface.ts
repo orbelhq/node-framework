@@ -35,7 +35,7 @@ test('a field that is not in the contract is never sent', () => {
 });
 `,
   'interface/controller.ts': `import { type Context, created, type Reply } from '@orbel/framework';
-import type { Page, Row } from '@orbel/framework/database';
+import type { Page } from '@orbel/framework/store';
 
 import type { CreateParams, ListParams, UpdateParams } from '../params.ts';
 import type { {{models}}Service } from '../service.ts';
@@ -59,39 +59,42 @@ export class {{models}}Controller {
   }
 
   /** A page of the {{many}}, sorted: \`?sort=-id\`. */
-  readonly list = ({ page, query }: Context<unknown, ListParams>): Page<Row<{{model}}>> =>
+  readonly list = ({ page, query }: Context<unknown, ListParams>): Promise<Page<{{model}}>> =>
     this.#service.list(page, query);
 
   /** Shows {{one}}. */
-  readonly show = ({ params }: Context<{{model}}Path>): Row<{{model}}> => this.#service.find(params.id);
+  readonly show = ({ params }: Context<{{model}}Path>): Promise<{{model}}> => this.#service.find(params.id);
 
   /** Creates {{one}}, and answers 201 with its location. */
-  readonly create = ({ body, location }: Context<unknown, unknown, CreateParams>): Reply<Row<{{model}}>> => {
-    const row = this.#service.create(body);
+  readonly create = async ({
+    body,
+    location,
+  }: Context<unknown, unknown, CreateParams>): Promise<Reply<{{model}}>> => {
+    const row = await this.#service.create(body);
 
     return created(location(row.id), row);
   };
 
   /** Changes the fields sent, unless \`If-Match\` names another version of it. */
-  readonly update = (context: Context<{{model}}Path, unknown, UpdateParams>): Row<{{model}}> => {
-    this.#checkUnchanged(context);
+  readonly update = async (context: Context<{{model}}Path, unknown, UpdateParams>): Promise<{{model}}> => {
+    await this.#checkUnchanged(context);
 
     return this.#service.update(context.params.id, context.body);
   };
 
   /** Deletes {{one}}, unless \`If-Match\` names another version of it. */
-  readonly delete = (context: Context<{{model}}Path>): void => {
-    this.#checkUnchanged(context);
-    this.#service.delete(context.params.id);
+  readonly delete = async (context: Context<{{model}}Path>): Promise<void> => {
+    await this.#checkUnchanged(context);
+    await this.#service.delete(context.params.id);
   };
 
-  #checkUnchanged({ params, checkPrecondition }: Context<{{model}}Path>): void {
-    checkPrecondition({{model}}Response, this.#service.find(params.id));
+  async #checkUnchanged({ params, checkPrecondition }: Context<{{model}}Path>): Promise<void> {
+    checkPrecondition({{model}}Response, await this.#service.find(params.id));
   }
 }
 `,
-  'interface/controller.test.ts': `import { App, createConfig, type Router } from '@orbel/framework';
-import { type Client, client } from '@orbel/framework/testing';
+  'interface/controller.test.ts': `import { App, type Router } from '@orbel/framework';
+import { type Client, client, testConfig } from '@orbel/framework/testing';
 import { expect, test } from 'bun:test';
 
 import { CreateParams, UpdateParams } from '../params.ts';
@@ -110,10 +113,10 @@ function declare(router: Router, controller: {{models}}Controller): void {
 
 /** A client of the controller alone, where one was created. */
 async function controllerWithOne(): Promise<Client> {
-  const app = new App(createConfig({ databasePath: ':memory:' }));
+  const app = new App(testConfig());
 
   app.version(1, (router) => {
-    declare(router, new {{models}}Controller(new {{models}}Service(app.database)));
+    declare(router, new {{models}}Controller(new {{models}}Service(app.storage)));
   });
   await client(app).post('/v1/{{path}}', first);
 

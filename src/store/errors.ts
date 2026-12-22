@@ -12,8 +12,17 @@ export class TakenError extends Error {
   override readonly name = 'TakenError';
   readonly field: string;
 
-  constructor(field: string, cause: unknown) {
-    super(`The ${field} field is already taken.`, { cause });
+  constructor(field: string) {
+    super(`The ${field} field is already taken.`);
     this.field = field;
+  }
+}
+
+/** A constraint of the database refuses a write, such as two equal unique values at once: the API answers 409. */
+export class ConflictError extends Error {
+  override readonly name = 'ConflictError';
+
+  constructor(cause: unknown) {
+    super('The request conflicts with what is stored, such as a value that must be unique.', { cause });
   }
 }

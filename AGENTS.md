@@ -14,12 +14,14 @@ published yet). Application code never lives here: it lives in a project started
 | One step                                 | `bun run format`, `types`, `lint`, `guard`, `test`, `audit` |
 | Format                                   | `bunx prettier --write .`                                   |
 | Build the package into a folder          | `sh scripts/pack.sh <folder>`                               |
+| The tables on a real database server     | `DATABASE_URL=postgres://... bun run servers`               |
 
 `bun run check` runs, in order: Prettier, `tsc --noEmit`, ESLint, `scripts/guard.sh`, `bun test` with coverage and
 `bun audit`. CI runs the same command. `bun install` installs the git hooks: the fast checks before each commit,
 `bun run check` before each push. Bun is the toolchain (pinned in `packageManager`); the code runs on Node.js
 (`engines`). A task is finished only when `bun run check` passes; a step you could not run is reported as not run,
-with its cause, never as passed.
+with its cause, never as passed. A change of `store`, `database`, `postgres` or `mysql` also runs `bun run servers` on
+both servers, as the CI job `Database servers` does.
 
 ## Limits (blocking)
 
@@ -80,32 +82,39 @@ These cannot be checked by a tool; the reviewer refuses the pull request.
 - Each folder of `src/` is a module; its `index.ts` is its façade. Another module imports only that façade
   (`../http/index.ts`, or `./http/index.ts` from the root of `src/`), never a file behind it, and nothing climbs two
   folders: ESLint refuses it. Modules are flat; a dependency between two modules goes one way only (review).
-- Each module depends only on the ones above it, `problem`, `headers` and `cache` on none:
+- Each module depends only on the ones above it, `problem`, `headers` and `files` on none:
 
-  | Module       | Holds                                                                                        |
-  | ------------ | -------------------------------------------------------------------------------------------- |
-  | `problem`    | The errors that a client may read (RFC 9457)                                                 |
-  | `headers`    | The headers set on a response, the tags of its encodings                                     |
-  | `cache`      | The results of slow work, in files that the processes of a machine share                     |
-  | `validation` | What Zod does not say: the sentences of the errors, the JSON Schema of a route, typed texts  |
-  | `config`     | The settings of the environment, the log, the trusted proxies                                |
-  | `database`   | The tables, JSON documents in SQLite, and their pages                                        |
-  | `routing`    | The contract of a route, its typed context, the router and the tree that finds a route       |
-  | `middleware` | CORS and the limit of requests                                                               |
-  | `sessions`   | The sessions, by Bearer token or by cookie, kept in the cache or in a store of the project   |
-  | `openapi`    | The OpenAPI 3.1 document of the routes                                                       |
-  | `mcp`        | The routes as tools for AI agents, by the Model Context Protocol                             |
-  | `docs`       | The page that shows the routes to a developer                                                |
-  | `http`       | `App`: a `Request` goes in, a `Response` comes out; input, `ETag`, gzip, errors and versions |
-  | `server`     | The application behind `node:http`, until a signal stops it                                  |
-  | `testing`    | A client without a server, and the settings of an API under test                             |
-  | `console`    | The command `orbel` of a project: it describes, checks, serves and writes the API            |
+  | Module              | Holds                                                                                        |
+  | ------------------- | -------------------------------------------------------------------------------------------- |
+  | `problem`           | The errors that a client may read (RFC 9457)                                                 |
+  | `headers`           | The headers set on a response, the tags of its encodings                                     |
+  | `files`             | The files that only the user of the process reads, written whole or not at all               |
+  | `cache`             | The results of slow work, in files that the processes of a machine share                     |
+  | `validation`        | What Zod does not say: the sentences of the errors, the JSON Schema of a route, typed texts  |
+  | `config`            | The settings of the environment, the log, the trusted proxies                                |
+  | `database`          | The SQL database: its queries (Kysely), its migrations, SQLite, and what a driver gives      |
+  | `postgres`, `mysql` | The drivers of these databases, that a project gives to its `App`                            |
+  | `store`             | The tables of the models and their pages, in JSON files or in the database                   |
+  | `routing`           | The contract of a route, its typed context, the router and the tree that finds a route       |
+  | `middleware`        | CORS and the limit of requests                                                               |
+  | `sessions`          | The sessions, by Bearer token or by cookie, kept in the cache or in a store of the project   |
+  | `openapi`           | The OpenAPI 3.1 document of the routes                                                       |
+  | `mcp`               | The routes as tools for AI agents, by the Model Context Protocol                             |
+  | `docs`              | The page that shows the routes to a developer                                                |
+  | `http`              | `App`: a `Request` goes in, a `Response` comes out; input, `ETag`, gzip, errors and versions |
+  | `server`            | The application behind `node:http`, until a signal stops it                                  |
+  | `testing`           | A client without a server, and the settings of an API under test                             |
+  | `console`           | The command `orbel` of a project: it describes, checks, serves and writes the API            |
 
-- Projects import `@orbel/framework`, `/database`, `/testing` and `/console` (`exports` of `package.json`). The package
+- Projects import `@orbel/framework`, `/store`, `/database`, `/postgres`, `/mysql`, `/testing` and
+  `/console` (`exports` of `package.json`). The package
   holds JavaScript, as Node.js does not strip the types of a dependency.
 - No global mutable state: everything hangs off the application object.
 - Node.js built-ins first (`node:` imports); a runtime dependency needs a reason that the pull request states.
 - The schemas are those of Zod, a peer dependency: the project and the core share one copy. Never wrap or hide them.
+  So is Kysely, for SQL: a value goes through its parameters, never in the text of a query. `pg` and `mysql2` are optional
+  peers: only a project that uses their database installs them.
+- What reads or writes a table or the database is asynchronous, whatever the storage: the same code runs on each.
 - Export only what a project uses. An exported name cannot change in a minor release; a breaking change goes to
   `main`.
 

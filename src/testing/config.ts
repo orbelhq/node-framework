@@ -9,7 +9,7 @@ import { type Config, createConfig } from '../config/index.ts';
  * another one or the running API keeps.
  */
 export function testConfig(settings: Partial<Config> = {}): Config {
-  const cachePath = join(tmpdir(), `orbel-${randomUUID()}`);
+  const folder = join(tmpdir(), `orbel-${randomUUID()}`);
 
-  return createConfig({ databasePath: ':memory:', cachePath, ...settings });
+  return createConfig({ storagePath: join(folder, 'data'), cachePath: join(folder, 'cache'), ...settings });
 }

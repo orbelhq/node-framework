@@ -4,9 +4,9 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { createConfig } from '../config/index.ts';
 import { App } from '../http/index.ts';
 import type { Router } from '../routing/index.ts';
+import { testConfig } from '../testing/index.ts';
 import type { Call, Output } from './command.ts';
 import { frameworkVersion, inspectCommands } from './inspect.ts';
 
@@ -19,7 +19,7 @@ function v2(router: Router): void {
 }
 
 function build(): App {
-  const app = new App(createConfig({ databasePath: ':memory:', name: 'Shop' }));
+  const app = new App(testConfig({ databaseUrl: 'sqlite::memory:', name: 'Shop' }));
 
   app.version(2, v2);
 
@@ -40,6 +40,7 @@ test('about shows the versions and the settings', async () => {
     node: process.versions.node,
     environment: 'production',
     debug: false,
+    storage: 'json',
     database: 'sqlite',
     routes: 2,
   });

@@ -5,7 +5,7 @@ import { App } from '../http/index.ts';
 import { client } from './client.ts';
 
 function echo(): App {
-  const app = new App(createConfig({ databasePath: ':memory:', logger: new Logger('error') }));
+  const app = new App(createConfig({ logger: new Logger('error') }));
 
   app.use(async ({ request, url }) => {
     const { method, headers } = request;

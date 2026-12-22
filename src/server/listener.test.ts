@@ -37,7 +37,7 @@ function declare(router: Router): void {
 
 function newApp(settings: Partial<Config>): App {
   const logger = new Logger('info', (line) => lines.push(line));
-  const built = new App(createConfig({ databasePath: ':memory:', logger, ...settings }));
+  const built = new App(createConfig({ logger, ...settings }));
 
   built.version(1, declare);
 

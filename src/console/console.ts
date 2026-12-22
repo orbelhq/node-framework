@@ -6,6 +6,7 @@ import { cacheCommands } from './cache.ts';
 import { type Call, type Command, type Output, type Project, table, UsageError } from './command.ts';
 import { frameworkVersion, inspectCommands } from './inspect.ts';
 import { makeCommands } from './make.ts';
+import { migrateCommands } from './migrate.ts';
 import { processCommands } from './processes.ts';
 import { versionCommands } from './versions.ts';
 import { type Terminal, type Writer, writerFor } from './writer.ts';
@@ -18,6 +19,7 @@ const commands = [
   ...cacheCommands,
   ...processCommands,
   ...makeCommands,
+  ...migrateCommands,
   ...versionCommands,
 ].sort((one, other) => one.name.localeCompare(other.name));
 

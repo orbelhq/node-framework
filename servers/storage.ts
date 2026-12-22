@@ -1,0 +1,150 @@
+// The tables and the migrations on a real server, PostgreSQL or MySQL, that DATABASE_URL names. `bun run check` uses
+// SQLite; CI runs this file on both: `bun run servers`.
+import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { beforeEach, test } from 'node:test';
+
+import { sql } from 'kysely';
+import { z } from 'zod';
+
+import { Database } from '@orbel/framework/database';
+import { mysql } from '@orbel/framework/mysql';
+import { postgres } from '@orbel/framework/postgres';
+import { ConflictError, MissingRowError, SqlTables, Storage, TakenError } from '@orbel/framework/store';
+
+const Order = z.object({
+  id: z.int(),
+  name: z.string(),
+  paid: z.boolean(),
+  total: z.number(),
+  tags: z.array(z.string()),
+  seat: z.string().nullable(),
+  note: z.string().optional(),
+  rank: z.int(),
+  placed_at: z.iso.datetime({ offset: true }),
+  day: z.iso.date(),
+});
+
+const jazz = {
+  name: 'Jazz',
+  paid: true,
+  total: 9.5,
+  tags: ['live', 'night'],
+  seat: 'A1',
+  rank: 1,
+  placed_at: '2026-12-22T01:30:00+02:00',
+  day: '2026-12-22',
+};
+const stored = { ...jazz, placed_at: '2026-12-21T23:30:00.000Z' };
+
+const database = new Database(String(process.env['DATABASE_URL']), [postgres, mysql]);
+const { name: server } = database.driver;
+const key = server === 'mysql' ? 'INT AUTO_INCREMENT' : 'SERIAL';
+const time = server === 'mysql' ? 'DATETIME(3)' : 'TIMESTAMPTZ';
+const rank = server === 'mysql' ? '`rank`' : 'rank';
+const createOrders = `CREATE TABLE orders (id ${key} PRIMARY KEY, name VARCHAR(80) NOT NULL UNIQUE,
+  paid BOOLEAN NOT NULL, total DECIMAL(9, 2) NOT NULL, tags JSON NOT NULL, seat VARCHAR(9), note VARCHAR(80),
+  ${rank} INTEGER NOT NULL, placed_at ${time} NOT NULL, day DATE NOT NULL);
+CREATE INDEX orders_day ON orders (day);`;
+
+function folderOf(files: Readonly<Record<string, string>>): string {
+  const folder = mkdtempSync(join(tmpdir(), 'orbel-'));
+
+  for (const [name, script] of Object.entries(files)) {
+    writeFileSync(join(folder, name), script);
+  }
+
+  return folder;
+}
+
+const orders = new Storage(new SqlTables(database)).table('orders', Order);
+
+beforeEach(async () => {
+  await sql`DROP TABLE IF EXISTS orders, half_done, migrations`.execute(database.queries);
+  await database.migrate(folderOf({ '0001_orders.sql': createOrders }));
+});
+
+await test('a migration is applied once', async () => {
+  const folder = folderOf({ '0001_orders.sql': createOrders, '0002_more.sql': 'CREATE TABLE half_done (id INTEGER)' });
+
+  assert.deepEqual(await database.migrate(folder), ['0002_more.sql']);
+  assert.deepEqual(await database.migrate(folder), []);
+});
+
+await test('a migration that fails is not recorded, and MySQL says what it keeps', async () => {
+  const folder = folderOf({ '0002_wrong.sql': 'CREATE TABLE half_done (id INTEGER); INSERT INTO nowhere VALUES (1);' });
+  const failure = await database.migrate(folder).catch(String);
+
+  assert.match(String(failure), /0002_wrong\.sql: .*nowhere/);
+  assert.equal(String(failure).includes('undo them'), server === 'mysql');
+  assert.deepEqual(await database.migrations(folder), [{ name: '0002_wrong.sql', applied_at: null }]);
+});
+
+await test('every type of field comes back as it was given, a time in UTC', async () => {
+  assert.deepEqual(await orders.create(jazz), { ...stored, id: 1 });
+  assert.deepEqual(await orders.find(1), { ...stored, id: 1 });
+});
+
+await test('a filter reads each type of field', async () => {
+  await orders.create(jazz);
+
+  const { seat, name, ...asked } = { ...jazz, tags: undefined, total: 9.5 };
+  const found = [
+    await orders.first({ where: asked }),
+    await orders.first({ where: { seat } }),
+    await orders.first({ where: { name, paid: false } }),
+  ];
+
+  assert.deepEqual(
+    found.map((order) => order?.id),
+    [1, 1, undefined],
+  );
+});
+
+await test('a value is changed, and a nullable one cleared', async () => {
+  await orders.create(jazz);
+
+  assert.deepEqual(await orders.update(1, { seat: null, paid: false }), { ...stored, id: 1, seat: null, paid: false });
+  assert.deepEqual([...(await orders.findMany([1, 2])).keys()], [1]);
+});
+
+await test('an id that no row has is missing, one larger than its column too', async () => {
+  await assert.rejects(orders.find(9_999_999_999), MissingRowError);
+  await assert.rejects(orders.update(9_999_999_999, { rank: 2 }), MissingRowError);
+  await assert.rejects(orders.delete(9_999_999_999), MissingRowError);
+});
+
+await test('a unique value is taken for the check, and a conflict for the constraint', async () => {
+  const checked = new Storage(new SqlTables(database)).table('orders', Order, { unique: ['name'] });
+
+  await orders.create(jazz);
+  await assert.rejects(checked.create(jazz), TakenError);
+  await assert.rejects(orders.create(jazz), ConflictError);
+});
+
+await test('the pages of a sorted list never overlap', async () => {
+  for (const name of ['a', 'b', 'c', 'd', 'e']) {
+    await orders.create({ ...jazz, name });
+  }
+
+  await orders.delete(3);
+
+  const first = await orders.paginate({ number: 1, size: 2 }, { sort: '-rank' });
+  const second = await orders.paginate({ number: 2, size: 2 }, { sort: '-rank' });
+
+  assert.deepEqual(
+    [...first.rows, ...second.rows].map(({ id }) => id),
+    [1, 2, 4, 5],
+  );
+  assert.equal(second.meta.total, 4);
+});
+
+await test('two statements in one text run on PostgreSQL only', async () => {
+  const stacked = sql.raw(`SELECT 1; DROP TABLE orders`).execute(database.queries);
+
+  assert.equal(await stacked.then(() => 'run').catch(() => 'refused'), server === 'mysql' ? 'refused' : 'run');
+});
+
+await database.close();

@@ -17,7 +17,7 @@ function declareWaiting(router: Router): void {
 
 function newApp(lines: string[], settings: Partial<Config> = {}): App {
   const logger = new Logger('info', (line) => lines.push(line));
-  const app = new App(createConfig({ port: 0, databasePath: ':memory:', logger, ...settings }));
+  const app = new App(createConfig({ port: 0, logger, ...settings }));
 
   app.version(1, declareWaiting);
 

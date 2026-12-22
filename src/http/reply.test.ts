@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { z } from 'zod';
 
-import { Page } from '../database/index.ts';
+import { Page } from '../store/index.ts';
 import { Problem } from '../problem/index.ts';
 import { type AnyContext, pageOf, Reply, type Route } from '../routing/index.ts';
 import { entityTag } from './etag.ts';

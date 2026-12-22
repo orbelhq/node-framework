@@ -40,7 +40,8 @@ test('a resource is written, formatted and served by version 1', async () => {
   const root = projectWith(version);
   const [code, said] = await runIn(root, words);
 
-  expect([code, said.split('\n').length]).toEqual([0, 15]);
+  expect([code, said.split('\n').length]).toEqual([0, 16]);
+  expect(said).toEndWith('bunx orbel make migration create_products');
   expect(readFileSync(join(root, 'routes/v1.ts'), 'utf8')).toContain('productsRoutes(router, app)');
   expect(readFileSync(join(root, 'src/products/index.ts'), 'utf8')).toContain('export { ProductsService }');
 });

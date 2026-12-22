@@ -1,0 +1,45 @@
+import { join } from 'node:path';
+
+import { type Migration, writeMigration } from '../database/index.ts';
+import type { App } from '../http/index.ts';
+import { type Call, changed, type Command, onApi, type Output, table } from './command.ts';
+
+const folder = 'database/migrations';
+
+async function migrate({ database }: App, { root }: Call): Promise<Output> {
+  const applied = await database.migrate(join(root, folder));
+  const text = applied.map((name) => `Applied: ${name}`).join('\n');
+
+  return { value: { applied }, text: text || 'Nothing to migrate.' };
+}
+
+function rowOf({ name, applied_at }: Migration): readonly string[] {
+  return [name, applied_at ?? 'pending'];
+}
+
+async function showStatus({ database }: App, { root }: Call): Promise<Output> {
+  const migrations = await database.migrations(join(root, folder));
+
+  return { value: { migrations }, text: table([['MIGRATION', 'APPLIED AT'], ...migrations.map(rowOf)]) };
+}
+
+function makeMigration({ root, words: [name = ''] }: Call): Output {
+  const file = writeMigration(join(root, folder), name);
+
+  return changed({ created: [`${folder}/${file}`], updated: [], next: '' });
+}
+
+/** The commands of the database: its migrations, one `.sql` file each. */
+export const migrateCommands: readonly Command[] = [
+  { name: 'migrate', description: 'Apply the migrations of database/migrations that wait', run: onApi(migrate) },
+  {
+    name: 'migrate status',
+    description: 'List the migrations, with when each was applied',
+    run: onApi(showStatus),
+  },
+  {
+    name: 'make migration',
+    description: 'Create the next migration of database/migrations: make migration create_posts',
+    run: makeMigration,
+  },
+];

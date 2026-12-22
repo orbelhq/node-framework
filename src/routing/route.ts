@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 
-import type { PageRequest } from '../database/index.ts';
+import type { PageRequest } from '../store/index.ts';
 import type { Output } from './output.ts';
 import type { PathParams } from './path.ts';
 

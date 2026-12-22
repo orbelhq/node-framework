@@ -1,7 +1,7 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
 
-import { createConfig } from '../config/index.ts';
 import { App } from '../http/index.ts';
+import { testConfig } from '../testing/index.ts';
 import { orbel, runLine } from './console.ts';
 
 const given = process.argv;
@@ -10,7 +10,7 @@ afterEach(() => {
   process.argv = given;
 });
 
-const build = (): App => new App(createConfig({ databasePath: ':memory:' }));
+const build = (): App => new App(testConfig());
 
 async function run(...words: readonly string[]): Promise<readonly [code: number, said: string]> {
   const said: string[] = [];

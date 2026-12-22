@@ -25,5 +25,5 @@
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": false
   },
-  "include": ["src", "tests", "*.ts"]
+  "include": ["src", "tests", "servers", "*.ts"]
 }

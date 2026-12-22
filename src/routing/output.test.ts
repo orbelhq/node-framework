@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { z } from 'zod';
 
-import { Page } from '../database/index.ts';
+import { Page } from '../store/index.ts';
 import { jsonSchemaOf } from '../validation/index.ts';
 import { outputSchema, pageOf, PageQuery } from './output.ts';
 

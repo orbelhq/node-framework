@@ -25,7 +25,6 @@ const vague = /(^|-)(data|items?|temp|tmp|helpers?|managers?|utils?|foo|bar|baz)
 const taken = [
   'Context',
   'CreateParams',
-  'Database',
   'Index',
   'ListParams',
   'Page',
@@ -33,8 +32,8 @@ const taken = [
   'Param',
   'Params',
   'Reply',
-  'Row',
   'Service',
+  'Storage',
   'Table',
 ];
 
