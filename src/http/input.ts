@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 
-import type { PageRequest } from '../database/index.ts';
+import type { PageRequest } from '../store/index.ts';
 import { Problem } from '../problem/index.ts';
 import { PageQuery } from '../routing/index.ts';
 import {

@@ -13,13 +13,15 @@ export function frameworkVersion(): string {
   return (JSON.parse(manifest) as { readonly version: string }).version;
 }
 
-function showAbout({ config, routes }: App): Output {
+function showAbout(app: App): Output {
+  const { config, routes } = app;
   const value = {
     orbel: frameworkVersion(),
     node: process.versions.node,
     environment: config.environment,
     debug: config.debug,
-    database: 'sqlite',
+    storage: config.storesInDatabase ? 'database' : 'json',
+    database: config.databaseUrl === undefined ? 'none' : app.database.driver.name,
     routes: routes.length,
   };
 

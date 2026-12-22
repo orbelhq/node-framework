@@ -1,0 +1,96 @@
+import { once } from 'node:events';
+import { type AddressInfo, createServer, type Socket } from 'node:net';
+import { setTimeout } from 'node:timers/promises';
+import { expect, test } from 'bun:test';
+
+import { Database } from '../database/index.ts';
+import { postgres } from './postgres.ts';
+
+function open(address: string): Database {
+  return new Database(`postgres://ada:secret@${address}/shop`, [postgres]);
+}
+
+test('a server that does not answer is an error, and closes well', async () => {
+  const database = open('127.0.0.1:1');
+
+  await expect(database.ping()).rejects.toThrow('DATABASE_URL does not answer: connect ECONNREFUSED');
+  await expect(postgres.open('postgres://127.0.0.1:1/shop').runScript(database.queries, 'NOPE')).rejects.toThrow();
+  await database.close();
+});
+
+test('an id is read as a large integer', () => {
+  const { queries } = open('127.0.0.1:1');
+  const id = 9_999_999_999;
+
+  expect(queries.selectFrom('users').where('id', '=', postgres.toId(id)).selectAll().compile()).toMatchObject({
+    sql: 'select * from "users" where "id" = cast($1 as bigint)',
+    parameters: [id],
+  });
+  expect(postgres.toTime('2026-12-22T10:00:00.000Z')).toBe('2026-12-22T10:00:00.000Z');
+});
+
+test('a constraint is a conflict', () => {
+  expect(['23505', '23503', '42P01', undefined].map((code) => postgres.isConflict({ code }))).toEqual([
+    true,
+    true,
+    false,
+    false,
+  ]);
+});
+
+/** A message of the protocol of PostgreSQL: a letter, a length and a content. */
+function message(letter: string, ...content: readonly (string | number[])[]): Buffer {
+  const body = Buffer.concat(content.map((part) => Buffer.from(part as string)));
+  const length = Buffer.alloc(4);
+
+  length.writeInt32BE(body.length + 4);
+
+  return Buffer.concat([Buffer.from(letter), length, body]);
+}
+
+const ready = message('Z', 'I');
+const signedIn = Buffer.concat([message('R', [0, 0, 0, 0]), ready]);
+// One row of two columns: the date 2026-12-22 (type 1082), and the integer 7 (type 23).
+const columnOf = (type: number[]): number[] => [
+  ...[97, 0],
+  ...[0, 0, 0, 0, 0, 0],
+  ...type,
+  ...[0, 4, 0, 0, 0, 0, 0, 0],
+];
+const answer = Buffer.concat([
+  message('T', [0, 2], columnOf([0, 0, 4, 58]), columnOf([0, 0, 0, 23]).with(0, 98)),
+  message('D', [0, 2], [0, 0, 0, 10], '2026-12-22', [0, 0, 0, 1], '7'),
+  message('C', 'SELECT 1\0'),
+  ready,
+]);
+
+// The first message signs in, without a letter: its length comes first.
+function reply(socket: Socket, received: Buffer): void {
+  socket.write(received[0] === 0 ? signedIn : answer);
+}
+
+/** Answers each query with that row. */
+function serve(sockets: Socket[], socket: Socket): void {
+  sockets.push(socket);
+  socket.on('data', reply.bind(undefined, socket));
+}
+
+async function listen(sockets: Socket[]): Promise<string> {
+  const server = createServer(serve.bind(undefined, sockets)).listen(0, '127.0.0.1');
+
+  await once(server, 'listening');
+
+  return `127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+}
+
+test('a date stays a text, and a connection that the server cuts while it waits is replaced', async () => {
+  const sockets: Socket[] = [];
+  const { queries } = open(await listen(sockets));
+  const row = { a: '2026-12-22', b: 7 };
+
+  expect(await queries.selectNoFrom([]).execute()).toEqual([row]);
+  sockets[0]?.destroy();
+  // The time that the pool needs to see it.
+  await setTimeout(50);
+  expect([await queries.selectNoFrom([]).execute(), sockets.length]).toEqual([[row], 2]);
+});

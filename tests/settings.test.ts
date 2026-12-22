@@ -31,9 +31,9 @@ test('tsconfig.json allows neither unreachable code, unused labels nor unchecked
   expect([allowUnreachableCode, allowUnusedLabels, skipLibCheck]).toEqual([false, false, false]);
 });
 
-test('tsconfig.json checks src, tests and the root files, and excludes nothing', () => {
+test('tsconfig.json checks src, tests, servers and the root files, and excludes nothing', () => {
   expect([tsconfig.include, Object.keys(tsconfig)]).toEqual([
-    ['src', 'tests', '*.ts'],
+    ['src', 'tests', 'servers', '*.ts'],
     ['compilerOptions', 'include'],
   ]);
 });
@@ -58,6 +58,7 @@ test('package.json runs every step of the check', () => {
     guard: 'sh scripts/guard.sh',
     test: 'bun test',
     audit: 'bun audit',
+    servers: 'node --test servers/storage.ts',
     prepare: 'git config core.hooksPath .githooks',
   });
 });

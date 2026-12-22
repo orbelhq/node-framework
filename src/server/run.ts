@@ -21,6 +21,9 @@ function urlOf({ address, port }: AddressInfo): string {
 /** Listens on the host and the port of the configuration; the port 0 takes a free one. */
 export async function listen(app: App): Promise<Server> {
   const { host, port, debug, logger } = app.config;
+
+  await app.open();
+
   const server = createServer(timeouts, createListener(app)).listen(port, host);
 
   await once(server, 'listening');
@@ -76,5 +79,5 @@ export async function run(app: App): Promise<void> {
   await stopSignal();
   clearInterval(pruning);
   await shutdown(server);
-  app.close();
+  await app.close();
 }

@@ -34,6 +34,55 @@ jobs:
       - name: bun run check
         run: bun run check
 
+  servers:
+    name: Database servers
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: orbel
+          POSTGRES_USER: orbel
+          POSTGRES_PASSWORD: orbel
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: orbel
+          MYSQL_USER: orbel
+          MYSQL_PASSWORD: orbel
+          MYSQL_ROOT_PASSWORD: orbel
+        ports: ['3306:3306']
+        options: --health-cmd "mysqladmin ping -h 127.0.0.1" --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+
+      - name: Install the pinned tools
+        run: bun install --frozen-lockfile
+
+      # SQLite runs in the job Check; these tests reach a real server, on Node.js.
+      - name: PostgreSQL
+        run: bun run servers
+        env:
+          DATABASE_URL: postgres://orbel:orbel@127.0.0.1:5432/orbel
+
+      - name: MySQL
+        run: bun run servers
+        env:
+          DATABASE_URL: mysql://orbel:orbel@127.0.0.1:3306/orbel?allowPublicKeyRetrieval=true
+
   single-commit:
     name: Single commit
     if: github.event_name == 'pull_request'

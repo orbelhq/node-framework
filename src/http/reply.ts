@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 
-import { Page } from '../database/index.ts';
+import { Page } from '../store/index.ts';
 import type { HeaderValues } from '../headers/index.ts';
 import type { Problem } from '../problem/index.ts';
 import { type AnyContext, Reply, type Route, successStatus } from '../routing/index.ts';

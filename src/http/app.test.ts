@@ -6,7 +6,7 @@ import type { Middleware, Router } from '../routing/index.ts';
 import { App } from './app.ts';
 
 const User = z.object({ id: z.int(), name: z.string() });
-const quiet = { databasePath: ':memory:', logger: new Logger('error', () => undefined) };
+const quiet = { logger: new Logger('error', () => undefined) };
 
 function v1(router: Router): void {
   router.get('/users/{id}', { returns: User }, ({ params }) => ({ id: params.id, name: 'Ada' }));
@@ -194,11 +194,19 @@ test('the middlewares run around the call of a tool, once, with the path of its 
   expect(paths).toEqual(['/v3/users/7']);
 });
 
-test('a closed application has no database any more', () => {
+test('an application opens its database, and closes it', async () => {
+  const app = new App(createConfig({ ...quiet, databaseUrl: 'sqlite::memory:' }));
+
+  await app.open();
+  await app.close();
+  await expect(app.open()).rejects.toThrow();
+});
+
+test('an application without a database says how to have one', async () => {
   const app = newApp();
-  const read = (): unknown => app.database.table('users');
+  const read = (): unknown => app.database;
 
-  app.close();
-
-  expect(read).toThrow();
+  await app.open();
+  await app.close();
+  expect(read).toThrow('set DATABASE_URL');
 });

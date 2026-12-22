@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import type { Page } from '../database/index.ts';
+import type { Page } from '../store/index.ts';
 import { type JsonSchema, jsonSchemaOf } from '../validation/index.ts';
 
 /** Shows a page, each of its rows with its declared fields only. */

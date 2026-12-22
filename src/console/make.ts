@@ -33,6 +33,10 @@ function versionWith(
     : { files: new Map([[version, source]]), next: '' };
 }
 
+function migrationOf({ table }: Names): string {
+  return `bunx orbel make migration create_${table}`;
+}
+
 function makeResource({ root, words: [model = '', ...fields] }: Call): Output {
   const names = namesOf(model);
   const files = resourceFiles(names, parseFields(fields));
@@ -43,7 +47,13 @@ function makeResource({ root, words: [model = '', ...fields] }: Call): Output {
 
   writeSources(root, new Map([...files, ...updated.files]));
 
-  return changed({ created: [...files.keys()], updated: [...updated.files.keys()], next: updated.next });
+  const next = [updated.next, `With STORAGE_DRIVER=database, create its table: ${migrationOf(names)}`];
+
+  return changed({
+    created: [...files.keys()],
+    updated: [...updated.files.keys()],
+    next: next.filter(Boolean).join('\n'),
+  });
 }
 
 /** The commands that write the code of the project. */

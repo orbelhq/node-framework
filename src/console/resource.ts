@@ -20,7 +20,6 @@ function wordsOf(names: Names, fields: readonly [Field, ...Field[]]): Words {
     samples: fields.map(({ name, samples }) => `${name}: ${samples[0]}`).join(', '),
     inputs: lines(fields, ({ name, input }) => `${name}: ${input},`),
     outputs: lines(fields, ({ name, output }) => `${name}: ${output},`),
-    types: lines(fields, ({ name, type }) => `readonly ${name}: ${type};`),
   };
 }
 

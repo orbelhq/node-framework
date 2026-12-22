@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 
 import { createConfig, Logger } from '../config/index.ts';
-import { MissingRowError, TakenError } from '../database/index.ts';
+import { ConflictError, MissingRowError, TakenError } from '../store/index.ts';
 import { Problem } from '../problem/index.ts';
 import { answerError, invalid } from './failure.ts';
 
@@ -26,7 +26,8 @@ test('an invalid input names each field', () => {
 test.each([
   [new Problem(409, 'Paid.'), { status: 409, detail: 'Paid.' }],
   [new MissingRowError('users', 4), { status: 404, detail: 'Nothing in users has the id 4.' }],
-  [new TakenError('email', null), { status: 422, errors: { email: ['The email field is already taken.'] } }],
+  [new TakenError('email'), { status: 422, errors: { email: ['The email field is already taken.'] } }],
+  [new ConflictError(new Error('users_email_key')), { status: 409 }],
 ])('an error for the client is answered and not logged: %p', async (error, document) => {
   const { body, log } = await answer(error);
 

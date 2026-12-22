@@ -1,4 +1,4 @@
-import type { PageRequest } from '../database/index.ts';
+import type { PageRequest } from '../store/index.ts';
 import { type AnyContext, type Exchange, type Output, PageOutput, type Route } from '../routing/index.ts';
 import { checkTag, entityTag } from './etag.ts';
 import { BodyReader, QueryReader, readPage } from './input.ts';

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import { PrivateFiles } from './files.ts';
+import { PrivateFiles } from '../files/index.ts';
 
 /**
  * Keeps the sessions for their time, under a key that is not their token. The cache of the application is one, for one

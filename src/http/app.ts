@@ -2,7 +2,7 @@ import type { z } from 'zod';
 
 import { Cache } from '../cache/index.ts';
 import type { Config } from '../config/index.ts';
-import { Database } from '../database/index.ts';
+import type { Database, DatabaseDriver } from '../database/index.ts';
 import { docsPage } from '../docs/index.ts';
 import { McpServer } from '../mcp/index.ts';
 import { openApiDocument } from '../openapi/index.ts';
@@ -18,6 +18,7 @@ import {
   RouteTree,
 } from '../routing/index.ts';
 import { Sessions } from '../sessions/index.ts';
+import type { Storage } from '../store/index.ts';
 import type { JsonSchema } from '../validation/index.ts';
 import { chain, Link } from './chain.ts';
 import { compress } from './compress.ts';
@@ -26,6 +27,7 @@ import { answerError } from './failure.ts';
 import { addDefaultHeaders, requestId } from './headers.ts';
 import { answerMcp } from './mcp.ts';
 import { jsonResponse, toResponse } from './reply.ts';
+import { databaseOf, storageOf } from './storage.ts';
 import { announce, type Deprecation, versionedPath } from './version.ts';
 
 /** A request whose route is found. */
@@ -35,11 +37,13 @@ interface RoutedExchange extends Exchange {
 
 type RouteLink = Link<RoutedExchange>;
 
-/** An API: its settings, its database, its cache, its middlewares and its routes. Everything hangs off it. */
+/** An API: its settings, its tables, its cache, its middlewares and its routes. Everything hangs off it. */
 export class App {
   readonly config: Config;
-  readonly database: Database;
+  /** The tables of the models: `app.storage.table('users', User)`. */
+  readonly storage: Storage;
   readonly cache: Cache;
+  readonly #database: Database | undefined;
   readonly #routes: Route[] = [];
   readonly #tree = new RouteTree<RouteLink>();
   readonly #entryPoints: ReadonlyMap<string, () => Response>;
@@ -48,9 +52,11 @@ export class App {
   readonly #mcpEntry: Link<Exchange>;
   #entry: Link<Exchange>;
 
-  constructor(config: Config) {
+  /** Builds an API with its settings, and the drivers of the databases it uses besides SQLite. */
+  constructor(config: Config, drivers: readonly DatabaseDriver[] = []) {
     this.config = config;
-    this.database = new Database(config.databasePath);
+    this.#database = databaseOf(config, drivers);
+    this.storage = storageOf(config, this.#database);
     this.cache = new Cache(config.cachePath);
     this.#entry = this.#link((exchange) => this.#dispatch(exchange));
     this.#mcp = new McpServer({ title: config.name, version: config.version }, (exchange) =>
@@ -61,6 +67,15 @@ export class App {
       ['/health', () => uncached({ data: { status: 'ok' } })],
       ...(config.debug ? this.#debugEntryPoints() : []),
     ]);
+  }
+
+  /** The SQL database of `DATABASE_URL`, for the queries of the project. Throws without one. */
+  get database(): Database {
+    if (this.#database === undefined) {
+      throw new TypeError('This API has no database: set DATABASE_URL, such as sqlite:storage/database.sqlite.');
+    }
+
+    return this.#database;
   }
 
   #debugEntryPoints(): readonly (readonly [path: string, read: () => Response])[] {
@@ -179,9 +194,14 @@ export class App {
       : answerUnrouted(method, [...endpoints.keys()]);
   }
 
+  /** Throws when the database does not answer: a server that starts then stops at once. */
+  async open(): Promise<void> {
+    await this.#database?.ping();
+  }
+
   /** Closes the database, once the last request is answered. */
-  close(): void {
-    this.database.close();
+  async close(): Promise<void> {
+    await this.#database?.close();
   }
 }
 

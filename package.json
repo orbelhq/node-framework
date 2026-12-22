@@ -9,6 +9,9 @@
     ".": "./src/index.ts",
     "./console": "./src/console/index.ts",
     "./database": "./src/database/index.ts",
+    "./mysql": "./src/mysql/index.ts",
+    "./postgres": "./src/postgres/index.ts",
+    "./store": "./src/store/index.ts",
     "./testing": "./src/testing/index.ts"
   },
   "bin": {
@@ -26,16 +29,32 @@
     "guard": "sh scripts/guard.sh",
     "test": "bun test",
     "audit": "bun audit",
+    "servers": "node --test servers/storage.ts",
     "prepare": "git config core.hooksPath .githooks"
   },
   "peerDependencies": {
+    "kysely": "^0.29.10",
+    "mysql2": "^3.27.0",
+    "pg": "^8.23.1",
     "zod": "^4.6.7"
+  },
+  "peerDependenciesMeta": {
+    "mysql2": {
+      "optional": true
+    },
+    "pg": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@types/bun": "1.5.0",
     "@types/node": "26.6.12",
+    "@types/pg": "8.23.1",
     "eslint": "10.17.0",
+    "kysely": "0.29.10",
+    "mysql2": "3.27.0",
+    "pg": "8.23.1",
     "prettier": "3.10.3",
     "typescript": "6.0.3",
     "typescript-eslint": "8.77.0",

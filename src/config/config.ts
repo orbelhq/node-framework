@@ -17,8 +17,12 @@ export interface Config {
   readonly debug: boolean;
   readonly host: string;
   readonly port: number;
-  /** The SQLite file, or `:memory:`. */
-  readonly databasePath: string;
+  /** The folder of the tables, in JSON files. */
+  readonly storagePath: string;
+  /** The SQL database, such as `sqlite:storage/database.sqlite`, for its queries and for the tables if asked. */
+  readonly databaseUrl: string | undefined;
+  /** Keeps the tables in the database, that the migrations created, instead of JSON files. */
+  readonly storesInDatabase: boolean;
   /** The folder of the cache, that holds the sessions too. */
   readonly cachePath: string;
   /** Seconds a session lasts. */
@@ -39,7 +43,9 @@ const Environment = z.object({
   HOST: z.string().default('127.0.0.1'),
   PORT: z.int().min(0).max(65_535).default(8000),
   LOG_LEVEL: z.enum(levels).default('info'),
-  DATABASE_PATH: z.string().default('storage/database.sqlite'),
+  STORAGE_PATH: z.string().default('storage/data'),
+  STORAGE_DRIVER: z.enum(['json', 'database']).default('json'),
+  DATABASE_URL: z.string().optional(),
   CACHE_PATH: z.string().default('storage/cache'),
   SESSION_LIFETIME: z.int().min(1).default(7200),
   SESSION_COOKIE: z.boolean().default(false),
@@ -82,7 +88,9 @@ function toConfig(values: z.infer<typeof Environment>): Config {
     debug: values.APP_DEBUG && values.APP_ENV !== 'production',
     host: values.HOST,
     port: values.PORT,
-    databasePath: values.DATABASE_PATH,
+    storagePath: values.STORAGE_PATH,
+    storesInDatabase: values.STORAGE_DRIVER === 'database',
+    databaseUrl: values.DATABASE_URL,
     cachePath: values.CACHE_PATH,
     sessionLifetime: values.SESSION_LIFETIME,
     sessionCookie: values.SESSION_COOKIE,

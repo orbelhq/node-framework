@@ -1,0 +1,92 @@
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { sql } from 'kysely';
+
+import type { Connection, DatabaseDriver, Queries } from './driver.ts';
+
+/** A migration of the project, and when it was applied, in UTC. */
+export interface Migration {
+  readonly name: string;
+  /** `null` while it waits. */
+  readonly applied_at: string | null;
+}
+
+function namesIn(folder: string): readonly string[] {
+  const files = existsSync(folder) ? readdirSync(folder) : [];
+
+  return files.filter((name) => name.endsWith('.sql')).sort();
+}
+
+/** Every migration of a folder, in the order of their names, with when each was applied. */
+export async function readMigrations(queries: Queries, folder: string): Promise<readonly Migration[]> {
+  await sql`CREATE TABLE IF NOT EXISTS migrations
+    (name VARCHAR(255) PRIMARY KEY, applied_at VARCHAR(32) NOT NULL)`.execute(queries);
+
+  const applied = await queries.selectFrom('migrations').select(['name', 'applied_at']).execute();
+  const dates = new Map(applied.map((row) => [row.name, String(row.applied_at)]));
+
+  return namesIn(folder).map((name) => ({ name, applied_at: dates.get(name) ?? null }));
+}
+
+/** What the migrations run on. */
+export interface Target {
+  readonly driver: DatabaseDriver;
+  readonly connection: Connection;
+  readonly queries: Queries;
+}
+
+// Both or neither: the script of a migration, and the row that says it was applied.
+async function apply({ queries, connection }: Target, name: string, script: string): Promise<void> {
+  await queries.transaction().execute(async (transaction) => {
+    await connection.runScript(transaction, script);
+    await transaction.insertInto('migrations').values({ name, applied_at: new Date().toISOString() }).execute();
+  });
+}
+
+function failureOf(name: string, { keepsSchemaChanges }: DatabaseDriver, cause: unknown): Error {
+  const kept = keepsSchemaChanges
+    ? ' The CREATE, ALTER and DROP before this statement are applied: undo them before you migrate again.'
+    : '';
+
+  return new Error(`${name}: ${(cause as Error).message}.${kept}`, { cause });
+}
+
+async function applyFile(target: Target, folder: string, name: string): Promise<void> {
+  const script = readFileSync(join(folder, name), 'utf8');
+
+  await apply(target, name, script).catch((cause: unknown) => {
+    throw failureOf(name, target.driver, cause);
+  });
+}
+
+/** Applies the migrations of a folder that wait, in the order of their names, and gives those names. */
+export async function applyMigrations(target: Target, folder: string): Promise<readonly string[]> {
+  const migrations = await readMigrations(target.queries, folder);
+  const waiting = migrations.filter(({ applied_at }) => applied_at === null).map(({ name }) => name);
+
+  for (const name of waiting) {
+    await applyFile(target, folder, name);
+  }
+
+  return waiting;
+}
+
+function numberOf(name: string): number {
+  return Number.parseInt(name, 10) || 0;
+}
+
+/** Writes the next migration of a folder, `0002_create_posts.sql` for `create_posts`, and gives its name. */
+export function writeMigration(folder: string, name: string): string {
+  if (!/^[a-z][a-z\d]*(_[a-z\d]+)*$/.test(name)) {
+    throw new TypeError(`${JSON.stringify(name)} is no name of a migration: write it as create_posts.`);
+  }
+
+  const next = Math.max(0, ...namesIn(folder).map(numberOf)) + 1;
+  const file = `${String(next).padStart(4, '0')}_${name}.sql`;
+
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, file), `-- ${name}: applied once by orbel migrate, in a transaction.\n`, { flag: 'wx' });
+
+  return file;
+}

@@ -16,7 +16,7 @@ import {
  * A contract validates the input, types the controller and documents the route.
  */
 export function {{variable}}Routes(router: Router, app: App): void {
-  const controller = new {{models}}Controller(new {{models}}Service(app.database));
+  const controller = new {{models}}Controller(new {{models}}Service(app.storage));
 
   readRoutes(router, controller);
   createRoute(router, controller);
@@ -57,8 +57,8 @@ function changeRoutes(router: Router, controller: {{models}}Controller): void {
   );
 }
 `,
-  'routes/{{path}}.test.ts': `import { App, createConfig } from '@orbel/framework';
-import { type Client, client } from '@orbel/framework/testing';
+  'routes/{{path}}.test.ts': `import { App } from '@orbel/framework';
+import { type Client, client, testConfig } from '@orbel/framework/testing';
 import { expect, test } from 'bun:test';
 
 import { {{variable}}Routes } from './{{path}}.ts';
@@ -67,7 +67,7 @@ const first = { {{samples}} };
 
 /** A client of an API of its own, where one was created. */
 async function apiWithOne(): Promise<Client> {
-  const app = new App(createConfig({ databasePath: ':memory:' }));
+  const app = new App(testConfig());
 
   app.version(1, {{variable}}Routes);
   await client(app).post('/v1/{{path}}', first);

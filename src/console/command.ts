@@ -41,7 +41,7 @@ async function ask(read: (app: App, call: Call) => Output | Promise<Output>, cal
   try {
     return await read(app, call);
   } finally {
-    app.close();
+    await app.close();
   }
 }
 
