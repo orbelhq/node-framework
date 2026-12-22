@@ -70,6 +70,19 @@ A MySQL server without TLS, such as one on your computer, also needs `?allowPubl
 address: without it, the driver refuses to send a password that the network could read. A query that a table does not
 have is written with Kysely: `app.database.queries.selectFrom('users')`.
 
+`app.addSeeds(seedUsers)` gives `bunx orbel db seed` the rows to start with, from fake values that are the same on every
+machine:
+
+```ts
+async function seedUsers(seeder: Seeder): Promise<void> {
+  const users = new UsersService(seeder.storage);
+
+  await seeder.add('users', 20, (fake, n) =>
+    users.create({ email: `user${String(n)}@example.com`, name: fake.name() }),
+  );
+}
+```
+
 ## Requirements
 
 Node.js 26 or later.

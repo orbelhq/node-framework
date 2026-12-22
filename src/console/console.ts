@@ -8,6 +8,7 @@ import { frameworkVersion, inspectCommands } from './inspect.ts';
 import { makeCommands } from './make.ts';
 import { migrateCommands } from './migrate.ts';
 import { processCommands } from './processes.ts';
+import { seedCommands } from './seed.ts';
 import { versionCommands } from './versions.ts';
 import { type Terminal, type Writer, writerFor } from './writer.ts';
 
@@ -20,6 +21,7 @@ const commands = [
   ...processCommands,
   ...makeCommands,
   ...migrateCommands,
+  ...seedCommands,
   ...versionCommands,
 ].sort((one, other) => one.name.localeCompare(other.name));
 
