@@ -81,11 +81,17 @@ function showDocument(app: App, call: Call): Output {
 /** The commands that describe the API. */
 export const inspectCommands: readonly Command[] = [
   { name: 'about', description: 'Show the versions and settings of the project', run: onApi(showAbout) },
-  { name: 'routes', description: 'List the routes by version, with their input and handler', run: onApi(showRoutes) },
+  {
+    name: 'routes',
+    description: 'List the routes by version, with their input and handler',
+    tool: true,
+    run: onApi(showRoutes),
+  },
   {
     name: 'openapi',
     description: 'Print the OpenAPI 3.1 document of the routes, or write it with --output=file',
     options: ['output'],
+    tool: true,
     run: onApi(showDocument),
   },
 ];

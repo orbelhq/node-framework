@@ -30,7 +30,7 @@ function build(): App {
 }
 
 function callIn(root: string): Call {
-  return { root, build, words: [], options: {}, print: (line) => lines.push(line) };
+  return { root, input: process.stdin, build, words: [], options: {}, print: (line) => lines.push(line) };
 }
 
 function runIn(root: string, name: string): unknown {

@@ -1,3 +1,5 @@
+import type { Readable } from 'node:stream';
+
 import type { App } from '../http/index.ts';
 
 /** What a command gives back: one JSON value with `--json`, and its text otherwise. */
@@ -13,6 +15,8 @@ export interface Project {
   readonly root: string;
   /** Builds the API with the settings of the environment. Only the commands that need it call it. */
   readonly build: () => App;
+  /** What the command reads: the standard input of the process. */
+  readonly input: Readable;
 }
 
 /** One call of a command. */
@@ -32,6 +36,8 @@ export interface Command {
   readonly description: string;
   /** The names of its options besides `--json`. */
   readonly options?: readonly string[];
+  /** Whether `orbel mcp` gives it to an AI agent. */
+  readonly tool?: true;
   readonly run: (call: Call) => Output | Promise<Output>;
 }
 

@@ -26,6 +26,8 @@ test('the API of a command is closed, even when the command fails', async () => 
   const close = spyOn(app, 'close');
   const run = onApi(() => Promise.reject(new Error('no disk')));
 
-  await expect(run({ root: '.', build: () => app, options: {}, words: [], print: String })).rejects.toThrow('no disk');
+  await expect(
+    run({ root: '.', input: process.stdin, build: () => app, options: {}, words: [], print: String }),
+  ).rejects.toThrow('no disk');
   expect(close).toHaveBeenCalledTimes(1);
 });

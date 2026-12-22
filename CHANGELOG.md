@@ -32,16 +32,18 @@ and the project uses [Semantic Versioning](https://semver.org/).
   changes something then needs its `X-CSRF-Token`.
 - The OpenAPI 3.1 document of the routes, served on `/openapi.json` in debug.
 - `mcp: true` in the contract of a route makes it a tool of `POST /mcp`, for the AI agents (Model Context Protocol
-  2026-07-28, 2025-11-25 and 2025-06-18). A call goes through the middlewares, the session and the validation of its
-  route.
+  2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05). A call goes through the middlewares, the session and the validation
+  of its route.
+- `orbel mcp`: the commands `check`, `openapi` and `routes` as tools of an AI agent, by the standard input and output.
+- `orbel ai install` copies the skills of `.ai/skills` to `.claude/skills` and `.agents/skills`.
 - The page `/docs`, in debug: every route with its schemas, without a script.
 - The server on `node:http`: limits of time and size, `/health`, trusted proxies, a stop that lets requests finish.
 - A test client without a server, and `testConfig()`, the settings of an API whose data and cache are its own
   (`@orbel/framework/testing`).
 - A handler may be written apart from its route: `Context<{ id: number }, unknown, UpdateParams>` names what it reads.
 - The command of a project, `orbel(api)` of `@orbel/framework/console`: `list`, `about`, `routes`, `openapi`, `check`,
-  `serve`, `up`, `down`, `logs`, `cache clear`, `migrate`, `migrate status`, `db seed`, `make resource`, `make migration`, `version new` and `version deprecate`. Each one gives a JSON value with
-  `--json`; the exit code is 0, 1 for a failure and 2 for a command line that says too little.
+  `serve`, `up`, `down`, `logs`, `mcp`, `ai install`, `cache clear`, `migrate`, `migrate status`, `db seed`, `make resource`,
+  `make migration`, `version new` and `version deprecate`. Each one gives a JSON value with `--json`; the exit code is 0, 1 for a failure and 2 for a command line that says too little.
 - `app.version(1, v1)` gives `v1` the router and the application.
 - `orbel make resource Product name:string price:number`: the module of a resource in `src/products/`, with its
   model, params, service and controller, and its routes in `routes/`, with their tests, added to version 1.

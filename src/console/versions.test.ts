@@ -53,7 +53,15 @@ test('a version comes with its test, on its own number', () => {
 function run(root: string, name: string, given: Given = {}): Output {
   const [command] = versionCommands.filter((known) => known.name === `version ${name}`);
 
-  return command?.run({ root, build, words: [], options: {}, print: () => undefined, ...given }) as Output;
+  return command?.run({
+    root,
+    input: process.stdin,
+    build,
+    words: [],
+    options: {},
+    print: () => undefined,
+    ...given,
+  }) as Output;
 }
 
 function read(root: string, path: string): string {

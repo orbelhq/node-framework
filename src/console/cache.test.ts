@@ -7,7 +7,14 @@ import { cacheCommands } from './cache.ts';
 test('cache clear empties the cache of the API', async () => {
   const config = testConfig();
   const app = new App(config);
-  const call = { root: '.', build: () => new App(config), options: {}, words: [], print: () => undefined };
+  const call = {
+    root: '.',
+    input: process.stdin,
+    build: () => new App(config),
+    options: {},
+    words: [],
+    print: () => undefined,
+  };
 
   await app.cache.set('rates', [1]);
 

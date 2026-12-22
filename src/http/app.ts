@@ -4,7 +4,7 @@ import { Cache } from '../cache/index.ts';
 import type { Config } from '../config/index.ts';
 import type { Database, DatabaseDriver } from '../database/index.ts';
 import { docsPage } from '../docs/index.ts';
-import { McpServer } from '../mcp/index.ts';
+import { McpServer, RouteTools } from '../mcp/index.ts';
 import { openApiDocument } from '../openapi/index.ts';
 import { Problem } from '../problem/index.ts';
 import {
@@ -49,7 +49,7 @@ export class App {
   readonly #entryPoints: ReadonlyMap<string, () => Response>;
   readonly #middlewares: Middleware[] = [];
   readonly #seeds: Seed[] = [];
-  readonly #mcp: McpServer;
+  readonly #tools = new RouteTools((exchange) => this.#entry.answer(exchange));
   readonly #mcpEntry: Link<Exchange>;
   #entry: Link<Exchange>;
 
@@ -60,10 +60,9 @@ export class App {
     this.storage = storageOf(config, this.#database);
     this.cache = new Cache(config.cachePath);
     this.#entry = this.#link((exchange) => this.#dispatch(exchange));
-    this.#mcp = new McpServer({ title: config.name, version: config.version }, (exchange) =>
-      this.#entry.answer(exchange),
-    );
-    this.#mcpEntry = this.#link((exchange) => answerMcp(this.#mcp, exchange));
+    const mcp = new McpServer({ name: config.name, version: config.version }, this.#tools);
+
+    this.#mcpEntry = this.#link((exchange) => answerMcp(mcp, exchange));
     this.#entryPoints = new Map([
       ['/health', () => uncached({ data: { status: 'ok' } })],
       ...(config.debug ? this.#debugEntryPoints() : []),
@@ -141,7 +140,7 @@ export class App {
 
     this.#tree.add(route, chain(route.contract.use ?? [], endpoint));
     this.#routes.push(route);
-    this.#mcp.add(route);
+    this.#tools.add(route);
   }
 
   #link<E extends Exchange>(run: (exchange: E) => Response | Promise<Response>): Link<E> {
@@ -188,7 +187,7 @@ export class App {
 
   // The middlewares run around each call of a tool, as around its route, and not a second time around the message.
   #entryOf({ pathname }: URL): Link<Exchange> {
-    return pathname === '/mcp' && this.#mcp.isOpen ? this.#mcpEntry : this.#entry;
+    return pathname === '/mcp' && this.#tools.isOpen ? this.#mcpEntry : this.#entry;
   }
 
   #dispatch(exchange: Exchange): Response | Promise<Response> {
