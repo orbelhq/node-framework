@@ -100,7 +100,7 @@ These cannot be checked by a tool; the reviewer refuses the pull request.
   | `sessions`          | The sessions, by Bearer token or by cookie, kept in the cache or in a store of the project    |
   | `openapi`           | The OpenAPI 3.1 document of the routes                                                        |
   | `mcp`               | The Model Context Protocol, and the routes as tools for AI agents                             |
-  | `docs`              | The page that shows the routes to a developer                                                 |
+  | `docs`              | The page that shows the routes to a developer, and sends requests to them                     |
   | `http`              | `App`: a `Request` goes in, a `Response` comes out; input, `ETag`, gzip, errors and versions  |
   | `server`            | The application behind `node:http`, until a signal stops it                                   |
   | `testing`           | A client without a server, and the settings of an API under test                              |
@@ -109,6 +109,8 @@ These cannot be checked by a tool; the reviewer refuses the pull request.
 - Projects import `@orbel/framework`, `/store`, `/database`, `/postgres`, `/mysql`, `/testing` and
   `/console` (`exports` of `package.json`). The package
   holds JavaScript, as Node.js does not strip the types of a dependency.
+- `src/docs/client.js` is the only JavaScript of `src`, as a browser runs it unchanged. It has the same checks as the
+  rest: TypeScript reads its JSDoc types.
 - No global mutable state: everything hangs off the application object.
 - Node.js built-ins first (`node:` imports); a runtime dependency needs a reason that the pull request states.
 - The schemas are those of Zod, a peer dependency: the project and the core share one copy. Never wrap or hide them.

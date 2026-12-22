@@ -101,6 +101,8 @@ export default defineConfig(
     },
   },
   js.configs.recommended,
+  // TypeScript checks the JavaScript too, so it has the rules of every other file.
+  { ...tseslint.configs.eslintRecommended, files: ['**/*.js'] },
   tseslint.configs.strictTypeChecked,
   tseslint.configs.stylisticTypeChecked,
   {

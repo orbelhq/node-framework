@@ -17,6 +17,20 @@ export interface Info {
   readonly version: string;
 }
 
+/** A value of the path or of the query of a route, as the document describes it. */
+export interface Parameter extends JsonSchema {
+  readonly name: string;
+  readonly in: 'path' | 'query';
+  readonly required: boolean;
+  readonly schema: JsonSchema;
+}
+
+/** The body of a route: its media type, a form when it holds a file, and its schema. */
+export interface RequestBody {
+  readonly type: string;
+  readonly schema: JsonSchema;
+}
+
 const problemReference = { $ref: '#/components/responses/Problem' };
 
 const components = {
@@ -56,7 +70,7 @@ function jsonContent(schema: JsonSchema): JsonSchema {
   return { content: { 'application/json': { schema } } };
 }
 
-function pathParameters(path: string): readonly JsonSchema[] {
+function pathParameters(path: string): readonly Parameter[] {
   return parsePath(path)
     .filter(({ kind }) => kind !== 'fixed')
     .map(({ kind, text }) => ({
@@ -67,7 +81,7 @@ function pathParameters(path: string): readonly JsonSchema[] {
     }));
 }
 
-function queryParameters(query: z.ZodType): readonly JsonSchema[] {
+function queryParameters(query: z.ZodType): readonly Parameter[] {
   const { properties, required = [] } = objectSchemaOf(query);
 
   return Object.entries(properties).map(([name, schema]) => ({
@@ -78,7 +92,8 @@ function queryParameters(query: z.ZodType): readonly JsonSchema[] {
   }));
 }
 
-function parametersOf({ path, contract: { query, returns } }: Route): readonly JsonSchema[] {
+/** The values that a route takes in its path and its query, with the page of a list. */
+export function parametersOf({ path, contract: { query, returns } }: Route): readonly Parameter[] {
   const queries = [query, returns instanceof PageOutput ? PageQuery : undefined];
 
   return [...pathParameters(path), ...queries.flatMap((schema) => (schema ? queryParameters(schema) : []))];
@@ -111,15 +126,21 @@ function problemsOf({ path, contract: { query, body, returns, session } }: Route
   return Object.fromEntries([...statuses, 'default'].map((status) => [status, problemReference]));
 }
 
-function requestBody(body: z.ZodType | undefined): JsonSchema {
+/** The body that a route takes, if it takes one. */
+export function bodyOf({ contract: { body } }: Route): RequestBody | undefined {
   if (body === undefined) {
-    return {};
+    return undefined;
   }
 
   const schema = jsonSchemaOf(body, 'input');
-  const type = hasFile(schema) ? 'multipart/form-data' : 'application/json';
 
-  return { requestBody: { required: true, content: { [type]: { schema } } } };
+  return { type: hasFile(schema) ? 'multipart/form-data' : 'application/json', schema };
+}
+
+function requestBody(route: Route): JsonSchema {
+  const body = bodyOf(route);
+
+  return body ? { requestBody: { required: true, content: { [body.type]: { schema: body.schema } } } } : {};
 }
 
 function security({ contract: { session } }: Route): JsonSchema {
@@ -127,13 +148,13 @@ function security({ contract: { session } }: Route): JsonSchema {
 }
 
 function operation(route: Route): JsonSchema {
-  const { summary, body } = route.contract;
+  const { summary } = route.contract;
   const parameters = parametersOf(route);
 
   return {
     ...(summary !== undefined && { summary }),
     ...(parameters.length > 0 && { parameters }),
-    ...requestBody(body),
+    ...requestBody(route),
     ...security(route),
     responses: { ...successOf(route), ...problemsOf(route) },
   };

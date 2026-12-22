@@ -6,6 +6,8 @@
     "moduleResolution": "nodenext",
     "types": ["node", "bun"],
     "allowImportingTsExtensions": true,
+    "allowJs": true,
+    "checkJs": true,
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,
     "isolatedModules": true,

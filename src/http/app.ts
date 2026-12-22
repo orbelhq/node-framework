@@ -3,7 +3,7 @@ import type { z } from 'zod';
 import { Cache } from '../cache/index.ts';
 import type { Config } from '../config/index.ts';
 import type { Database, DatabaseDriver } from '../database/index.ts';
-import { docsPage } from '../docs/index.ts';
+import { docsPage, docsScript } from '../docs/index.ts';
 import { Uploads } from '../files/index.ts';
 import { McpServer, RouteTools } from '../mcp/index.ts';
 import { openApiDocument } from '../openapi/index.ts';
@@ -83,6 +83,7 @@ export class App {
   #debugEntryPoints(): readonly (readonly [path: string, read: () => Response])[] {
     return [
       ['/openapi.json', () => uncached(this.openapi())],
+      ['/docs/client.js', docsScript],
       ['/docs', () => docsPage({ title: this.config.name, version: this.config.version }, this.#routes)],
     ];
   }
