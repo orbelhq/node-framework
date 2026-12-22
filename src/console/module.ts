@@ -37,10 +37,12 @@ export type {{model}} = z.infer<typeof {{model}}>;
 import { CreateParams } from './params.ts';
 import { {{model}} } from './{{file}}.ts';
 
-test('what a valid request gives is stored as it is', () => {
-  const sent = CreateParams.parse({ {{samples}} });
+const first = { {{samples}} };
 
-  expect({{model}}.parse({ id: 1, ...sent })).toEqual({ id: 1, ...sent });
+test('what a valid request gives is stored as it is', () => {
+  const sent = CreateParams.parse(first);
+
+  expect({{model}}.parse({ id: 1, ...sent })).toEqual({ id: 1, ...first });
 });
 `,
   'params.test.ts': `import { expect, test } from 'bun:test';
@@ -49,9 +51,11 @@ import { CreateParams, ListParams, UpdateParams } from './params.ts';
 
 const first = { {{samples}} };
 
-test('a new resource gives every field', () => {
+test('a new resource gives every required field', () => {
+  const { error } = CreateParams.safeParse({});
+
   expect(CreateParams.parse(first)).toEqual(first);
-  expect(CreateParams.safeParse({}).error?.issues.map(({ path }) => path.join('.'))).toEqual(Object.keys(first));
+  expect((error?.issues ?? []).map(({ path }) => path.join('.'))).toEqual([{{required}}]);
 });
 
 test('a change gives any field', () => {

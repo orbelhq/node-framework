@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { namesOf } from './names.ts';
+import { modelAt, namesOf } from './names.ts';
 
 test('a model of two words names its code, its folder, its table and its sentences', () => {
   expect(namesOf('ProductLine')).toEqual({
@@ -47,3 +47,14 @@ test.each(['Page', 'Storage', 'Param', 'Service', 'Item', 'OrderItem', 'DataSour
     expect(call).toThrow('taken by the framework, or too vague');
   },
 );
+
+test.each(['ProductLine', 'Category', 'Day', 'Address', 'Box', 'Note', 'Status'])(
+  'the path of %s gives it back',
+  (model) => {
+    expect(modelAt(namesOf(model).path)).toBe(model);
+  },
+);
+
+test('a path that is no plural has no model', () => {
+  expect(() => modelAt('login')).toThrow('login is not the plural of a model, such as product-lines');
+});

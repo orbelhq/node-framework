@@ -11,6 +11,8 @@ interface FieldType {
 /** A field of a resource. */
 export interface Field extends FieldType {
   readonly name: string;
+  /** Whether a new resource must give it. */
+  readonly isRequired: boolean;
 }
 
 function text(input: string, samples: FieldType['samples']): FieldType {
@@ -21,7 +23,8 @@ function plain(schema: string, samples: FieldType['samples']): FieldType {
   return { input: schema, output: schema, samples };
 }
 
-const types: ReadonlyMap<string, FieldType> = new Map([
+/** The types of a field, by the word that names them in a command. */
+export const fieldTypes: ReadonlyMap<string, FieldType> = new Map([
   ['string', text('z.string().min(1).max(255)', ["'First'", "'Second'"])],
   ['email', text('z.email().max(254)', ["'first@example.com'", "'second@example.com'"])],
   ['url', text('z.httpUrl()', ["'https://example.com/first'", "'https://example.com/second'"])],
@@ -35,24 +38,24 @@ const types: ReadonlyMap<string, FieldType> = new Map([
 
 function parseField(written: string): Field {
   const colon = written.indexOf(':');
-  const known = types.get(written.slice(colon + 1));
+  const known = fieldTypes.get(written.slice(colon + 1));
 
   if (colon < 0 || known === undefined) {
-    const list = [...types.keys()].join(', ');
+    const list = [...fieldTypes.keys()].join(', ');
 
     throw new TypeError(`Write the field ${JSON.stringify(written)} as name:type, with ${list}.`);
   }
 
-  return { name: checkName(written.slice(0, colon)), ...known };
+  return { name: checkName(written.slice(0, colon)), ...known, isRequired: true };
 }
 
-// The names that the wire and the code can carry, short enough to stay within a line.
-function isFieldName(name: string): boolean {
-  return name.length <= 40 && /^[a-z][a-z\d]*(_[a-z\d]+)*$/.test(name) && name !== 'id';
+/** Whether the wire and the code can carry a name, short enough to stay within a line. */
+export function isFieldName(name: string): boolean {
+  return name.length <= 40 && /^[a-z][a-z\d]*(_[a-z\d]+)*$/.test(name);
 }
 
 function checkName(name: string): string {
-  if (!isFieldName(name)) {
+  if (!isFieldName(name) || name === 'id') {
     throw new TypeError(
       `${JSON.stringify(name)} is no name of a field: write it as price or in_stock. The id is given.`,
     );
@@ -65,17 +68,22 @@ function hasRepeats(fields: readonly Field[]): boolean {
   return new Set(fields.map(({ name }) => name)).size < fields.length;
 }
 
+/** Whether there is a field at all. */
+export function hasField(fields: readonly Field[]): fields is readonly [Field, ...Field[]] {
+  return fields.length > 0;
+}
+
 /** The fields of a command, such as `name:string price:number`. Throws on the first one that is not valid. */
 export function parseFields(written: readonly string[]): readonly [Field, ...Field[]] {
-  const [first, ...others] = written.map(parseField);
+  const fields = written.map(parseField);
 
-  if (first === undefined) {
+  if (!hasField(fields)) {
     throw new TypeError('Give one field or more, such as name:string.');
   }
 
-  if (hasRepeats([first, ...others])) {
+  if (hasRepeats(fields)) {
     throw new TypeError('Two fields have the same name.');
   }
 
-  return [first, ...others];
+  return fields;
 }

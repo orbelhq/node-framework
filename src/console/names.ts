@@ -96,3 +96,22 @@ export function namesOf(model: string): Names {
     many: several.join(' '),
   };
 }
+
+const singulars: readonly (readonly [ending: RegExp, singular: string])[] = [
+  [/ies$/, 'y'],
+  [/es$/, ''],
+  [/s$/, ''],
+];
+
+/** The model of a path: `ProductLine` for `product-lines`. Throws when the path is not the plural of a word. */
+export function modelAt(path: string): string {
+  const file = singulars
+    .map(([ending, singular]) => path.replace(ending, singular))
+    .find((word) => word !== path && pluralOf(word) === path);
+
+  if (file === undefined) {
+    throw new TypeError(`${path} is not the plural of a model, such as product-lines`);
+  }
+
+  return file.split('-').map(capitalize).join('');
+}

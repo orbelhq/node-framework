@@ -52,7 +52,7 @@ The contract of a route is written once: it validates the input, types the handl
 | Cache       | `app.cache.remember('rates', 60, fetchRates)`, in files of `storage/cache` that every process of the machine shares |
 | OpenAPI     | The 3.1 document, on `/openapi.json`, and a page to read it on `/docs`, with `APP_DEBUG=true`                       |
 | AI agents   | `mcp: true` makes a route a tool of `POST /mcp` (MCP), with its session and its validation                          |
-| Commands    | `bunx orbel list`: `make resource`, `routes`, `openapi`, `check`, `serve`, `up`, `migrate`, and `--json` for all    |
+| Commands    | `bunx orbel list`: `make resource`, `make api`, `routes`, `openapi`, `check`, `migrate`, and `--json` for all       |
 | Tests       | `client(app).get('/v1/users')`, without a server                                                                    |
 
 ## From JSON files to a database

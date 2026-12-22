@@ -1,20 +1,28 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
-import { type Call, type Change, changed, type Command, type Output } from './command.ts';
+import { type Call, type Change, changed, type Command, type Output, UsageError } from './command.ts';
+import { parseDocument, type Resource, resourcesOf, type Refused } from './document.ts';
 import { parseFields } from './fields.ts';
 import { writeSources } from './files.ts';
 import { type Names, namesOf } from './names.ts';
 import { linesOf, register, resourceFiles } from './resource.ts';
 
-const version = 'routes/v1.ts';
+/** What the project has already of a resource. */
+function presentIn(root: string, { path }: Names): string | undefined {
+  return [`src/${path}`, `routes/${path}.ts`].find((written) => existsSync(join(root, written)));
+}
 
-function check(root: string, { path }: Names): void {
-  if (!existsSync(join(root, version))) {
-    throw new Error(`There is no ${version} here: run the command at the root of the project.`);
+function check(root: string, { names, version }: Resource): void {
+  const file = `routes/v${String(version)}.ts`;
+
+  if (!existsSync(join(root, file))) {
+    throw new Error(
+      `There is no ${file} here: run the command at the root of the project, or first orbel version new.`,
+    );
   }
 
-  const present = [`src/${path}`, `routes/${path}.ts`].find((written) => existsSync(join(root, written)));
+  const present = presentIn(root, names);
 
   if (present !== undefined) {
     throw new Error(`${present} exists already: nothing was written.`);
@@ -24,40 +32,101 @@ function check(root: string, { path }: Names): void {
 // A version that the project wrote in its own way is left alone, and the person adds the two lines.
 function versionWith(
   root: string,
-  names: Names,
+  { names, version }: Resource,
 ): Pick<Change, 'next'> & { readonly files: ReadonlyMap<string, string> } {
-  const source = register(readFileSync(join(root, version), 'utf8'), names);
+  const file = `routes/v${String(version)}.ts`;
+  const source = register(readFileSync(join(root, file), 'utf8'), names);
 
   return source === undefined
-    ? { files: new Map(), next: `Add these lines to ${version}:\n${linesOf(names).join('\n')}` }
-    : { files: new Map([[version, source]]), next: '' };
+    ? { files: new Map(), next: `Add these lines to ${file}:\n${linesOf(names).join('\n')}` }
+    : { files: new Map([[file, source]]), next: '' };
 }
 
 function migrationOf({ table }: Names): string {
-  return `bunx orbel make migration create_${table}`;
+  return `With STORAGE_DRIVER=database, create its table: bunx orbel make migration create_${table}`;
 }
 
-function makeResource({ root, words: [model = '', ...fields] }: Call): Output {
-  const names = namesOf(model);
-  const files = resourceFiles(names, parseFields(fields));
+function writeResource(root: string, resource: Resource): Change {
+  const { names, fields } = resource;
 
-  check(root, names);
+  check(root, resource);
 
-  const updated = versionWith(root, names);
+  const files = resourceFiles(names, fields);
+  const updated = versionWith(root, resource);
 
   writeSources(root, new Map([...files, ...updated.files]));
 
-  const next = [updated.next, `With STORAGE_DRIVER=database, create its table: ${migrationOf(names)}`];
-
-  return changed({
+  return {
     created: [...files.keys()],
     updated: [...updated.files.keys()],
-    next: next.filter(Boolean).join('\n'),
+    next: [updated.next, migrationOf(names)].filter(Boolean).join('\n'),
+  };
+}
+
+function makeResource({ root, words: [model = '', ...fields] }: Call): Output {
+  return changed(writeResource(root, { names: namesOf(model), fields: parseFields(fields), version: 1 }));
+}
+
+/** What `make api` did of a `POST`: a change, a module that was there already, or why it did nothing. */
+type Made = Change | Refused | { readonly present: string };
+
+function makeOne(root: string, resource: Resource): Made {
+  const { names, version } = resource;
+
+  try {
+    return presentIn(root, names) === undefined ? writeResource(root, resource) : { present: names.path };
+  } catch (error) {
+    return { path: `/v${String(version)}/${names.path}`, reason: (error as Error).message };
+  }
+}
+
+// What cannot be written is said with its reason, and the command then ends with the code 1.
+function reportOf(made: readonly Made[]): Output {
+  const changes = made.flatMap((one) => ('created' in one ? [one] : []));
+  const skipped = [...new Set(made.flatMap((one) => ('present' in one ? [one.present] : [])))];
+  const refused = made.flatMap((one) => ('reason' in one ? [one] : []));
+  const { value, text } = changed({
+    created: changes.flatMap(({ created }) => created),
+    updated: [...new Set(changes.flatMap(({ updated }) => updated))],
+    next: changes.map(({ next }) => next).join('\n'),
   });
+  const already = skipped.map((path) => `Already there: ${path}`);
+  const reasons = refused.map(({ path, reason }) => `Not written: ${path}: ${reason}`);
+
+  return {
+    value: { ...value, skipped, refused },
+    text: [text, ...already, ...reasons].filter(Boolean).join('\n'),
+    code: Math.min(refused.length, 1),
+  };
+}
+
+function readDocument(root: string, file: string): readonly (Resource | Refused)[] {
+  const path = resolve(root, file);
+
+  if (!existsSync(path)) {
+    throw new UsageError(`There is no ${file}: orbel make api openapi.json reads an OpenAPI document in JSON.`);
+  }
+
+  const found = resourcesOf(parseDocument(readFileSync(path, 'utf8')));
+
+  if (found.length === 0) {
+    throw new TypeError(`${file} has no POST /v1/products: a resource is made from the body of such a path.`);
+  }
+
+  return found;
+}
+
+function makeApi({ root, words: [file = 'openapi.json'] }: Call): Output {
+  return reportOf(readDocument(root, file).map((one) => ('reason' in one ? one : makeOne(root, one))));
 }
 
 /** The commands that write the code of the project. */
 export const makeCommands: readonly Command[] = [
+  {
+    name: 'make api',
+    description: 'Create a module for each POST /v1/products of an OpenAPI document: make api openapi.json',
+    run: makeApi,
+  },
   {
     name: 'make resource',
     description: 'Create a module and its routes: make resource Product name:string price:number',

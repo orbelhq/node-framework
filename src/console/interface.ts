@@ -27,8 +27,9 @@ export const {{model}}Response = z.object({
 
 import { {{model}}Response } from './response.ts';
 
+const shown = { id: 1, {{samples}} };
+
 test('a field that is not in the contract is never sent', () => {
-  const shown = { id: 1, {{samples}} };
   const stored = { ...shown, secret: 'hidden' };
 
   expect({{model}}Response.parse(stored)).toEqual(shown);
