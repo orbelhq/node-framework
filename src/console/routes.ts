@@ -92,11 +92,11 @@ test('a deleted one is gone', async () => {
   expect([(await api.delete('/v1/{{path}}/1')).status, (await api.get('/v1/{{path}}/1')).status]).toEqual([204, 404]);
 });
 
-test('a missing field is refused by name', async () => {
-  const response = await (await apiWithOne()).post('/v1/{{path}}', {});
+test('a wrong field is refused by name', async () => {
+  const response = await (await apiWithOne()).post('/v1/{{path}}', { ...first, {{changed}}: {{wrong}} });
 
   expect(response.status).toBe(422);
-  expect(await response.json()).toHaveProperty('errors.{{firstField}}', ['The {{firstField}} field is required.']);
+  expect(await response.json()).toHaveProperty('errors.{{changed}}');
 });
 `,
 };

@@ -75,6 +75,42 @@ test('a folder that is no project is refused', async () => {
   expect(await runIn(tmpdir(), words)).toEqual([1, expect.stringContaining('at the root of the project')]);
 });
 
+/** A project with an `openapi.json` of these paths, each with a POST that takes a name. */
+function projectOf(...paths: readonly string[]): string {
+  const root = projectWith(version);
+  const schema = { type: 'object', properties: { name: { type: 'string' } } };
+  const post = { requestBody: { content: { 'application/json': { schema } } } };
+  const document = { paths: Object.fromEntries(paths.map((path) => [path, { post }] as const)) };
+
+  writeFileSync(join(root, 'openapi.json'), JSON.stringify(document));
+
+  return root;
+}
+
+test('make api writes a module for each POST of the document, and leaves those that exist', async () => {
+  const root = projectOf('/v1/products', '/v1/orders');
+
+  await runIn(root, words);
+
+  const [code, said] = await runIn(root, ['make', 'api']);
+
+  expect(code).toBe(0);
+  expect(said).toMatch(/Created: src\/orders\/[^]*\nAlready there: products$/);
+  expect(readFileSync(join(root, 'routes/v1.ts'), 'utf8')).toContain('ordersRoutes(router, app)');
+});
+
+test('make api says what it could not write, and fails', async () => {
+  expect(await runIn(projectOf('/v2/products', '/v1/data2'), ['make', 'api', 'openapi.json'])).toEqual([
+    1,
+    expect.stringMatching(/^Not written: \/v2\/products: There is no routes\/v2.ts[^]*\nNot written: \/v1\/data2: /),
+  ]);
+});
+
+test('make api needs a document with a resource', async () => {
+  expect(await runIn(projectOf(), ['make', 'api', 'none.json'])).toEqual([2, expect.stringContaining('no none.json')]);
+  expect(await runIn(projectOf('/login'), ['make', 'api'])).toEqual([1, expect.stringContaining('has no POST')]);
+});
+
 test('the commands say what they write', () => {
-  expect(makeCommands.map(({ name }) => name)).toEqual(['make resource']);
+  expect(makeCommands.map(({ name }) => name)).toEqual(['make api', 'make resource']);
 });

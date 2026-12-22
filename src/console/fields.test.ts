@@ -18,7 +18,7 @@ const written: readonly (readonly [type: string, input: string, schema: z.ZodTyp
 
 test('a field knows its schemas and two values', () => {
   expect(parseFields(['in_stock:boolean'])).toEqual([
-    { name: 'in_stock', input: 'z.boolean()', output: 'z.boolean()', samples: ['true', 'false'] },
+    { name: 'in_stock', input: 'z.boolean()', output: 'z.boolean()', samples: ['true', 'false'], isRequired: true },
   ]);
 });
 

@@ -67,7 +67,7 @@ export interface Change {
 }
 
 /** The output of a command that changes the code of the project. */
-export function changed({ created, updated, next }: Change): Output {
+export function changed({ created, updated, next }: Change): Output & { readonly value: object } {
   const lines = [...created.map((file) => `Created: ${file}`), ...updated.map((file) => `Updated: ${file}`), next];
 
   return { value: { files: [...created, ...updated], next }, text: lines.filter(Boolean).join('\n') };

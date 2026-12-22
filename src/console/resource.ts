@@ -11,12 +11,14 @@ function lines(fields: readonly Field[], line: (field: Field) => string): string
 }
 
 function wordsOf(names: Names, fields: readonly [Field, ...Field[]]): Words {
-  const [first] = fields;
+  const changed = fields.find(({ samples: [one, other] }) => one !== other) ?? fields[0];
 
   return {
     ...names,
-    firstField: first.name,
-    change: `${first.name}: ${first.samples[1]}`,
+    changed: changed.name,
+    wrong: changed.samples[0].startsWith('{') ? '[]' : '{}',
+    change: `${changed.name}: ${changed.samples[1]}`,
+    required: fields.flatMap(({ name, isRequired }) => (isRequired ? `'${name}'` : [])).join(', '),
     samples: fields.map(({ name, samples }) => `${name}: ${samples[0]}`).join(', '),
     inputs: lines(fields, ({ name, input }) => `${name}: ${input},`),
     outputs: lines(fields, ({ name, output }) => `${name}: ${output},`),
@@ -44,14 +46,15 @@ export function resourceFiles(names: Names, fields: readonly [Field, ...Field[]]
 }
 
 // The last import of the file, on one line or more, and the function that declares the routes, up to its closing brace.
-const versionPattern = /^(.*^import [^;]*;\n)(.*^export function v1\(router: Router, app: App\)[^\n]*\n.*?)(^\}.*)$/ms;
+const versionPattern =
+  /^(.*^import [^;]*;\n)(.*^export function v\d+\(router: Router, app: App\)[^\n]*\n.*?)(^\}.*)$/ms;
 
 /** The lines that add a resource to a version: its import, and the call that declares its routes. */
 export function linesOf({ variable, path }: Names): readonly [imported: string, called: string] {
   return [`import { ${variable}Routes } from './${path}.ts';`, `  ${variable}Routes(router, app);`];
 }
 
-/** Version 1 of the API with the routes of the resource; `undefined` when the file is not written as expected. */
+/** The file of a version with the routes of the resource; `undefined` when the file is not written as expected. */
 export function register(source: string, names: Names): string | undefined {
   const [imported, called] = linesOf(names);
   const written = source.replace(
