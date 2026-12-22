@@ -29,7 +29,17 @@ function build(): App {
 async function run(name: string, given: Partial<Call> = {}): Promise<Partial<Output>> {
   const command = inspectCommands.find((known) => known.name === name);
 
-  return { ...(await command?.run({ root: '.', build, options: {}, words: [], print: () => undefined, ...given })) };
+  return {
+    ...(await command?.run({
+      root: '.',
+      input: process.stdin,
+      build,
+      options: {},
+      words: [],
+      print: () => undefined,
+      ...given,
+    })),
+  };
 }
 
 test('about shows the versions and the settings', async () => {

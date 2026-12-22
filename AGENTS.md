@@ -99,7 +99,7 @@ These cannot be checked by a tool; the reviewer refuses the pull request.
   | `middleware`        | CORS and the limit of requests                                                               |
   | `sessions`          | The sessions, by Bearer token or by cookie, kept in the cache or in a store of the project   |
   | `openapi`           | The OpenAPI 3.1 document of the routes                                                       |
-  | `mcp`               | The routes as tools for AI agents, by the Model Context Protocol                             |
+  | `mcp`               | The Model Context Protocol, and the routes as tools for AI agents                            |
   | `docs`              | The page that shows the routes to a developer                                                |
   | `http`              | `App`: a `Request` goes in, a `Response` comes out; input, `ETag`, gzip, errors and versions |
   | `server`            | The application behind `node:http`, until a signal stops it                                  |

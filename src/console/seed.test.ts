@@ -6,7 +6,14 @@ import { testConfig } from '../testing/index.ts';
 import { seedCommands } from './seed.ts';
 
 function run(app: App): unknown {
-  return seedCommands[0]?.run({ root: '.', build: () => app, options: {}, words: [], print: () => undefined });
+  return seedCommands[0]?.run({
+    root: '.',
+    input: process.stdin,
+    build: () => app,
+    options: {},
+    words: [],
+    print: () => undefined,
+  });
 }
 
 const seen: string[] = [];

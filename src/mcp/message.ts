@@ -1,25 +1,16 @@
-/** The revision without a handshake: each request names its version and repeats its method in the headers. */
-const current = '2026-07-28';
-
-/** The revisions that start with `initialize`, the latest one first. */
-export const handshakes: readonly [string, ...string[]] = ['2025-11-25', '2025-06-18'];
-
-/** Every revision of the protocol that the server speaks. */
-export const versions: readonly string[] = [current, ...handshakes];
-
-const versionKey = 'io.modelcontextprotocol/protocolVersion';
-const capabilitiesKey = 'io.modelcontextprotocol/clientCapabilities';
+/** The revisions of the protocol that the server speaks, the latest one first. */
+export const versions: readonly [string, ...string[]] = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 
 /** A JSON object, its fields not checked yet. */
 export type Fields = Readonly<Record<string, unknown>>;
 
-/** The error of a JSON-RPC message: its code, and the status of the response that carries it. */
+/** The error of a JSON-RPC message, with its code. */
 export class RpcError extends Error {
-  readonly init: { readonly code: number; readonly status: number; readonly more?: Fields };
+  readonly code: number;
 
-  constructor(message: string, init: RpcError['init']) {
+  constructor(message: string, code: number) {
     super(message);
-    this.init = init;
+    this.code = code;
   }
 }
 
@@ -28,8 +19,6 @@ export interface Call {
   readonly id: string | number;
   readonly method: string;
   readonly params: Fields;
-  /** Whether it comes without a handshake. */
-  readonly standalone: boolean;
 }
 
 /** Whether a value is a JSON object. */
@@ -52,80 +41,16 @@ export function idOf(message: unknown): string | number | null {
   return isId(id) ? id : null;
 }
 
-function unreadable(): RpcError {
-  return new RpcError('Send one JSON-RPC 2.0 request or notification.', { code: -32600, status: 400 });
+function invalid(): RpcError {
+  return new RpcError('Send one JSON-RPC 2.0 request or notification.', -32600);
 }
 
-function unsupported(requested: unknown): RpcError {
-  const more = { data: { supported: versions, requested } };
-
-  return new RpcError('The server does not speak this version of the protocol.', { code: -32022, status: 400, more });
-}
-
-// The headers repeat the message, so that a proxy routes it without reading the body: both must agree.
-function checkMirrors(headers: Headers, { method, params }: Pick<Call, 'method' | 'params'>, version: unknown): void {
-  const mirrors = { 'MCP-Protocol-Version': version, 'Mcp-Method': method };
-  const named = method === 'tools/call' ? { ...mirrors, 'Mcp-Name': params['name'] } : mirrors;
-  const wrong = Object.entries(named).find(([name, value]) => headers.get(name) !== value);
-
-  if (wrong !== undefined) {
-    throw new RpcError(`The header ${wrong[0]} does not repeat the message.`, { code: -32020, status: 400 });
-  }
-}
-
-function isComplete(meta: Fields): boolean {
-  return typeof meta[versionKey] === 'string' && isFields(meta[capabilitiesKey]);
-}
-
-function checkStandalone(headers: Headers, message: Pick<Call, 'method' | 'params'>, meta: Fields): void {
-  const version = meta[versionKey];
-
-  if (!isComplete(meta)) {
-    const text = `params._meta must hold ${versionKey} and ${capabilitiesKey}.`;
-
-    throw new RpcError(text, { code: -32602, status: 400 });
-  }
-
-  checkMirrors(headers, message, version);
-
-  if (version !== current) {
-    throw unsupported(version);
-  }
-}
-
-// After its handshake, a client names the version in a header; before it, in the message only.
-function checkHandshake(headers: Headers): void {
-  const version = headers.get('MCP-Protocol-Version');
-
-  if (version !== null && !handshakes.includes(version)) {
-    throw unsupported(version);
-  }
-}
-
-// A request names its version in the body or in the header: one of them is enough to hold it to the current rules.
-function isStandalone(headers: Headers, meta: Fields): boolean {
-  return versionKey in meta || headers.get('MCP-Protocol-Version') === current;
-}
-
-function checkVersion(headers: Headers, message: Pick<Call, 'method' | 'params'>, meta: Fields | undefined): void {
-  if (meta) {
-    checkStandalone(headers, message, meta);
-  } else {
-    checkHandshake(headers);
-  }
-}
-
-function toCall(headers: Headers, id: unknown, message: Pick<Call, 'method' | 'params'>): Call {
+function toCall(id: unknown, method: string, params: unknown): Call {
   if (!isId(id)) {
-    throw unreadable();
+    throw invalid();
   }
 
-  const meta = fieldsOf(message.params['_meta']);
-  const standalone = isStandalone(headers, meta);
-
-  checkVersion(headers, message, standalone ? meta : undefined);
-
-  return { ...message, id, standalone };
+  return { id, method, params: fieldsOf(params) };
 }
 
 function isMessage(message: Fields): message is Fields & { readonly method: string } {
@@ -133,15 +58,14 @@ function isMessage(message: Fields): message is Fields & { readonly method: stri
 }
 
 /** The request of a message, or `undefined` for a notification. Throws an `RpcError` for anything else. */
-export function readCall(headers: Headers, message: unknown): Call | undefined {
+export function readCall(message: unknown): Call | undefined {
   const fields = fieldsOf(message);
 
   if (!isMessage(fields)) {
-    throw unreadable();
+    throw invalid();
   }
 
-  const { method } = fields;
   const { id, params }: Fields = fields;
 
-  return id === undefined ? undefined : toCall(headers, id, { method, params: fieldsOf(params) });
+  return id === undefined ? undefined : toCall(id, fields.method, params);
 }

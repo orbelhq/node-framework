@@ -13,7 +13,7 @@ const file = 'database/migrations/0001_create_posts.sql';
 async function textOf(root: string, name: string, ...words: readonly string[]): Promise<string | undefined> {
   const build = (): App => new App(testConfig({ databaseUrl: `sqlite:${root}/database.sqlite` }));
   const command = migrateCommands.find((known) => known.name === name);
-  const output = await command?.run({ root, build, options: {}, words, print: () => undefined });
+  const output = await command?.run({ root, input: process.stdin, build, options: {}, words, print: () => undefined });
 
   return output?.text;
 }

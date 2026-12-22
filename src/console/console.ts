@@ -2,10 +2,12 @@ import { parseArgs } from 'node:util';
 
 import { type Config, loadConfig } from '../config/index.ts';
 import type { App } from '../http/index.ts';
+import { aiCommands } from './ai.ts';
 import { cacheCommands } from './cache.ts';
 import { type Call, type Command, type Output, type Project, table, UsageError } from './command.ts';
 import { frameworkVersion, inspectCommands } from './inspect.ts';
 import { makeCommands } from './make.ts';
+import { CommandTools, serveTools } from './mcp.ts';
 import { migrateCommands } from './migrate.ts';
 import { processCommands } from './processes.ts';
 import { seedCommands } from './seed.ts';
@@ -14,9 +16,17 @@ import { type Terminal, type Writer, writerFor } from './writer.ts';
 
 const list: Command = { name: 'list', description: 'List the commands', run: () => listed() };
 
-const commands = [
+const mcp: Command = {
+  name: 'mcp',
+  description: 'Give the commands check, openapi and routes to an AI agent, by the standard input and output',
+  run: (call) => serveTools(call, new CommandTools(commands, (words, terminal) => runLine(call, words, terminal))),
+};
+
+const commands: readonly Command[] = [
   list,
+  mcp,
   ...inspectCommands,
+  ...aiCommands,
   ...cacheCommands,
   ...processCommands,
   ...makeCommands,
@@ -100,7 +110,7 @@ export async function runLine(project: Project, words: readonly string[], termin
  * one JSON value with `--json`. The exit code is 0, 1 for a failure and 2 for a command line that says too little.
  */
 export function orbel(build: (config: Config) => App): Promise<number> {
-  const project = { root: process.cwd(), build: () => build(loadConfig()) };
+  const project: Project = { root: process.cwd(), build: () => build(loadConfig()), input: process.stdin };
 
   return runLine(project, process.argv.slice(2), terminalOfProcess);
 }

@@ -31,7 +31,7 @@ function projectWith(source: string, isInstalled = true): string {
 async function runIn(root: string, given: readonly string[]): Promise<readonly [code: number, said: string]> {
   const said: string[] = [];
   const say = (text: string): unknown => said.push(text);
-  const code = await runLine({ root, build }, given, { print: say, printError: say });
+  const code = await runLine({ root, input: process.stdin, build }, given, { print: say, printError: say });
 
   return [code, said.join('\n')];
 }

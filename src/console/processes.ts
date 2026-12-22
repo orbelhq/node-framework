@@ -59,7 +59,12 @@ async function serve({ build }: Call): Promise<Output> {
 
 /** The commands that run the project, its checks and its containers. */
 export const processCommands: readonly Command[] = [
-  { name: 'check', description: 'Run every check of the project; the work is done when this passes', run: check },
+  {
+    name: 'check',
+    description: 'Run every check of the project; the work is done when this passes',
+    tool: true,
+    run: check,
+  },
   { name: 'serve', description: 'Serve the API on http://127.0.0.1:8000 (HOST, PORT)', run: serve },
   {
     name: 'up',
