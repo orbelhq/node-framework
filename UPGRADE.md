@@ -2,6 +2,12 @@
 
 The versions `0.x` may break: each release says here what a project changes. `CHANGELOG.md` lists everything else.
 
+## From 0.1.0-alpha.4 to 0.1.0-alpha.5
+
+`app.storage.transaction(async (stored) => { ... })` becomes `app.storage.transaction(async () => { ... })`: the tables
+and the services that you already have are part of the transaction, so `stored.table(...)` becomes the table itself and
+`stored.queries` becomes `app.storage.queries`.
+
 ## From 0.1.0-alpha.3 to 0.1.0-alpha.4
 
 | Before                                           | After                                                                                                                    |
