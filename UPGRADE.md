@@ -2,7 +2,7 @@
 
 The versions `0.x` may break: each release says here what a project changes. `CHANGELOG.md` lists everything else.
 
-## From 0.1.0-alpha.7 to the next version
+## From 0.1.0-alpha.7 to 0.1.0-alpha.8
 
 - In a query, `1` and `0` are no longer booleans: a client sends `true` or `false`. Of a repeated key, the last value counts
   and no longer the first one, unless the field is a list.

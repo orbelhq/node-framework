@@ -5,6 +5,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.8] - 2026-12-23
+
 ### Added
 
 - `upsert` of a `DatabaseDriver`, optional: how its database adds a row or changes the one that has its `id`. The sessions
@@ -27,7 +29,6 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `true` or `false`, and the last value of a repeated key counts, unless the field is a list.
 - `page` and `per_page` are checked before the query of the route.
 - A slash at the end of `/health`, `/ready` and `/mcp` counts for nothing, as on a route.
-
 - A CORS preflight allows the method that the browser asked for, as in the other languages, and the one of an origin that is
   not allowed goes on to the route, without a CORS header.
 
