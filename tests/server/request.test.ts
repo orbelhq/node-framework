@@ -4,6 +4,8 @@ import { expect, test } from 'bun:test';
 
 import { hasBody, malformed, requestedHost, toRequest } from '../../src/server/request.ts';
 
+const { signal } = new AbortController();
+
 // What toRequest reads of a message: its head, and its body as a stream.
 function message(line: string, headers: IncomingMessage['headers'], body = ''): IncomingMessage {
   const [method, url] = line.split(' ');
@@ -13,7 +15,7 @@ function message(line: string, headers: IncomingMessage['headers'], body = ''): 
 
 test('a message is a request with its headers and its body', async () => {
   const headers = { host: 'api.example.com:8000', 'content-length': '7', 'x-a': 'b', 'set-cookie': ['a', 'b'] };
-  const request = toRequest(message('POST /v1/users?a=1', headers, '{"a":1}'));
+  const request = toRequest(message('POST /v1/users?a=1', headers, '{"a":1}'), signal);
 
   expect([request.method, request.url]).toEqual(['POST', 'http://api.example.com:8000/v1/users?a=1']);
   expect([request.headers.get('x-a'), await request.text()]).toEqual(['b', '{"a":1}']);
@@ -29,7 +31,7 @@ test.each([
 });
 
 test('a GET has no body, and HTTP/1.0 no host', () => {
-  const { url, body } = toRequest(message('GET //other.example/a', {}));
+  const { url, body } = toRequest(message('GET //other.example/a', {}), signal);
 
   expect([url, body]).toEqual(['http://localhost//other.example/a', null]);
 });

@@ -1,18 +1,43 @@
 import { Problem } from '../problem/index.ts';
 import type { Precondition, Route } from '../routing/index.ts';
-import { checkTag, shownTag, versionTag } from './etag.ts';
+import { checkTag, expectedVersion, shownTag, versionTag } from './etag.ts';
 import { envelope } from './reply.ts';
 
-// The tag of a row is the one that a GET of it sent, so it is written the same way.
-function preconditionOf({ headers }: Request): Precondition {
-  return {
-    on: (output) => (stored) => {
-      checkTag(headers, shownTag(output, stored, envelope(output, stored)));
-    },
-    version: (version) => {
-      checkTag(headers, versionTag(version));
-    },
+/** The precondition of a request, which remembers whether the handler compared it. */
+export class SentPrecondition implements Precondition {
+  readonly #headers: Headers;
+  #isCompared = false;
+
+  constructor(headers: Headers) {
+    this.#headers = headers;
+  }
+
+  // The tag of a row is the one that a GET of it sent, so it is written the same way.
+  readonly on: Precondition['on'] = (output) => (stored) => {
+    this.#check(shownTag(output, stored, envelope(output, stored)));
   };
+
+  readonly version: Precondition['version'] = (version) => {
+    this.#check(versionTag(version));
+  };
+
+  readonly expected: Precondition['expected'] = (read) => {
+    this.#isCompared = true;
+
+    return expectedVersion(this.#headers.get('If-Match'), read);
+  };
+
+  #check(tag: string): void {
+    this.#isCompared = true;
+    checkTag(this.#headers, tag);
+  }
+
+  /** Throws when `If-Match` was sent and nothing compared it: its client would believe that nobody changed the row. */
+  checkCompared(): void {
+    if (this.#headers.has('If-Match') && !this.#isCompared) {
+      throw new TypeError('The route takes a precondition, but its handler never compared If-Match.');
+    }
+  }
 }
 
 // The client would believe that its condition was checked: `If-None-Match: *` asks not to write over a resource.
@@ -40,10 +65,10 @@ const refusals = { none: refuseUnchecked, optional: () => undefined, required: r
 export function readPrecondition(
   { method, contract: { precondition } }: Omit<Route, 'handle'>,
   request: Request,
-): Precondition | undefined {
+): SentPrecondition | undefined {
   if (method !== 'GET') {
     refusals[precondition ?? 'none'](request);
   }
 
-  return precondition && preconditionOf(request);
+  return precondition && new SentPrecondition(request.headers);
 }

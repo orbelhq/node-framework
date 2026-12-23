@@ -6,12 +6,15 @@ export {
   type LogFields,
   loadConfig,
   Logger,
+  type Timeouts,
   TrustedProxies,
 } from './config/index.ts';
 export { App, type Deprecation, type ProblemRule, type ProblemType, type Routes } from './http/index.ts';
 export { cors, type CorsOptions, type RateCounter, throttle, type ThrottleOptions } from './middleware/index.ts';
 export { Problem, type ProblemOptions } from './problem/index.ts';
 export {
+  type Accepted,
+  accepted,
   type Answer,
   type Authenticator,
   type Context,
@@ -27,6 +30,7 @@ export {
   type Output,
   pageOf,
   type Precondition,
+  type Progress,
   Reply,
   type Route,
   route,

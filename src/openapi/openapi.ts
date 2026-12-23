@@ -47,6 +47,7 @@ const components = {
         title: { type: 'string' },
         status: { type: 'integer' },
         detail: { type: 'string' },
+        instance: { type: 'string', format: 'uri-reference' },
         errors: { type: 'object', additionalProperties: { type: 'array', items: { type: 'string' } } },
       },
     },

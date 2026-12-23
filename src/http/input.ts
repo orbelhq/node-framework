@@ -33,8 +33,9 @@ async function accept(schema: z.ZodType, value: unknown): Promise<unknown> {
   return accepted;
 }
 
+// `?name=` is what a form sends for a field left empty: nothing.
 function readQueryFields(fields: FieldsReader, { searchParams }: URL): Readonly<Record<string, unknown>> {
-  return fields.read((name) => searchParams.getAll(name));
+  return fields.read((name) => searchParams.getAll(name).filter(Boolean));
 }
 
 /** Reads the query string of a route. The schema is compiled once, with the route. */

@@ -67,20 +67,35 @@ function toProblem(error: unknown, debug: boolean): Problem {
     : (refusalProblem(error) ?? internalProblem(error, debug));
 }
 
-/** Answers an error. One that is no answer to the client is logged, and shown in debug only. */
-export function answerError({ logger, debug }: Config, exchange: Exchange, error: unknown): Response {
-  const problem = toProblem(error, debug);
+// The status that the log shows for a request whose client left before its answer, as proxies write it.
+const clientClosedRequest = 499;
 
-  if (problem.status >= 500 && problem.cause !== undefined) {
-    const { request, url } = exchange;
+// The code is wrong whether the client stays or leaves.
+function isBug(error: unknown): boolean {
+  return error instanceof TypeError || error instanceof ReferenceError;
+}
 
-    logger.error('internal error', {
-      error: problem.cause,
-      method: request.method,
-      path: url.pathname,
-      ...logIds(exchange),
-    });
+// Once the client left, a failure is no error of the server, unless the code is wrong.
+function answerFault({ logger }: Config, exchange: Exchange, problem: Problem): Response {
+  const { request, url, id } = exchange;
+  const fields = { error: problem.cause, method: request.method, path: url.pathname, ...logIds(exchange) };
+
+  if (request.signal.aborted && !isBug(problem.cause)) {
+    logger.debug('request cancelled', fields);
+
+    return new Response(null, { status: clientClosedRequest });
   }
 
-  return problemResponse(problem);
+  logger.error('internal error', fields);
+
+  return problemResponse(problem, id);
+}
+
+/** Answers an error. One that is no answer to the client is logged, and shown in debug only. */
+export function answerError(config: Config, exchange: Exchange, error: unknown): Response {
+  const problem = toProblem(error, config.debug);
+
+  return problem.status >= 500 && problem.cause !== undefined
+    ? answerFault(config, exchange, problem)
+    : problemResponse(problem, exchange.id);
 }

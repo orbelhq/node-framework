@@ -47,6 +47,7 @@ test('the process serves until a signal, then closes the application', async () 
   expect((await fetch(`${urlIn(lines)}/health`)).status).toBe(200);
   process.emit('SIGTERM');
   await stopped();
+  expect(lines.at(-1)).toContain('shutting down');
   expect([process.listenerCount('SIGTERM'), process.listenerCount('SIGINT')]).toEqual([0, 0]);
 });
 
@@ -57,7 +58,7 @@ test('a request in flight finishes before the server closes', async () => {
 
   await once(server, 'request');
 
-  const closed = shutdown(server);
+  const closed = shutdown(server, 10_000);
 
   slow.resolve(new Response('done'));
 
@@ -102,13 +103,13 @@ test('a port already taken is an error of the start', async () => {
   const server = await listen(newApp(lines));
 
   await expect(listen(newApp([], { port: Number(new URL(urlIn(lines)).port) }))).rejects.toThrow();
-  await shutdown(server);
+  await shutdown(server, 10_000);
 });
 
 test('debug on every network is a warning', async () => {
   const lines: string[] = [];
 
-  await shutdown(await listen(newApp(lines, { host: '0.0.0.0', debug: true })));
+  await shutdown(await listen(newApp(lines, { host: '0.0.0.0', debug: true })), 10_000);
 
   expect(urlIn(lines)).toStartWith('http://0.0.0.0:');
   expect(lines[1]).toContain('APP_DEBUG');
@@ -121,4 +122,13 @@ test('the cache loses what is over, and one that fails is a warning', async () =
 
   prune(app);
   expect(await warned.promise).toContain('what has expired cannot be removed');
+});
+
+test('the server waits for a client as long as the settings say', async () => {
+  const timeouts = { readHeader: 90, read: 30, write: 3, idle: 4, shutdown: 5 };
+  const server = await listen(newApp([], { timeouts }));
+
+  // The headers are a part of the request: they never have more time than the whole of it.
+  expect(server).toMatchObject({ headersTimeout: 30_000, requestTimeout: 30_000, keepAliveTimeout: 4000 });
+  await shutdown(server, 10);
 });

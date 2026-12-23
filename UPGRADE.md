@@ -2,7 +2,7 @@
 
 The versions `0.x` may break: each release says here what a project changes. `CHANGELOG.md` lists everything else.
 
-## Unreleased
+## From 0.1.0-alpha.5 to the next version
 
 | Before                                                            | After                                                                                      |
 | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
@@ -10,6 +10,17 @@ The versions `0.x` may break: each release says here what a project changes. `CH
 | `./../http/response.ts`, or `globalThis` in a service or a domain | `bunx orbel check` refuses it: write the path without a detour, and name the global itself |
 | The table `idempotency_keys` written by hand                      | It still works; `bunx orbel make migration idempotency` writes it for a new project        |
 | A driver of the project without `columns.longText`                | The type of a text beyond 64 KB, such as `TEXT` or `MEDIUMTEXT`                            |
+
+- An API with an idempotent route needs its table before it starts: `bunx orbel make migration idempotency`, then
+  `bunx orbel migrate`. A project that has written the migration keeps it.
+- A handler of a route with `.precondition()` compares it: `precondition.on`, `precondition.version`, or
+  `precondition.expected` when the use case does it. To ignore `If-Match`, remove `.precondition()`: the route then
+  answers `412` to it.
+- A use case in `application/` that read a file, `process` or another API with `fetch` gets it from its
+  `infrastructure`.
+- A source file in another folder than `src/`, `bootstrap/`, `bootstrap/middleware/`, `database/` and `tests/` moves into
+  one of them.
+- A test that compares a whole problem document has one member more, `instance`.
 
 ## From 0.1.0-alpha.4 to 0.1.0-alpha.5
 

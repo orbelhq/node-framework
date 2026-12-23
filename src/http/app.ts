@@ -240,11 +240,16 @@ export class App {
     const { request, url } = exchange;
     const match = this.#tree.match(versionedPath(request, url));
 
-    if (match === undefined) {
-      throw new Problem(404, `No route matches ${JSON.stringify(url.pathname)}.`);
+    return match === undefined ? this.#answerMissing(exchange) : this.#route(exchange, match);
+  }
+
+  // An entry point answers a GET alone, unless a route of the project takes another method of its path.
+  #answerMissing({ request, url }: Exchange): Response {
+    if (this.#entryPoints.has(url.pathname)) {
+      return answerUnrouted(request.method, ['GET']);
     }
 
-    return this.#route(exchange, match);
+    throw new Problem(404, `No route matches ${JSON.stringify(url.pathname)}.`);
   }
 
   #findRead(request: Request, url: URL): Route | undefined {
@@ -260,19 +265,17 @@ export class App {
       : answerUnrouted(method, [...endpoints.keys()]);
   }
 
-  get #isIdempotent(): boolean {
-    return this.#routes.some(({ contract }) => contract.idempotent);
-  }
-
   /**
-   * Throws when the database does not answer, or when a route is idempotent without the table of its keys: a server
-   * that starts then stops at once.
+   * Throws when the database does not answer, or has no table for the keys of the idempotent routes: a server that
+   * starts then stops at once.
    */
   async open(): Promise<void> {
     await this.database.ping();
 
-    if (this.#isIdempotent) {
-      await this.#keys.checkTable();
+    const route = this.#routes.find(({ contract }) => contract.idempotent);
+
+    if (route !== undefined) {
+      await this.#keys.check(`${route.method} ${route.path}`);
     }
   }
 
@@ -283,7 +286,7 @@ export class App {
   async prune(): Promise<void> {
     await this.cache.prune();
 
-    if (this.#isIdempotent) {
+    if (this.#routes.some(({ contract }) => contract.idempotent)) {
       await this.#keys.deleteExpired();
     }
   }

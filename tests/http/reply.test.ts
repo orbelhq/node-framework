@@ -3,7 +3,16 @@ import { z } from 'zod';
 
 import { Page } from '../../src/store/index.ts';
 import { Problem } from '../../src/problem/index.ts';
-import { type AnyContext, created, pageOf, Reply, type Route, versioned } from '../../src/routing/index.ts';
+import {
+  accepted,
+  type AnyContext,
+  created,
+  pageOf,
+  type Progress,
+  Reply,
+  type Route,
+  versioned,
+} from '../../src/routing/index.ts';
 import { entityTag } from '../../src/http/etag.ts';
 import { answerUnrouted, envelope, jsonResponse, problemResponse, ReplyWriter } from '../../src/http/reply.ts';
 
@@ -140,4 +149,34 @@ test('a Response is sent as it is, with headers that can still change', async ()
   response.headers.set('X-Request-Id', 'a');
   expect([response.status, response.headers.get('Location')]).toEqual([307, 'http://localhost/other']);
   expect(await toResponse(show, contextWith(), new Response('csv')).text()).toBe('csv');
+});
+
+test('work that goes on answers where to follow it, and when', () => {
+  const route: Route = { method: 'POST', path: '/exports', contract: { returns: User, status: 202 }, handle: String };
+  const answer = (progress?: Progress): Response =>
+    toResponse(route, contextWith({}, '/exports'), accepted({ id: 1 }, progress));
+  const followed = answer({ location: '/v1/exports/9', retryAfter: 1.2 });
+
+  expect([followed.status, followed.headers.get('Location'), followed.headers.get('Retry-After')]).toEqual([
+    202,
+    '/v1/exports/9',
+    '2',
+  ]);
+  expect([answer().status, answer().headers.has('Location'), answer().headers.has('Retry-After')]).toEqual([
+    202,
+    false,
+    false,
+  ]);
+});
+
+test('a problem names its request, unless it has an instance of its own', async () => {
+  const own = new Problem(409, '', { extensions: { instance: '/orders/7' } });
+  const documents = [problemResponse(new Problem(409), 'abc'), problemResponse(own, 'abc'), problemResponse(own)];
+
+  expect(await Promise.all(documents.map((response) => response.json()))).toMatchObject([
+    { instance: 'urn:orbel:request:abc' },
+    { instance: '/orders/7' },
+    { instance: '/orders/7' },
+  ]);
+  expect(await problemResponse(new Problem(409)).json()).not.toHaveProperty('instance');
 });

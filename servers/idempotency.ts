@@ -77,4 +77,27 @@ await test('an error writes nothing, and its key serves again', async () => {
   assert.deepEqual([await pay(0, 'b'), await total(), await pay(7, 'b'), await total()], [500, 1, 200, 2]);
 });
 
+await test('a request that still runs says what is left of its lease, and a kept answer that it is one', async () => {
+  const soon = Math.floor(Date.now() / 1000) + 40;
+
+  await pay(5, 'c');
+
+  const kept = await calls.post('/payments', { cents: 5 }, { 'Idempotency-Key': 'c' });
+
+  await sql`UPDATE idempotency_keys SET response = '', owner = 'other', expires_at = ${soon}`.execute(queries);
+
+  const running = await calls.post('/payments', { cents: 5 }, { 'Idempotency-Key': 'c' });
+  const left = Number(running.headers.get('Retry-After'));
+
+  assert.deepEqual([kept.headers.get('Idempotent-Replayed'), running.status], ['true', 409]);
+  assert.ok(left > 30 && left <= 40, `Retry-After: ${String(left)}`);
+});
+
+await test('the table keeps an answer over 64 KB', async () => {
+  const response = 'a'.repeat(100_000);
+
+  await sql`UPDATE idempotency_keys SET response = ${response}`.execute(queries);
+  await assert.doesNotReject(app.open());
+});
+
 await app.close();

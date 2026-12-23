@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { RouteBuilder } from '../../src/routing/builder.ts';
 import { pageOf } from '../../src/routing/output.ts';
-import { created, type Middleware, type Precondition } from '../../src/routing/route.ts';
+import { accepted, created, type Middleware, type Precondition } from '../../src/routing/route.ts';
 
 const first: Middleware = (_exchange, next) => next();
 const second: Middleware = (_exchange, next) => next();
@@ -114,4 +114,24 @@ test.each([
   const write = new RouteBuilder({ method, path: '/users' }, {}).mcp().idempotent();
 
   expect(() => write.handle(() => undefined)).toThrow(reason);
+});
+
+test('a route that accepts work answers 202, and a GET may be kept by its client', () => {
+  const accepting = builder()
+    .accepts(body)
+    .handle(() => accepted({ name: 'Ada' }));
+  const read = new RouteBuilder({ method: 'GET', path: '/users' }, {});
+
+  expect(accepting.contract).toMatchObject({ returns: body, status: 202 });
+  expect(read.cache(60).handle(() => undefined).contract.cache).toBe(60);
+});
+
+test.each([
+  ['GET', 0, 'a whole number of seconds, from 1'],
+  ['GET', 1.5, 'a whole number of seconds, from 1'],
+  ['PUT', 60, 'only the answer of a GET is kept'],
+] as const)('a %s is not kept for %d seconds', (method, seconds, reason) => {
+  const route = new RouteBuilder({ method, path: '/users' }, {}).cache(seconds);
+
+  expect(() => route.handle(() => undefined)).toThrow(reason);
 });

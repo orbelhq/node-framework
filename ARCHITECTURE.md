@@ -17,7 +17,9 @@ node:http → createListener (server/listener.ts, server/request.ts): a Request,
   → App.fetch (http/app.ts): X-Request-Id, one line of log at the debug level, gzip (http/compress.ts), default headers
                              (http/headers.ts): Cache-Control, nosniff, CSP, Referrer-Policy, Vary
   1. GET /health, GET /ready        → 200, or 503 while the database does not answer (http/probes.ts)
-     GET /openapi.json, GET /docs   → the document and its page, in debug only (http/entry.ts, openapi/, docs/)
+     GET /openapi.json, GET /docs   → the document and its page, in debug only (openapi/, docs/); the entry points are one
+                                      table by path (http/entry.ts), and another method gets a 405 at step 4, unless a
+                                      route of the project takes it
   2. middlewares of app.use         → the first one outermost: CORS, throttle (middleware/)
      POST /mcp                      → the routes marked .mcp() as tools (http/mcp.ts, mcp/): no foreign Origin (403), the
                                       version of the protocol in the headers and in the body, one answer for each message;
@@ -31,18 +33,20 @@ node:http → createListener (server/listener.ts, server/request.ts): a Request,
                                       (http/precondition.ts)
      Idempotency-Key of .idempotent()→ 400 without one; a key that got its answer gives it after 8 (idempotency/)
   8. read the input (http/input.ts) → the path, the query and the body by their Zod schemas: 400, 413, 415, 422
-  9. call the handler               → what it returns, or a Reply, or a refusal that it throws
- 10. write the reply (http/reply.ts)→ the output by its schema, in {"data": ...}; 201 with Location for created, 204 for
-                                      none; the ETag of a GET and of a change, 304 for If-None-Match (http/etag.ts),
+  9. call the handler               → what it returns, or a Reply, or a refusal that it throws; one that never compared the
+                                      If-Match sent is a logged 500
+ 10. write the reply (http/reply.ts)→ the output by its schema, in {"data": ...}; 201 with Location for created, 202 for
+                                      accepted, 204 for none; the ETag of a GET and of a change, 304 for If-None-Match (http/etag.ts),
                                       with the headers of the 200 that a cache keeps
 Any error (http/failure.ts)         → application/problem+json: a Problem as it says, an error of app.problems
                                       (http/problems.ts), a refusal of domain by its kind (409,
-                                      404, 422), a database that is busy or down 503, any other one a logged 500
+                                      404, 422), a database that is busy or down 503, any other one a logged 500. Its
+                                      instance is the id of the request; once the client left, a failure is a line of debug
 ```
 
 `run` (`server/run.ts`) opens the application first: the database answers, and the table of the idempotent routes exists. A
-SIGINT, a SIGTERM or an error that nobody caught (`server/stop.ts`) then ends it: no new connection, up to 10 seconds for
-the requests in flight, and the code 1 after an error, whose line is in the log.
+SIGINT, a SIGTERM or an error that nobody caught (`server/stop.ts`) then ends it: no new connection, up to
+`SHUTDOWN_TIMEOUT` seconds for the requests in flight, and the code 1 after an error, whose line is in the log.
 
 ## A request sent twice
 
@@ -51,7 +55,8 @@ A route with `.idempotent()` keeps its answers in the table `idempotency_keys` (
 signed in before it gets an answer kept for it. The row is named by a hash of the account of the session (or else of
 `Authorization`), the method, the path and the key.
 
-1. The claim stores the row, committed at once, for a lease of 60 seconds: the same request answers `409`.
+1. The claim stores the row, committed at once, for a lease of 60 seconds: the same request answers `409`, with what is left
+   of the lease in `Retry-After`, then the answer that was kept, with `Idempotent-Replayed: true`.
 2. The handler runs in a transaction that holds the row. The answer is written there, beside what the handler writes: a
    crash leaves both or none.
 3. An error or a `5xx` rolls all of it back and gives the key up. After a crash, the end of the lease does.

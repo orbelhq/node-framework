@@ -8,9 +8,10 @@ import { z } from 'zod';
 import { type Config, createConfig, Logger } from '../../src/config/index.ts';
 import { App } from '../../src/http/index.ts';
 import { Problem } from '../../src/problem/index.ts';
-import { created, route, type RouteList } from '../../src/routing/index.ts';
+import { created, type Exchange, route, type RouteList } from '../../src/routing/index.ts';
 import { createListener, isLoopback } from '../../src/server/listener.ts';
 
+const waiting = Promise.withResolvers<AbortSignal>();
 const lines: string[] = [];
 const Note = z.object({ text: z.string() });
 
@@ -25,6 +26,12 @@ afterAll(() => {
   server.closeAllConnections();
   server.close();
 });
+
+function neverAnswer({ request }: Exchange): Promise<undefined> {
+  waiting.resolve(request.signal);
+
+  return Promise.withResolvers<undefined>().promise;
+}
 
 function noteRoutes(): RouteList {
   return [
@@ -41,6 +48,7 @@ function noteRoutes(): RouteList {
       throw new Problem(409, '', { extensions: { large: 1n } });
     }),
     route.get('/cut').handle(() => new Response(cutStream())),
+    route.get('/left').handle(neverAnswer),
   ];
 }
 
@@ -71,12 +79,13 @@ test('the application knows the address of the client, and HEAD has no body', as
 
   expect(await response.json()).toEqual({ data: { text: '127.0.0.1' } });
   expect([head.status, await head.text()]).toEqual([200, '']);
+  expect(head.headers.get('Content-Length')).toBe(response.headers.get('Content-Length'));
 });
 
 test('an error that cannot be written answers a bare 500, and is logged', async () => {
   const response = await fetch(urlOf('/v1/unwritable'));
 
-  expect(await response.json()).toEqual({ type: 'about:blank', title: 'Internal Server Error', status: 500 });
+  expect(await response.json()).toMatchObject({ type: 'about:blank', title: 'Internal Server Error', status: 500 });
   expect(lines.join('')).toContain('internal error');
 });
 
@@ -136,4 +145,27 @@ test('the hosts of the settings are the only ones answered, with this computer',
 test('this computer has several names', () => {
   expect(['localhost', '127.0.0.1', '127.9.9.9', '::1', '[::1]'].every(isLoopback)).toBe(true);
   expect(['0.0.0.0', '127.0.0.1.evil.example', 'localhost.evil.example', ''].some(isLoopback)).toBe(false);
+});
+
+test('the request of a client that leaves is aborted', async () => {
+  const sent = sendRequest(urlOf('/v1/left')).on('error', () => undefined);
+
+  sent.end();
+
+  const signal = await waiting.promise;
+
+  expect(signal.aborted).toBe(false);
+  sent.destroy();
+  await once(signal, 'abort');
+  expect(signal.aborted).toBe(true);
+});
+
+test('an answer that comes too late is cut', async () => {
+  const { timeouts } = createConfig();
+  const late = createServer(createListener(newApp({ timeouts: { ...timeouts, write: 0.01 } }))).listen(0, '127.0.0.1');
+
+  await once(late, 'listening');
+  await expect(fetch(urlOf('/v1/left', late.address() as AddressInfo))).rejects.toThrow();
+  late.close();
+  expect(lines.join('')).toContain('response cut after WRITE_TIMEOUT');
 });

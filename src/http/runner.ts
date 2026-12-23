@@ -1,6 +1,7 @@
 import { attemptOf, type IdempotencyKeys } from '../idempotency/index.ts';
 import type { AnyContext, Exchange, Route } from '../routing/index.ts';
 import { ContextReader } from './context.ts';
+import { SentPrecondition } from './precondition.ts';
 import { type FindRead, ReplyWriter } from './reply.ts';
 
 /** Runs the handler of a route on each request: its input read before, and its answer written after. */
@@ -31,6 +32,12 @@ export class RouteRunner {
   }
 
   async #handle(context: AnyContext): Promise<Response> {
-    return this.#writer.write(context, await this.#route.handle(context));
+    const answer = await this.#route.handle(context);
+
+    if (context.precondition instanceof SentPrecondition) {
+      context.precondition.checkCompared();
+    }
+
+    return this.#writer.write(context, answer);
   }
 }

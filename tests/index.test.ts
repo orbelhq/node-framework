@@ -11,6 +11,7 @@ const names = [
   'Reply',
   'Sessions',
   'TrustedProxies',
+  'accepted',
   'cors',
   'createConfig',
   'created',

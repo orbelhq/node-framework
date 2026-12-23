@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { addDefaultHeaders, logIds, receive, requestId, traceId } from '../../src/http/headers.ts';
+import { addDefaultHeaders, cacheHeaders, logIds, receive, requestId, traceId } from '../../src/http/headers.ts';
 
 function headersOf(path: string, response: Response, sent: Record<string, string> = {}): Headers {
   const request = new Request(`http://localhost${path}`, { headers: sent });
@@ -75,3 +75,23 @@ test('the log of a request has its id, and its trace when it belongs to one', ()
   expect(logIds(received)).toEqual({ request_id: 'a' });
   expect(logIds({ ...received, trace })).toEqual({ request_id: 'a', trace_id: trace });
 });
+
+test.each<
+  [string, { status?: number; init?: Record<string, string>; sent?: Record<string, string> }, string | undefined]
+>([
+  ['a 200', {}, 'max-age=60'],
+  ['a 304', { status: 304 }, 'max-age=60'],
+  ['a signed-in client', { sent: { Authorization: 'Bearer a' } }, 'private, max-age=60'],
+  ['a 404', { status: 404 }, undefined],
+  ['a cookie', { init: { 'Set-Cookie': 'a=1' } }, undefined],
+  ['a handler that says it', { init: { 'Cache-Control': 'no-store' } }, undefined],
+])(
+  'a route that is kept for a minute answers %s its own way',
+  (_case, { status = 200, init = {}, sent = {} }, value) => {
+    const request = new Request('http://localhost/v1/users', { headers: sent });
+    const response = new Response(null, { status, headers: init });
+
+    expect(cacheHeaders(request, response, 60)['Cache-Control']).toBe(value);
+    expect(cacheHeaders(request, response, undefined)).toEqual({});
+  },
+);

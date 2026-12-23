@@ -7,6 +7,7 @@ import { sql } from 'kysely';
 import { Database, type DatabaseDriver, writeMigration } from '../../src/database/index.ts';
 import { sqlite } from '../../src/database/sqlite.ts';
 import type { Attempt } from '../../src/idempotency/attempt.ts';
+import type { Problem } from '../../src/problem/index.ts';
 import { IdempotencyKeys } from '../../src/idempotency/keys.ts';
 import { keysTable } from '../../src/idempotency/table.ts';
 
@@ -46,17 +47,12 @@ async function count(table: string): Promise<number> {
   return Number(rows[0]?.n);
 }
 
-test('a table that is missing says how to create it', async () => {
-  await keys.checkTable();
-  await sql`DROP TABLE idempotency_keys`.execute(database.queries);
-  await expect(keys.checkTable()).rejects.toThrow('run orbel make migration idempotency, then orbel migrate.');
-});
-
 test('the work of a key runs once, and its answer is given again', async () => {
   for (const owner of ['a', 'b']) {
     const answer = await keys.answer(attempt(owner), ordering(201));
 
     expect([answer.status, await answer.text()]).toEqual([201, 'ordered']);
+    expect(answer.headers.get('Idempotent-Replayed')).toBe(owner === 'a' ? null : 'true');
   }
 
   expect(await count('orders')).toBe(1);
@@ -83,10 +79,12 @@ test('a key is taken while its request runs, until the end of its lease', async 
   const now = Math.floor(Date.now() / 1000);
 
   await claim(now + 60);
-  await expect(keys.answer(attempt('a'), ordering(201))).rejects.toMatchObject({
-    status: 409,
-    headers: { 'Retry-After': '1' },
-  });
+
+  const refusal = await keys.answer(attempt('a'), ordering(201)).catch((error: unknown) => error as Problem);
+
+  expect(refusal).toMatchObject({ status: 409 });
+  // What is left of the lease, a second later at most.
+  expect(['59', '60']).toContain(String((refusal as Problem).headers['Retry-After']));
   await sql`UPDATE idempotency_keys SET expires_at = ${now}`.execute(database.queries);
   expect((await keys.answer(attempt('a'), ordering(201))).status).toBe(201);
 });
@@ -128,4 +126,12 @@ test('the expired keys leave alone', async () => {
   await keys.answer({ ...attempt('b'), id: 'live' }, ordering(201));
   await keys.deleteExpired();
   expect(await count('idempotency_keys')).toBe(1);
+});
+
+test('a table of keys that is missing says how to create it', async () => {
+  await expect(keys.check('POST /orders')).resolves.toBeUndefined();
+  await sql`DROP TABLE idempotency_keys`.execute(database.queries);
+  await expect(keys.check('POST /orders')).rejects.toThrow(
+    'POST /orders is idempotent and needs the table idempotency_keys: bunx orbel make migration idempotency',
+  );
 });

@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { type Method, type Precondition, type Route, versioned } from '../../src/routing/index.ts';
 import { entityTag } from '../../src/http/etag.ts';
-import { readPrecondition } from '../../src/http/precondition.ts';
+import { readPrecondition, type SentPrecondition } from '../../src/http/precondition.ts';
 
 const User = z.object({ id: z.int(), name: z.string() });
 
@@ -69,4 +69,24 @@ test.each([
   const accept = expect(check);
 
   (isNamed ? accept.not : accept).toThrow();
+});
+
+test('a handler that compares nothing is a fault once If-Match is sent', () => {
+  const contract = { precondition: 'optional' } as const;
+  const checkOf = (tag?: string): SentPrecondition => read('PUT', contract, tag) as SentPrecondition;
+  const [byVersion, byRow, byItself] = [checkOf('"3"'), checkOf('*'), checkOf('"3"')];
+
+  byVersion.version(3);
+  byRow.on(User)({ id: 1, name: 'Ada' });
+  expect(byItself.expected(Number)).toBe(3);
+
+  for (const compared of [byVersion, byRow, byItself, checkOf()]) {
+    expect(() => {
+      compared.checkCompared();
+    }).not.toThrow();
+  }
+
+  expect(() => {
+    checkOf('"3"').checkCompared();
+  }).toThrow('its handler never compared If-Match');
 });

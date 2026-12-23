@@ -79,25 +79,25 @@ What a route reads and answers is written once: it validates the input, types th
 
 ## Features
 
-| Feature     | What you get                                                                                                                                              |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Responses   | `{"data": ...}`, with `meta` for a page; `201` with `Location`; `204`                                                                                     |
-| Errors      | Problem details (RFC 9457): `422` with every wrong field, `404`, `405`, `409`, `412`, `413`, `415`, `428`; `app.problems` for the errors of a pure domain |
-| Caching     | An `ETag` on each `GET` and change, `304`, and `If-Match` against lost updates: `.precondition()`                                                         |
-| Versions    | `/v1`, or `Accept-Version: 1`; `Deprecation`, `Sunset` and a `Link`                                                                                       |
-| Routes      | `route.get('/users/{id:int}')`, with types in the path; `route.group('/me').requireSession(sessions)`                                                     |
-| Storage     | `app.storage.table('users', User)`: pages, filters, unique fields, rules that hold their row, transactions                                                |
-| Database    | SQLite in a file without any setup, PostgreSQL or MySQL by `DATABASE_URL`, `.sql` migrations, and Kysely                                                  |
-| Compression | gzip for a JSON or text response from 1 KB, when the client accepts it                                                                                    |
-| Middlewares | `cors({ origins })`, `throttle({ requests, seconds })`, and your own functions                                                                            |
-| Files       | `.body(z.object({ photo: z.file().mime(['image/png']) }))`, kept by `app.uploads`: `store`, `locate`, `delete`                                            |
-| Sessions    | `app.sessions(Account)`: Bearer tokens stored as hashes, or a cookie with a CSRF token for a browser; typed values                                        |
-| Sent twice  | `.idempotent()`, experimental: one write per `Idempotency-Key`, whose answer is kept in the same transaction                                              |
-| Cache       | `app.cache.remember('rates', 60, fetchRates)`, in files of `storage/cache` that every process of the machine shares                                       |
-| OpenAPI     | The 3.1 document, on `/openapi.json`, and a page to try the routes on `/docs`, with `APP_DEBUG=true`                                                      |
-| AI agents   | `.mcp()` makes a route a tool of `POST /mcp` (MCP), with its session and its validation                                                                   |
-| Commands    | `bunx orbel list`: `make resource`, `make api`, `routes`, `openapi`, `check`, `migrate`, and `--json` for all                                             |
-| Tests       | `(await testClient(api)).get('/v1/users')`, without a server, on a database of its own                                                                    |
+| Feature     | What you get                                                                                                                                                                                       |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Responses   | `{"data": ...}`, with `meta` for a page; `201` with `Location`; `202` for work that goes on; `204`                                                                                                 |
+| Errors      | Problem details (RFC 9457): `422` with every wrong field, `404`, `405`, `409`, `412`, `413`, `415`, `428`, and the `instance` that the log has too; `app.problems` for the errors of a pure domain |
+| Caching     | An `ETag` on each `GET` and change, `304`, and `If-Match` against lost updates: `.precondition()`; `.cache(3600)` for a client that need not ask again                                             |
+| Versions    | `/v1`, or `Accept-Version: 1`; `Deprecation`, `Sunset` and a `Link`                                                                                                                                |
+| Routes      | `route.get('/users/{id:int}')`, with types in the path; `route.group('/me').requireSession(sessions)`                                                                                              |
+| Storage     | `app.storage.table('users', User)`: pages, filters, unique fields, rules that hold their row, transactions                                                                                         |
+| Database    | SQLite in a file without any setup, PostgreSQL or MySQL by `DATABASE_URL`, `.sql` migrations, and Kysely                                                                                           |
+| Compression | gzip for a JSON or text response from 1 KB, when the client accepts it                                                                                                                             |
+| Middlewares | `cors({ origins })`, `throttle({ requests, seconds })`, and your own functions                                                                                                                     |
+| Files       | `.body(z.object({ photo: z.file().mime(['image/png']) }))`, kept by `app.uploads`: `store`, `locate`, `delete`                                                                                     |
+| Sessions    | `app.sessions(Account)`: Bearer tokens stored as hashes, or a cookie with a CSRF token for a browser; typed values                                                                                 |
+| Sent twice  | `.idempotent()`, experimental: one write per `Idempotency-Key`, whose answer is kept in the same transaction; its table by `orbel make migration idempotency`                                      |
+| Cache       | `app.cache.remember('rates', 60, fetchRates)`, in files of `storage/cache` that every process of the machine shares                                                                                |
+| OpenAPI     | The 3.1 document, on `/openapi.json`, and a page to try the routes on `/docs`, with `APP_DEBUG=true`                                                                                               |
+| AI agents   | `.mcp()` makes a route a tool of `POST /mcp` (MCP), with its session and its validation                                                                                                            |
+| Commands    | `bunx orbel list`: `make resource`, `make api`, `routes`, `openapi`, `check`, `migrate`, and `--json` for all                                                                                      |
+| Tests       | `(await testClient(api)).get('/v1/users')`, without a server, on a database of its own                                                                                                             |
 
 `orbel check` holds each file of a project to its role: a flat domain, `routes`, `controller`, `params`, `response`,
 `service` and its model, or one in layers, `domain`, `application`, `infrastructure`, `http` and its `module`.

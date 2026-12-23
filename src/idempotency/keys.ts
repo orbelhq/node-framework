@@ -1,6 +1,7 @@
 import { sql } from 'kysely';
 
 import type { Database } from '../database/index.ts';
+import { setHeaders } from '../headers/index.ts';
 import { Problem } from '../problem/index.ts';
 import type { Attempt } from './attempt.ts';
 import { keptResponse, keptText } from './kept.ts';
@@ -19,15 +20,17 @@ type Row = Readonly<{
   expires_at: number;
 }>;
 
-type Found = Pick<Row, 'fingerprint' | 'owner' | 'response'>;
+// PostgreSQL gives a BIGINT as a text.
+type Found = Pick<Row, 'fingerprint' | 'owner' | 'response'> & { readonly expires_at: number | string };
 
 function now(): number {
   return Math.floor(Date.now() / 1000);
 }
 
-function stillRuns(): Problem {
+// For what is left of the lease of the request that runs, in seconds.
+function stillRuns(left = 1): Problem {
   return new Problem(409, 'The first request with this Idempotency-Key still runs. Try again in a moment.', {
-    headers: { 'Retry-After': '1' },
+    headers: { 'Retry-After': String(Math.max(1, left)) },
   });
 }
 
@@ -52,10 +55,10 @@ function answerOf(row: Found, attempt: Attempt): Response | undefined {
   }
 
   if (row.response === '') {
-    throw stillRuns();
+    throw stillRuns(Number(row.expires_at) - now());
   }
 
-  return keptResponse(row.response);
+  return setHeaders(keptResponse(row.response), { 'Idempotent-Replayed': 'true' });
 }
 
 /**
@@ -76,19 +79,6 @@ export class IdempotencyKeys {
 
   get #queries() {
     return this.#database.queries.$extendTables<{ idempotency_keys: Row }>();
-  }
-
-  /** Throws when the table is missing: a server that starts then stops at once. */
-  async checkTable(): Promise<void> {
-    try {
-      await this.#queries.selectFrom('idempotency_keys').selectAll().limit(1).execute();
-    } catch (cause) {
-      throw new Error(
-        'A route is idempotent, and its table idempotency_keys cannot be read: ' +
-          'run orbel make migration idempotency, then orbel migrate.',
-        { cause },
-      );
-    }
   }
 
   /** The answer of an attempt: the one that its key already got, or else the one of `work`, which is then kept. */
@@ -130,7 +120,7 @@ export class IdempotencyKeys {
   #find({ id }: Attempt): Promise<Found | undefined> {
     return this.#queries
       .selectFrom('idempotency_keys')
-      .select(['fingerprint', 'owner', 'response'])
+      .select(['fingerprint', 'owner', 'response', 'expires_at'])
       .where('id', '=', id)
       .where('expires_at', '>', now())
       .executeTakeFirst();
@@ -193,6 +183,17 @@ export class IdempotencyKeys {
       .where('owner', '=', owner)
       .execute()
       .catch(() => undefined);
+  }
+
+  /** Throws when the table of the keys cannot be read: each request of the route that needs it would answer `500`. */
+  async check(route: string): Promise<void> {
+    try {
+      await this.#queries.selectFrom('idempotency_keys').select('id').limit(0).execute();
+    } catch (cause) {
+      const reason = `${route} is idempotent and needs the table idempotency_keys`;
+
+      throw new Error(`${reason}: bunx orbel make migration idempotency, then bunx orbel migrate.`, { cause });
+    }
   }
 
   /** Deletes the keys whose answer is no longer kept. */
