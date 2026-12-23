@@ -5,6 +5,18 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `orbel check format lint` runs the steps that it names: `format`, `types`, `lint`, `guard`, `test` or `audit`.
+
+### Changed
+
+- `orbel check` holds its steps, and no longer runs the scripts of `package.json`: a project cannot loosen them, and needs
+  neither `scripts/guard.sh` nor `tests/settings.test.ts`. A project that has them still passes.
+  [UPGRADE.md](UPGRADE.md#from-10-to-11) says how to remove them.
+- `npx orbel check` does not load the code of the project, whose mistakes it reports, nor `.env`, whose settings reached the
+  tests.
+
 ## [1.0.0] - 2026-12-23
 
 The first stable version: no version 1.x breaks its public API. [RELEASES.md](RELEASES.md) says what the API holds and how

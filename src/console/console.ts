@@ -4,6 +4,7 @@ import { type Config, loadConfig } from '../config/index.ts';
 import type { App } from '../http/index.ts';
 import { aiCommands } from './ai.ts';
 import { cacheCommands } from './cache.ts';
+import { checkCommands } from './check.ts';
 import { type Call, type Command, type Output, type Project, table, UsageError } from './command.ts';
 import { frameworkVersion, inspectCommands } from './inspect.ts';
 import { makeCommands } from './make.ts';
@@ -28,6 +29,7 @@ const commands: readonly Command[] = [
   ...inspectCommands,
   ...aiCommands,
   ...cacheCommands,
+  ...checkCommands,
   ...processCommands,
   ...makeCommands,
   ...migrateCommands,
@@ -43,7 +45,8 @@ function listed(): Output {
   return { value: { version, commands: described }, text: table([[`Orbel ${version}`, ''], ...rows]) };
 }
 
-const terminalOfProcess: Terminal = {
+/** The standard output and the standard error of the process. */
+export const terminalOfProcess: Terminal = {
   print: (text) => process.stdout.write(`${text}\n`),
   printError: (text) => process.stderr.write(`${text}\n`),
 };

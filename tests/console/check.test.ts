@@ -1,0 +1,78 @@
+import { afterEach, expect, test } from 'bun:test';
+import { chmodSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { checkCommands } from '../../src/console/check.ts';
+import { withoutApi } from '../../src/console/project.ts';
+import { projectWith } from './sources.ts';
+
+const { PATH } = process.env;
+const { execPath } = process;
+const lines: string[] = [];
+
+afterEach(() => {
+  process.env['PATH'] = PATH;
+  process.execPath = execPath;
+  lines.length = 0;
+});
+
+/** A project whose Node.js and npm write their words, and fail when these hold the text. */
+function projectFailingOn(text: string): string {
+  const root = projectWith({});
+
+  for (const program of ['node', 'npm']) {
+    writeFileSync(join(root, program), `#!/bin/sh\necho "$@"\ncase "$*" in *${text}*) exit 3 ;; esac\n`);
+    chmodSync(join(root, program), 0o755);
+  }
+
+  process.env['PATH'] = `${root}:${String(PATH)}`;
+  process.execPath = join(root, 'node');
+
+  return root;
+}
+
+function check(root: string, ...words: readonly string[]): unknown {
+  const print = (line: string): unknown => lines.push(line);
+
+  return checkCommands[0]?.run({ root, input: process.stdin, build: withoutApi, words, options: {}, print });
+}
+
+const testLine = [
+  '--env-file=.env.test --test --test-timeout=60000 --experimental-test-coverage',
+  '--test-coverage-include={src,bootstrap,database}/**/*.ts --test-coverage-lines=100 --test-coverage-functions=100',
+  'tests/**/*.test.ts',
+].join(' ');
+
+test('a check runs the tools of the project, with the rules of the framework', () => {
+  const steps = [
+    { name: 'format', passed: true, output: 'node_modules/prettier/bin/prettier.cjs --check .\n' },
+    { name: 'types', passed: true, output: 'node_modules/typescript/bin/tsc --noEmit\n' },
+    {
+      name: 'lint',
+      passed: true,
+      output: 'node_modules/eslint/bin/eslint.js --flag unstable_native_nodejs_ts_config --max-warnings 0 .\n',
+    },
+    { name: 'guard', passed: true, output: '' },
+    { name: 'test', passed: true, output: `${testLine}\n` },
+    { name: 'audit', passed: true, output: 'audit\n' },
+  ];
+
+  expect(check(projectFailingOn('nothing'))).toEqual({ value: { passed: true, steps }, text: '', code: 0 });
+  expect(lines).toEqual(['✓ format', '✓ types', '✓ lint', '✓ guard', '✓ test', '✓ audit']);
+});
+
+test('a step that fails shows its output, and the next ones still run', () => {
+  expect(check(projectFailingOn('tsc'))).toMatchObject({ value: { passed: false }, code: 1 });
+  expect(lines).toHaveLength(6);
+  expect(lines[1]).toBe('✗ types\nnode_modules/typescript/bin/tsc --noEmit');
+});
+
+test('the words name the steps to run, in the order of the check', () => {
+  expect(check(projectFailingOn('tsc'), 'guard', 'format')).toMatchObject({ code: 0 });
+  expect(lines).toEqual(['✓ format', '✓ guard']);
+});
+
+test('an unknown step is refused before any runs', () => {
+  expect(() => check(projectFailingOn('nothing'), 'format', 'coffee')).toThrow('Unknown step "coffee"');
+  expect(lines).toEqual([]);
+});

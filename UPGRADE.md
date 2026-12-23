@@ -2,6 +2,19 @@
 
 Each version that requires a change in your code has a section here, newest first. `CHANGELOG.md` lists everything else.
 
+## From 1.0 to 1.1
+
+Nothing to change: `npm run check` still works. `orbel check` has its own steps, so that a project may leave its copy of them:
+
+1. Delete `scripts/guard.sh` and `tests/settings.test.ts`.
+2. In `package.json`, write `"check": "orbel check"` and `"test": "orbel check test"`, and remove the scripts `format`, `types`,
+   `lint`, `guard` and `audit`.
+3. In `.githooks/pre-commit`, write `exec npx orbel check format types lint guard`, and in `.githooks/pre-push`,
+   `exec npm run check`.
+
+A step that your project added to its scripts does not run in `orbel check`: keep it in `check`, as
+`"check": "orbel check && node --run licenses"`.
+
 ## From 0.1.0-alpha.9 to 1.0.0
 
 Nothing to change in the code.
