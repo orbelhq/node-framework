@@ -39,12 +39,12 @@ export interface Precondition {
    * Checks the stored row as a `GET` shows it. The table calls it on the row that it holds:
    * `users.update(params.id, body, precondition.on(UserResponse))`.
    */
-  on<T>(output: Output<T>): Check<NoInfer<T>>;
+  readonly on: <T>(output: Output<T>) => Check<NoInfer<T>>;
   /**
    * Checks the version of a model that has one of its own, which a `versioned` output names. The write that follows
    * still has to refuse a version that changed in the meantime, as `UPDATE ... WHERE version = ?`.
    */
-  version(version: number | string): void;
+  readonly version: (version: number | string) => void;
 }
 
 /** What a route reads, already validated: only what its chain declares is there. */
