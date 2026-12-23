@@ -44,9 +44,10 @@ export const mysql: DatabaseDriver = {
   openForScripts: (url) => connect(url, { multipleStatements: true }),
   isConflict: (error) => conflicts.has((error as { readonly errno?: unknown }).errno),
   outageOf: (error) => outages.get((error as { readonly code?: unknown }).code),
-  // The lock is of the whole server: its name holds the one of the database.
+  // The lock is of the whole server: its name holds the one of the database. It waits for a year at most, as MariaDB
+  // refuses the -1 of MySQL, which waits without end.
   migrationLock: {
-    take: "SELECT GET_LOCK(LEFT(CONCAT('orbel.', DATABASE()), 64), -1)",
+    take: "SELECT GET_LOCK(LEFT(CONCAT('orbel.', DATABASE()), 64), 31536000)",
     release: "SELECT RELEASE_LOCK(LEFT(CONCAT('orbel.', DATABASE()), 64))",
   },
   keepsSchemaChanges: true,
