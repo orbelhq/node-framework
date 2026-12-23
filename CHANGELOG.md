@@ -5,6 +5,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.3] - 2026-12-23
+
 ### Added
 
 - `route.get('/users/{id:int}')`, `post`, `put`, `patch` and `delete` give a route, a value: a module returns the list of
@@ -21,7 +23,6 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - `@orbel/framework/eslint`: `export default project(import.meta.dirname);` is the whole `eslint.config.ts` of a project, with
   the limits of the code and what each file of a domain may use.
 - An `operationId` for each operation of the OpenAPI document.
-
 - `GET /ready` answers `200` while the database answers, and `503` otherwise: point the load balancer at it.
 - `APP_HOSTS`: the hosts that the API answers besides this computer, `421` to another. `/health` and `/ready` answer any.
 - `table.change(id, rule)`: a business rule gets the stored row, and gives the fields to change or refuses, while no other
