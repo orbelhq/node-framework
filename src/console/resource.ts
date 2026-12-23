@@ -64,7 +64,7 @@ export function migrationOf({ names, fields }: Resource, { columns }: DatabaseDr
 }
 
 /** The function of the routes of a resource, which a version lists. */
-export function routesOf({ variable }: Names): string {
+function routesOf({ variable }: Names): string {
   return `${variable}Routes`;
 }
 
