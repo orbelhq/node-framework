@@ -120,6 +120,9 @@ A `GET` has an `ETag`, and answers `304` to the client that already has it. For 
 const OrderResponse = versioned(z.object({ id: z.uuid(), total: z.int() }), (order) => order.version);
 ```
 
+The `200` of an action that shows this model has the tag too: after `POST /v1/orders/7/pay`, the `ETag` is the new version,
+`"2"`, which the client sends in the `If-Match` of its next change, without reading the order again.
+
 This tag says nothing of the fields: when a release shows other ones for the same version, a client keeps the old answer
 until the version changes.
 

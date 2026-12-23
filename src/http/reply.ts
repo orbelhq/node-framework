@@ -7,6 +7,7 @@ import {
   Accepted,
   type AnyContext,
   Created,
+  namesVersion,
   type Output,
   type Progress,
   Reply,
@@ -139,7 +140,7 @@ export class ReplyWriter {
     const body = envelope(returns, reply.value);
     const response = jsonResponse(body, reply.init);
 
-    return this.#showsResource(returns, context, reply.init)
+    return this.#hasTag(returns, context, reply.init)
       ? this.#revalidated(context, withTag(response, shownTag(returns, reply.value, body)))
       : response;
   }
@@ -153,18 +154,19 @@ export class ReplyWriter {
       : response;
   }
 
-  // Whether a success shows what a GET of the resource does, so that its tag is the one of the next GET.
-  #showsResource(returns: Output<unknown>, { request, url }: AnyContext, init: Reply<unknown>['init']): boolean {
+  // Whether the next If-Match can name the tag of a success: it shows what a GET of the resource does, or its version.
+  #hasTag(returns: Output<unknown>, { request, url }: AnyContext, init: Reply<unknown>['init']): boolean {
     if (this.#route.method === 'GET') {
       return init.status === 200;
     }
 
     const shown = this.#urlShown(url, init);
+    const isRead = shown !== undefined && this.#findRead(request, shown)?.contract.returns === returns;
 
-    return shown !== undefined && this.#findRead(request, shown)?.contract.returns === returns;
+    return isRead || namesVersion(this.#route, init.status);
   }
 
-  // Where the resource of a success is. The answer of an action or of a DELETE is no version of its path.
+  // Where the resource of a success is. The answer of an action or of a DELETE is no representation of its path.
   #urlShown(url: URL, init: Reply<unknown>['init']): URL | undefined {
     return init.status === 200 && changes.has(this.#route.method) ? url : urlCreated(url, init);
   }

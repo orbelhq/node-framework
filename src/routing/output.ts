@@ -53,7 +53,8 @@ export type Output<T> = z.ZodType<unknown, T> | PageOutput<T> | VersionedOutput<
  * A model that has a version of its own, such as an aggregate, whose `ETag` is this version, `"3"`, and not that of its
  * JSON: `const OrderResponse = versioned(z.object({ ... }), (order) => order.version)`. The schema may leave the
  * version out: only the model needs it, in its field `version`. Give the type of the model when its version has
- * another name: `(order: Order) => order.revision`.
+ * another name: `(order: Order) => order.revision`. The `200` of an action, such as
+ * `POST /orders/{id}/pay`, has this tag too: the client sends it in the `If-Match` of its next change.
  *
  * The tag is the version alone, so a release that shows other fields for the same version keeps it: a client that sends
  * it back gets a `304`, and keeps the old fields until the version changes.

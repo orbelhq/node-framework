@@ -139,6 +139,22 @@ test('the tag of a versioned value is its version', () => {
   expect(toResponse(route, contextWith({ 'If-None-Match': '"v4"' }), { id: 4 }).status).toBe(304);
 });
 
+test.each([
+  ['POST', { id: 4 }, '"v4"'],
+  ['DELETE', { id: 4 }, null],
+  ['PATCH', { id: 4 }, null],
+  ['POST', created({ id: 4 }, { location: '/elsewhere' }), null],
+  ['POST', new Reply({ id: 4 }, { status: 202 }), null],
+] as const)(
+  'without a GET of the same output, only an action has the version for tag: %s, %j',
+  (method, answer, tag) => {
+    const returns = versioned(User, ({ id }: z.infer<typeof User>) => `v${String(id)}`);
+    const route: Route = { ...show, method, contract: { returns: returns as never } };
+
+    expect(toResponse(route, contextWith({}, '/users/4/close'), answer).headers.get('ETag')).toBe(tag);
+  },
+);
+
 test('a 401 always has a challenge', () => {
   const [plain, basic] = [{}, { 'www-authenticate': 'Basic' }].map((headers) =>
     problemResponse(new Problem(401, 'Sign in.', { headers })).headers.get('WWW-Authenticate'),

@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { createConfig } from '../../src/config/index.ts';
 import { PreconditionFailed, PreconditionRequired } from '../../src/problem/index.ts';
-import { type Context, type Precondition, route, type RouteList } from '../../src/routing/index.ts';
+import { type Context, type Precondition, route, type RouteList, versioned } from '../../src/routing/index.ts';
 import { App } from '../../src/http/app.ts';
 import { Logger } from '../../src/log/index.ts';
 
@@ -34,6 +34,28 @@ function book(): never {
 }
 
 let writes = 0;
+
+const Order = versioned(
+  z.object({ status: z.string() }),
+  (order: { version: number; status: string }) => order.version,
+);
+
+function orders(): RouteList {
+  let order = { version: 1, status: 'placed' };
+
+  return [
+    route
+      .post('/orders/7/{action}')
+      .returns(Order)
+      .requirePrecondition()
+      .handle(({ params, precondition }) => {
+        precondition.version(order.version);
+        order = { version: order.version + 1, status: params.action };
+
+        return order;
+      }),
+  ];
+}
 
 function seats(): RouteList {
   return [
@@ -91,4 +113,18 @@ test('an error of a domain has the status that the project gives it', async () =
   const response = await send(app, '/v4/seats/7/book', { method: 'POST' });
 
   expect(await response.json()).toMatchObject({ status: 409, detail: 'Seat 7 is taken.' });
+});
+
+test('the tag of an action lets the next one through, without a read in between', async () => {
+  const app = newApp().version(5, orders);
+  const act = (action: string, tag: string): Promise<Response> =>
+    send(app, `/v5/orders/7/${action}`, { method: 'POST', headers: { 'If-Match': tag } });
+  const paid = await act('pay', '"1"');
+  const sent = await act('send', String(paid.headers.get('ETag')));
+
+  expect([paid, sent].map(({ status, headers }) => [status, headers.get('ETag')])).toEqual([
+    [200, '"2"'],
+    [200, '"3"'],
+  ]);
+  expect((await act('cancel', '"2"')).status).toBe(412);
 });

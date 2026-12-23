@@ -36,8 +36,9 @@ node:http → createListener (foundation/listener.ts, foundation/request.ts): a 
   9. call the handler               → what it returns, or a Reply, or a refusal that it throws; one that never compared the
                                       If-Match sent is a logged 500
  10. write the reply (http/reply.ts)→ the output by its schema, in {"data": ...}; 201 with Location for created, 202 for
-                                      accepted, 204 for none; the ETag of a GET and of a change, 304 for If-None-Match (http/etag.ts),
-                                      with the headers of the 200 that a cache keeps
+                                      accepted, 204 for none; the ETag of a GET, of a change, and of an
+                                      action (POST) that shows a model with a version; 304 for If-None-Match
+                                      (http/etag.ts), with the headers of the 200 that a cache keeps
 Any error (http/failure.ts)         → application/problem+json: a Problem as it says, an error of app.problems
                                       (http/problems.ts), a refusal of domain by its kind (409,
                                       404, 422), a database that is busy or down 503, any other one a logged 500. Its
