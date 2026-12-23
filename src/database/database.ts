@@ -25,7 +25,7 @@ function reasonOf({ message, code }: { readonly message?: string; readonly code?
 
 /** The SQL database of an API, at its `DATABASE_URL`. It connects with its first query. */
 export class Database {
-  /** Its queries, by Kysely: `queries.withTables<{ users: User }>()` types them. */
+  /** Its queries, by Kysely: `queries.$extendTables<{ users: User }>()` types them. */
   readonly queries: Queries;
   readonly driver: DatabaseDriver;
   readonly #url: string;

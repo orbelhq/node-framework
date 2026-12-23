@@ -2,6 +2,7 @@ import type { Config } from '../config/index.ts';
 import type { HeaderValues } from '../headers/index.ts';
 import type { App } from '../http/index.ts';
 import { testConfig } from './config.ts';
+import { renewDatabase } from './database.ts';
 
 interface Encoded {
   readonly type?: HeaderValues;
@@ -60,13 +61,20 @@ export function client(app: App): Client {
   return new Client(app);
 }
 
+// A server gives few connections: the API of the test before returns its own.
+let last: App | undefined;
+
 /**
  * A client of an API of its own, whose tables the migrations of the project just created:
- * `const calls = await testClient(api)`.
+ * `const calls = await testClient(api)`. On a server, each one erases the database of the tests, and closes the API of
+ * the one before.
  */
 export async function testClient(build: (config: Config) => App, settings: Partial<Config> = {}): Promise<Client> {
   const app = build(testConfig(settings));
 
+  await last?.close();
+  last = app;
+  await renewDatabase(app.database.driver, app.config.databaseUrl);
   await app.database.migrate();
 
   return new Client(app);

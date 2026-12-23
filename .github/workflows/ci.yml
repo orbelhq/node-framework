@@ -72,7 +72,7 @@ jobs:
       - name: Install the pinned tools
         run: bun install --frozen-lockfile
 
-      # SQLite runs in the job Check; these tests reach a real server, on Node.js.
+      # SQLite runs in the job Check, on Bun; these tests run on Node.js, and make the database orbel_test.
       - name: PostgreSQL
         run: bun run servers
         env:
@@ -81,7 +81,25 @@ jobs:
       - name: MySQL
         run: bun run servers
         env:
-          DATABASE_URL: mysql://orbel:orbel@127.0.0.1:3306/orbel?allowPublicKeyRetrieval=true
+          DATABASE_URL: mysql://root:orbel@127.0.0.1:3306/orbel?allowPublicKeyRetrieval=true
+
+  duplication:
+    name: Duplication
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # jscpd and its dependencies come from tools/jscpd/package-lock.json, checked against their integrity hashes.
+      - name: Install jscpd from its lockfile
+        run: npm ci --prefix tools/jscpd --ignore-scripts --no-audit --no-fund
+
+      - name: No duplicated code in src
+        run: >-
+          tools/jscpd/node_modules/.bin/jscpd src
+          --min-lines 5 --min-tokens 70 --exit-code 1 --no-tips --reporters console
 
   single-commit:
     name: Single commit

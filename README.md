@@ -90,7 +90,7 @@ What a route reads and answers is written once: it validates the input, types th
 | Database    | SQLite in a file without any setup, PostgreSQL or MySQL by `DATABASE_URL`, `.sql` migrations, and Kysely            |
 | Compression | gzip for a JSON or text response from 1 KB, when the client accepts it                                              |
 | Middlewares | `cors({ origins })`, `throttle({ requests, seconds })`, and your own functions                                      |
-| Files       | `.body(z.object({ photo: z.file().mime(['image/png']) }))`, kept by `app.uploads.store(photo, 'avatars')`           |
+| Files       | `.body(z.object({ photo: z.file().mime(['image/png']) }))`, kept by `app.uploads`: `store`, `locate`, `delete`      |
 | Sessions    | `app.sessions(Account)`: Bearer tokens stored as hashes, or a cookie with a CSRF token for a browser; typed values  |
 | Cache       | `app.cache.remember('rates', 60, fetchRates)`, in files of `storage/cache` that every process of the machine shares |
 | OpenAPI     | The 3.1 document, on `/openapi.json`, and a page to try the routes on `/docs`, with `APP_DEBUG=true`                |

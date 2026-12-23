@@ -1,6 +1,5 @@
 import { z } from 'zod';
 
-import type { SessionStore } from '../cache/index.ts';
 import { check, FieldsReader, messageOf, objectSchemaOf } from '../validation/index.ts';
 import { levels, Logger } from './logger.ts';
 import { TrustedProxies } from './proxies.ts';
@@ -34,8 +33,6 @@ export interface Config {
   readonly sessionLifetime: number;
   /** Lets a browser send its session in a cookie: a request that changes something then needs `X-CSRF-Token`. */
   readonly sessionCookie: boolean;
-  /** Keeps the sessions instead of the cache. Several machines need one that they share, such as Redis. */
-  readonly sessionStore?: SessionStore;
   readonly logger: Logger;
   readonly trustedProxies: TrustedProxies;
 }

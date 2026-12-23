@@ -1,11 +1,11 @@
 import type { z } from 'zod';
 
-import { Cache } from '../cache/index.ts';
+import { Cache, type SessionStore } from '../cache/index.ts';
 import type { Config } from '../config/index.ts';
 import { Database, type DatabaseDriver } from '../database/index.ts';
 import { docsPage, docsScript } from '../docs/index.ts';
 import { Uploads } from '../files/index.ts';
-import { McpServer, RouteTools } from '../mcp/index.ts';
+import { type McpServer, RouteTools } from '../mcp/index.ts';
 import { openApiDocument } from '../openapi/index.ts';
 import { Problem } from '../problem/index.ts';
 import {
@@ -27,10 +27,10 @@ import { compress } from './compress.ts';
 import { ContextReader } from './context.ts';
 import { answerError, outageProblem } from './failure.ts';
 import { addDefaultHeaders, requestId } from './headers.ts';
-import { answerMcp } from './mcp.ts';
+import { answerMcp, mcpServer } from './mcp.ts';
 import { healthy, readiness } from './probes.ts';
 import { toResponse, uncached } from './reply.ts';
-import { type Deprecation, Version, versionedPath } from './version.ts';
+import { checkVersion, type Deprecation, Version, versionedPath } from './version.ts';
 
 /** A request whose route is found. */
 interface RoutedExchange extends Exchange {
@@ -66,6 +66,7 @@ export class App {
   readonly #receiver = this.#link((exchange) => this.#answer(exchange));
   readonly #mcpServer: McpServer<Exchange>;
   #entry = this.#dispatcher;
+  #sessionStore: SessionStore;
 
   /** Builds an API with its settings, and the drivers of the databases it uses besides SQLite. */
   constructor(config: Config, drivers: readonly DatabaseDriver[] = []) {
@@ -73,8 +74,9 @@ export class App {
     this.database = new Database(config.databaseUrl, drivers, config.databaseMaxConnections);
     this.storage = new Storage(this.database);
     this.cache = new Cache(config.cachePath);
+    this.#sessionStore = this.cache;
     this.uploads = new Uploads(config.uploadPath);
-    this.#mcpServer = new McpServer({ name: config.name, version: config.version }, this.#tools);
+    this.#mcpServer = mcpServer(config, this.#tools);
     this.#entryPoints = new Map([
       ['/health', healthy],
       ['/ready', (exchange) => readiness(config, exchange, this.open.bind(this))],
@@ -91,13 +93,23 @@ export class App {
   }
 
   /**
-   * The sessions of the API, that hold the values of a schema: `app.sessions(z.object({ account: z.int() }))`. Two
-   * kinds of session say theirs in their values: `z.object({ kind: z.literal('admin'), account: z.int() })`.
+   * The sessions of the API, that hold the values of a schema: `app.sessions(z.object({ name: z.string() }))`. Two
+   * kinds of session say theirs in their values, as `kind: z.literal('admin')`.
    */
   sessions<T>(values: z.ZodType<T>): Sessions<T> {
-    const { sessionStore: store = this.cache, sessionLifetime: lifetime, sessionCookie: acceptsCookie } = this.config;
+    const { sessionLifetime: lifetime, sessionCookie: acceptsCookie } = this.config;
 
-    return new Sessions(values, { store, lifetime, acceptsCookie });
+    return new Sessions(values, { store: this.#sessionStore, lifetime, acceptsCookie });
+  }
+
+  /**
+   * Keeps the sessions in a store that several machines share, instead of the cache:
+   * `app.sessionStore(new DatabaseSessions(app.database))`. Call it before the versions, whose routes open sessions.
+   */
+  sessionStore(store: SessionStore): this {
+    this.#sessionStore = store;
+
+    return this;
   }
 
   /** Every route, in the order of declaration. */
@@ -261,16 +273,6 @@ export class App {
   /** Closes the database, once the last request is answered. */
   close(): Promise<void> {
     return this.database.close();
-  }
-}
-
-function checkVersion(number: number, versions: ReadonlyMap<number, Version>): void {
-  if (!/^[1-9]\d*$/.test(String(number))) {
-    throw new TypeError(`The version ${String(number)} is not a whole number from 1.`);
-  }
-
-  if (versions.has(number)) {
-    throw new TypeError(`The version ${String(number)} is declared twice.`);
   }
 }
 

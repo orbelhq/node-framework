@@ -16,7 +16,7 @@ export class Storage {
 
   /**
    * The queries of the project, by Kysely, that no table writes. Those of a transaction are part of it:
-   * `queries.withTables<{ users: User }>()` types them.
+   * `queries.$extendTables<{ users: User }>()` types them.
    */
   get queries(): Queries {
     return this.#database.queries;

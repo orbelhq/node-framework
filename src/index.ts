@@ -32,5 +32,5 @@ export {
   type RouteBuilder,
   type RouteList,
 } from './routing/index.ts';
-export { type Session, Sessions } from './sessions/index.ts';
+export { DatabaseSessions, type Session, Sessions } from './sessions/index.ts';
 export { run } from './server/index.ts';

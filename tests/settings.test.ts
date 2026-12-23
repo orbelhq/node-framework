@@ -59,7 +59,7 @@ test('package.json runs every step of the check', () => {
     guard: 'sh scripts/guard.sh',
     test: 'bun test',
     audit: 'bun audit',
-    servers: 'node --test servers/storage.ts',
+    servers: 'node --test servers/*.ts',
     prepare: 'git config core.hooksPath .githooks',
   });
 });

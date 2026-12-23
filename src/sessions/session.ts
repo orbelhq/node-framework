@@ -4,10 +4,13 @@ import { createHmac } from 'node:crypto';
 export class Session<T> {
   // Private: a session written in a log does not give its token away.
   readonly #token: string;
+  /** What names the user for ever, such as an id: `sessions.endAll(session.account)` ends all of theirs. */
+  readonly account: string;
   readonly values: T;
 
-  constructor(token: string, values: T) {
+  constructor(token: string, account: string, values: T) {
     this.#token = token;
+    this.account = account;
     this.values = values;
   }
 

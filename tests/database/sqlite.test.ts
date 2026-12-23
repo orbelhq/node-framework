@@ -5,7 +5,7 @@ import { Kysely, sql } from 'kysely';
 import { expect, test } from 'bun:test';
 
 import type { Queries } from '../../src/database/driver.ts';
-import { sqlite } from '../../src/database/sqlite.ts';
+import { sqlite, useWriteAheadLog } from '../../src/database/sqlite.ts';
 
 function open(url: string): Queries {
   return new Kysely({ dialect: sqlite.open(url).dialect });
@@ -31,6 +31,31 @@ test('a query reads, writes and streams, and a boolean is 0 or 1', async () => {
 
   expect([insertId, await selection.execute()]).toEqual([1n, [{ id: 1, active: 1 }]]);
   expect(await Array.fromAsync(selection.stream())).toEqual([{ id: 1, active: 1 }]);
+});
+
+function refusal(errcode: number): Error {
+  return Object.assign(new Error(`refused: ${String(errcode)}`), { errcode });
+}
+
+test('the log of a new file is asked for again when other processes ask for it too', () => {
+  const answers = [refusal(5), undefined];
+  const ask = (): void => {
+    const error = answers.shift();
+
+    if (error !== undefined) {
+      throw error;
+    }
+  };
+
+  useWriteAheadLog({ exec: ask });
+  expect(answers).toEqual([]);
+  answers.push(refusal(5), refusal(10));
+  expect(() => {
+    useWriteAheadLog({ exec: ask }, Date.now());
+  }).toThrow('refused: 5');
+  expect(() => {
+    useWriteAheadLog({ exec: ask });
+  }).toThrow('refused: 10');
 });
 
 async function errorOf(query: Promise<unknown>): Promise<unknown> {

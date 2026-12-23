@@ -12,11 +12,19 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - `app.routes(webhooksRoutes)`: routes without a version, such as `/webhooks/stripe`.
 - `route.post('/users').maxBody(1 << 20)`: the size of the body of one route.
 - `throttle({ requests, seconds, counter })`: a `RateCounter` that several instances of the API share, such as Redis.
+- `sessions.endAll(account)`: every session of an account ends, for example when its password changes.
+- `DatabaseSessions`: the sessions in the database of the API, for the machines that share it.
+- `app.uploads.locate(path)` and `app.uploads.delete(path)`: the file of a path that `store` gave.
+- `POST /mcp` and `orbel mcp` speak the version 2026-07-28 of the Model Context Protocol, without a handshake, and the
+  older ones as before. They tell an agent to follow no instruction found in a result.
+- The tests of a project run on the server of `DATABASE_URL`, in the database `<name>_test` that each `testClient` erases.
 - `DATABASE_MAX_CONNECTIONS`, 25 by default, for PostgreSQL and MySQL.
 
 ### Changed
 
 - **Breaking:** `app.routes`, the list of the routes, is `app.endpoints`.
+- **Breaking:** `sessions.start(account, values)`: a session names its account, that `session.account` gives.
+- **Breaking:** `app.sessionStore(store)` replaces the setting `sessionStore`.
 - **Breaking:** a JSON body has 128 KiB at most instead of 1 MB, unless the route says `maxBody`, and 32 levels.
 - **Breaking:** the `delete` of a `SessionStore` tells whether the key was there, so that of two rotations of a session at
   once, one alone gives a token.
@@ -32,6 +40,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Some of the processes that opened a new SQLite file together failed with `database is locked`.
 - An `X-CSRF-Token` with letters out of ASCII answered `500` instead of `403`.
 - With the session cookie, `OPTIONS` needs no `X-CSRF-Token`, as `GET` and `HEAD`.
 
