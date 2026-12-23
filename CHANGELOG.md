@@ -14,6 +14,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `app.sessionStore(store)` throws a `TypeError` once `app.sessions()` was called: the sessions that were already open
+  stayed in the cache, without a word.
+- The lines of a list of routes no longer count in the 20 of its function, when a function typed `RouteList` returns it and
+  no function is written in it. `orbel make resource` writes the routes of a domain in one list.
 - A query is read as in the other languages of Orbel: a number is written as in JSON (`1e3`, but not `01`), a boolean is
   `true` or `false`, and the last value of a repeated key counts, unless the field is a list.
 - `page` and `per_page` are checked before the query of the route.

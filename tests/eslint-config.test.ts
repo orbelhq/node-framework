@@ -52,7 +52,7 @@ test.each(presetRules)('%s, turned on by a preset, stays an error', (rule) => {
 const pinnedRules: Record<string, unknown> = {
   complexity: [2, { max: 5 }],
   'max-statements': [2, { max: 12 }],
-  'max-lines-per-function': [2, { max: 20, skipBlankLines: false, skipComments: false, IIFEs: true }],
+  'orbel/max-lines-per-function': [2, { max: 20 }],
   'max-depth': [2, { max: 2 }],
   'max-lines': [2, { max: 300, skipBlankLines: false, skipComments: false }],
   'max-len': [2, { code: 120 }],

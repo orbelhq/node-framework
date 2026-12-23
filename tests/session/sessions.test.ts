@@ -222,3 +222,11 @@ test('an API that does not accept the cookie ignores it', async () => {
 
   expect((await client(app).get('/v1/me', { Cookie: `__Host-orbel_session=${session.token}` })).status).toBe(401);
 });
+
+test('a store that comes after the sessions is refused, as they would stay in the cache', () => {
+  const app = new App(testConfig()).sessionStore(new MemoryStore());
+
+  app.version(1, () => accountRoutes(app.sessions(Account)));
+
+  expect(() => app.sessionStore(new MemoryStore())).toThrow(TypeError);
+});
