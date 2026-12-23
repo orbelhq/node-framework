@@ -118,13 +118,17 @@ function successOf(route: Route): JsonSchema {
 }
 
 // The problems that the contract itself makes possible; `default` stands for any other one.
-function problemsOf({ path, contract: { query, body, returns, session, precondition } }: Route): JsonSchema {
+function problemsOf({
+  path,
+  contract: { query, body, returns, session, precondition, idempotent },
+}: Route): JsonSchema {
   const possible = [
-    { status: 400, reason: body ?? returns instanceof PageOutput },
+    { status: 400, reason: idempotent ?? body ?? returns instanceof PageOutput },
     { status: 401, reason: session },
     { status: 404, reason: path.includes('{') },
+    { status: 409, reason: idempotent },
     { status: 412, reason: precondition },
-    { status: 422, reason: query ?? body },
+    { status: 422, reason: idempotent ?? query ?? body },
     { status: 428, reason: precondition === 'required' },
   ];
   const statuses = possible.filter(({ reason }) => Boolean(reason)).map(({ status }) => String(status));

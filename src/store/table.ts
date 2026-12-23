@@ -123,17 +123,16 @@ export class Table<T extends Model, Input = T> {
    * refuse. Of two requests at once, the second gets what the first stored. The rule may run no query.
    */
   change(id: T['id'], rule: (stored: T) => Changes<Input>): Promise<T> {
-    return this.#retried(() => this.#rows.locked(id, (rows) => this.#change(rows, id, rule)));
+    return this.#retried(() => this.#rows.locked(id, () => this.#change(id, rule)));
   }
 
   /** Removes the row of the id, once `check` accepts it. Throws a `MissingRowError` when there is none. */
   delete(id: T['id'], check?: Check<T>): Promise<void> {
-    return this.#rows.locked(id, async (rows) => {
-      const [row] = await rows.find([id]);
-      const stored = this.#present(id, row);
+    return this.#rows.locked(id, async () => {
+      const stored = await this.find(id);
 
       check?.(stored);
-      await rows.delete(id);
+      await this.#rows.delete(id);
     });
   }
 
@@ -153,25 +152,24 @@ export class Table<T extends Model, Input = T> {
   }
 
   async #insert(values: Fields): Promise<T> {
-    await this.#checkUnique(this.#rows, values);
+    await this.#checkUnique(values);
 
     return this.#toModel(await this.#rows.insert(values));
   }
 
-  async #change(rows: Rows, id: RowId, rule: (stored: T) => Changes<Input>): Promise<T> {
-    const [row] = await rows.find([id]);
-    const changes = this.#sentOf(rule(this.#present(id, row)));
+  async #change(id: T['id'], rule: (stored: T) => Changes<Input>): Promise<T> {
+    const changes = this.#sentOf(rule(await this.find(id)));
 
-    await this.#checkUnique(rows, changes, id);
+    await this.#checkUnique(changes, id);
 
-    return this.#toModel(await rows.update(id, changes));
+    return this.#toModel(await this.#rows.update(id, changes));
   }
 
-  async #checkUnique(rows: Rows, values: Fields, id?: RowId): Promise<void> {
+  async #checkUnique(values: Fields, id?: RowId): Promise<void> {
     const given = ['id', ...this.#model.unique].filter((field) => (values[field] ?? null) !== null);
 
     for (const field of given) {
-      await checkFree(rows, { [field]: values[field] }, id);
+      await checkFree(this.#rows, { [field]: values[field] }, id);
     }
   }
 

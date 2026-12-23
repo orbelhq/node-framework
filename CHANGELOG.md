@@ -5,6 +5,20 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Experimental:** `.idempotent()` runs a `POST` or a `PATCH` once per `Idempotency-Key`, whose answer is kept in the
+  transaction of its writes for `IDEMPOTENCY_LIFETIME` seconds, a day by default. A missing key answers `400`, a request
+  that still runs `409`, a key that came with another request `422`; a `5xx` is never kept.
+- `orbel cache prune` and `app.prune()` delete the expired entries of the cache and the expired idempotency keys. A
+  running API does it every hour.
+
+### Changed
+
+- **Breaking:** the work of `app.storage.transaction(async () => { ... })` receives no storage any more. Every table and
+  query of the API is part of the transaction there, those of a service that was made before it included. Remove the
+  parameter, and use the tables that you already have.
+
 ## [0.1.0-alpha.4] - 2026-12-23
 
 ### Added

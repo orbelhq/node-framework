@@ -18,6 +18,12 @@ test('a route that checks If-Match reads it, and says when it must be sent', () 
   expect(sentHeaders(routeOf('PUT', { precondition: 'required' }))).toMatchObject([{ required: true }]);
 });
 
+test('an idempotent route needs a key', () => {
+  expect(sentHeaders(routeOf('POST', { idempotent: true }))).toMatchObject([
+    { name: 'Idempotency-Key', in: 'header', required: true },
+  ]);
+});
+
 test.each([
   ['a GET', routeOf('GET', { returns }), ['ETag']],
   ['a change', routeOf('PATCH', { returns }), ['ETag']],

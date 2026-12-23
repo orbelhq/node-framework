@@ -91,6 +91,8 @@ export interface Contract {
   readonly session?: Authenticator<unknown>;
   /** Whether the handler checks `If-Match`, and whether a request must send it. */
   readonly precondition?: 'optional' | 'required';
+  /** Whether a request sends an `Idempotency-Key`, so that the handler runs once for all that have the same. */
+  readonly idempotent?: boolean;
   /** What each header of a success says, by name, in the OpenAPI document. */
   readonly headers?: Readonly<Record<string, string>>;
   /** Lets an AI agent call the route, as a tool of `POST /mcp`: expose only what an agent should be able to do. */
@@ -149,6 +151,11 @@ export interface Route {
 const contradictions: readonly (readonly [is: (method: Method, contract: Contract) => boolean, reason: string])[] = [
   [(method, { precondition }) => method === 'GET' && precondition !== undefined, 'only a write checks If-Match'],
   [(_method, { precondition, mcp }) => precondition === 'required' && mcp === true, 'an AI agent sends no If-Match'],
+  [
+    (method, { idempotent }) => idempotent === true && method !== 'POST' && method !== 'PATCH',
+    'only a POST or a PATCH is idempotent by a key: HTTP says so of the others',
+  ],
+  [(_method, { idempotent, mcp }) => idempotent === true && mcp === true, 'an AI agent sends no Idempotency-Key'],
 ];
 
 /** Throws when two parts of the contract of a route contradict each other. */

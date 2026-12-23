@@ -13,18 +13,25 @@ export interface HeaderParameter extends JsonSchema {
 const text = { type: 'string' };
 
 /** The headers that a route reads. */
-export function sentHeaders({ contract: { precondition } }: Route): readonly HeaderParameter[] {
-  return precondition === undefined
-    ? []
-    : [
-        {
-          name: 'If-Match',
-          in: 'header',
-          required: precondition === 'required',
-          description: 'The ETag of the version that the client read: 412 when it is no longer the current one.',
-          schema: text,
-        },
-      ];
+export function sentHeaders({ contract: { precondition, idempotent = false } }: Route): readonly HeaderParameter[] {
+  const headers = [
+    {
+      isRead: precondition !== undefined,
+      name: 'If-Match',
+      required: precondition === 'required',
+      description: 'The ETag of the version that the client read: 412 when it is no longer the current one.',
+    },
+    {
+      isRead: idempotent,
+      name: 'Idempotency-Key',
+      required: true,
+      description: 'A new UUID, and the same one to send this request again: it runs once.',
+    },
+  ];
+
+  return headers
+    .filter(({ isRead }) => isRead)
+    .map(({ name, required, description }) => ({ name, in: 'header', required, description, schema: text }));
 }
 
 // The success of a GET, of a change and of a creation names a version. That of an action or of a DELETE does not.

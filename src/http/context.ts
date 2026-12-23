@@ -1,3 +1,4 @@
+import { checkKey } from '../idempotency/index.ts';
 import { type AnyContext, type Exchange, type Input, PageOutput, type Route } from '../routing/index.ts';
 import { BodyReader, QueryReader, readPage } from './input.ts';
 import { readPrecondition } from './precondition.ts';
@@ -21,6 +22,8 @@ export class ContextReader {
     const { request } = exchange;
     const session = await this.#route.contract.session?.authenticate(request);
     const precondition = readPrecondition(this.#route, request);
+
+    checkKey(this.#route, request);
 
     return {
       ...exchange,

@@ -1,0 +1,119 @@
+import { beforeEach, expect, test } from 'bun:test';
+import { sql } from 'kysely';
+
+import { Database, type DatabaseDriver } from '../../src/database/index.ts';
+import { sqlite } from '../../src/database/sqlite.ts';
+import type { Attempt } from '../../src/idempotency/attempt.ts';
+import { IdempotencyKeys } from '../../src/idempotency/keys.ts';
+
+let database = new Database('sqlite::memory:');
+let keys = new IdempotencyKeys(database, 60);
+
+async function createTables({ queries }: Database): Promise<void> {
+  await sql`CREATE TABLE idempotency_keys (id VARCHAR(64) PRIMARY KEY, fingerprint VARCHAR(64) NOT NULL,
+    owner VARCHAR(32) NOT NULL, response TEXT NOT NULL, expires_at BIGINT NOT NULL)`.execute(queries);
+  await sql`CREATE TABLE orders (id INTEGER PRIMARY KEY)`.execute(queries);
+}
+
+beforeEach(async () => {
+  database = new Database('sqlite::memory:');
+  keys = new IdempotencyKeys(database, 60);
+  await createTables(database);
+});
+
+function attempt(owner: string, fingerprint = 'f'): Attempt {
+  return { id: 'k', fingerprint, owner };
+}
+
+// Writes an order, then answers with this status.
+function ordering(status: number): () => Promise<Response> {
+  return async () => {
+    await sql`INSERT INTO orders DEFAULT VALUES`.execute(database.queries);
+
+    return new Response('ordered', { status });
+  };
+}
+
+async function count(table: string): Promise<number> {
+  const { rows } = await sql<{ n: number }>`SELECT count(*) AS n FROM ${sql.table(table)}`.execute(database.queries);
+
+  return Number(rows[0]?.n);
+}
+
+test('the work of a key runs once, and its answer is given again', async () => {
+  for (const owner of ['a', 'b']) {
+    const answer = await keys.answer(attempt(owner), ordering(201));
+
+    expect([answer.status, await answer.text()]).toEqual([201, 'ordered']);
+  }
+
+  expect(await count('orders')).toBe(1);
+  await expect(keys.answer(attempt('c', 'g'), ordering(201))).rejects.toMatchObject({ status: 422 });
+});
+
+test('an error of the server writes nothing, and the key serves again', async () => {
+  expect((await keys.answer(attempt('a'), ordering(500))).status).toBe(500);
+  expect([await count('orders'), await count('idempotency_keys')]).toEqual([0, 0]);
+
+  const failing = keys.answer(attempt('b'), async () => {
+    await ordering(201)();
+    throw new Error('stopped');
+  });
+
+  await expect(failing).rejects.toThrow('stopped');
+  expect([await count('orders'), await count('idempotency_keys')]).toEqual([0, 0]);
+  expect((await keys.answer(attempt('c'), ordering(201))).status).toBe(201);
+});
+
+test('a key is taken while its request runs, until the end of its lease', async () => {
+  const claim = (expires: number) =>
+    sql`INSERT INTO idempotency_keys VALUES ('k', 'f', 'other', '', ${expires})`.execute(database.queries);
+  const now = Math.floor(Date.now() / 1000);
+
+  await claim(now + 60);
+  await expect(keys.answer(attempt('a'), ordering(201))).rejects.toMatchObject({
+    status: 409,
+    headers: { 'Retry-After': '1' },
+  });
+  await sql`UPDATE idempotency_keys SET expires_at = ${now}`.execute(database.queries);
+  expect((await keys.answer(attempt('a'), ordering(201))).status).toBe(201);
+});
+
+test.each([
+  ['before the transaction', 'AFTER INSERT ON idempotency_keys BEGIN UPDATE idempotency_keys SET expires_at = 0; END'],
+  ['to another attempt', 'BEFORE UPDATE ON idempotency_keys BEGIN SELECT RAISE(IGNORE); END'],
+])('a key lost %s is refused, and its work does not run', async (_case, body) => {
+  await sql.raw(`CREATE TRIGGER lost ${body}`).execute(database.queries);
+  await expect(keys.answer(attempt('a'), ordering(201))).rejects.toMatchObject({ status: 409 });
+  expect(await count('orders')).toBe(0);
+});
+
+test('a key that cannot be given back hides no error of its request', async () => {
+  await sql`CREATE TRIGGER kept BEFORE DELETE ON idempotency_keys BEGIN SELECT RAISE(ABORT, 'full'); END`.execute(
+    database.queries,
+  );
+
+  await expect(keys.answer(attempt('a'), () => Promise.reject(new Error('stopped')))).rejects.toThrow('stopped');
+  expect(await count('idempotency_keys')).toBe(1);
+});
+
+test('MySQL leaves the row of another attempt its own way', async () => {
+  const like: DatabaseDriver = { ...sqlite, name: 'mysql', schemes: ['like'], open: () => sqlite.open('sqlite:') };
+  const mysql = new Database('like:', [like]);
+
+  await createTables(mysql);
+
+  const taking = new IdempotencyKeys(mysql, 60).answer(attempt('a'), ordering(201));
+
+  // The server of `bun run servers` runs it: SQLite only shows that it is another statement.
+  await expect(taking).rejects.toThrow('near "duplicate": syntax error');
+});
+
+test('the expired keys leave alone', async () => {
+  const past = new IdempotencyKeys(database, -1);
+
+  await past.answer(attempt('a'), ordering(201));
+  await keys.answer({ ...attempt('b'), id: 'live' }, ordering(201));
+  await keys.deleteExpired();
+  expect(await count('idempotency_keys')).toBe(1);
+});

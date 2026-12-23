@@ -93,3 +93,10 @@ test('a write that requires If-Match says it, and the refusals that follow', () 
     responses: { 200: { headers: { ETag: {} } }, 412: problem, 428: problem },
   });
 });
+
+test('an idempotent route says the refusals of its key', () => {
+  expect(operationOf({ method: 'POST', path: '/v1/payments', contract: { idempotent: true } })).toMatchObject({
+    parameters: [{ name: 'Idempotency-Key', in: 'header', required: true }],
+    responses: { 400: problem, 409: problem, 422: problem },
+  });
+});

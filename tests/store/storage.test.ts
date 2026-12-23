@@ -34,11 +34,11 @@ function tagsOf(storage: Storage): Table<z.infer<typeof Tag>> {
 test('a transaction stores its changes together, those of a query and of a held row included', async () => {
   const storage = await openTags();
 
-  const id = await storage.transaction(async (stored) => {
-    const tag = await tagsOf(stored).create(jazz);
+  const id = await storage.transaction(async () => {
+    const tag = await tagsOf(storage).create(jazz);
 
-    await tagsOf(stored).change(tag.id, ({ names }) => ({ names: [...names, 'live'] }));
-    await sql`INSERT INTO tags (id, names) VALUES (9, '[]')`.execute(stored.queries);
+    await tagsOf(storage).change(tag.id, ({ names }) => ({ names: [...names, 'live'] }));
+    await sql`INSERT INTO tags (id, names) VALUES (9, '[]')`.execute(storage.queries);
 
     return tag.id;
   });
@@ -50,9 +50,9 @@ test('a transaction stores its changes together, those of a query and of a held 
 test('a transaction that throws stores nothing, nor the one inside it', async () => {
   const storage = await openTags();
 
-  const refused = storage.transaction(async (outer) => {
-    await tagsOf(outer).create(jazz);
-    await outer.transaction((inner) => tagsOf(inner).create(jazz));
+  const refused = storage.transaction(async () => {
+    await tagsOf(storage).create(jazz);
+    await storage.transaction(() => tagsOf(storage).create(jazz));
     throw new Error('sold out');
   });
 

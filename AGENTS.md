@@ -20,7 +20,7 @@ npm). Application code never lives here: it lives in a project started from the 
 `bun audit`. CI runs the same command. `bun install` installs the git hooks: the fast checks before each commit,
 `bun run check` before each push. Bun is the toolchain (pinned in `packageManager`); the code runs on Node.js
 (`engines`). A task is finished only when `bun run check` passes; a step you could not run is reported as not run,
-with its cause, never as passed. A change of `server`, `sessions`, `store`, `database`, `postgres` or `mysql` also runs
+with its cause, never as passed. A change of `server`, `sessions`, `idempotency`, `store`, `database`, `postgres` or `mysql` also runs
 `bun run servers` on both servers, as the CI job `Database servers` does. The CI job `Duplication` refuses duplicated code
 in `src/`.
 
@@ -96,29 +96,30 @@ says where each one keeps each concept.
   folders: ESLint refuses it. Modules are flat; a dependency between two modules goes one way only (review).
 - Each module depends only on the ones above it, `domain`, `problem`, `headers` and `files` on none:
 
-  | Module              | Holds                                                                                         |
-  | ------------------- | --------------------------------------------------------------------------------------------- |
-  | `domain`            | The refusals of a business rule, that name no status                                          |
-  | `problem`           | The errors that a client may read (RFC 9457)                                                  |
-  | `headers`           | The headers set on a response, the tags of its encodings                                      |
-  | `files`             | The files that only the user of the process reads, written whole, and those that clients send |
-  | `cache`             | The results of slow work, in files that the processes of a machine share                      |
-  | `validation`        | What Zod does not say: the sentences of the errors, the JSON Schema of a route, typed texts   |
-  | `config`            | The settings of the environment, the log, the trusted proxies                                 |
-  | `database`          | The SQL database: its queries (Kysely), its migrations, SQLite, and what a driver gives       |
-  | `postgres`, `mysql` | The drivers of these databases, that a project gives to its `App`                             |
-  | `store`             | The tables of the models, their pages and their rules                                         |
-  | `routing`           | The routes and their groups, their typed context, and the tree that finds a route             |
-  | `middleware`        | CORS and the limit of requests                                                                |
-  | `sessions`          | The sessions, by Bearer token or by cookie, kept in the cache, the database or another store  |
-  | `openapi`           | The OpenAPI 3.1 document of the routes                                                        |
-  | `mcp`               | The Model Context Protocol, and the routes as tools for AI agents                             |
-  | `docs`              | The page that shows the routes to a developer, and sends requests to them                     |
-  | `http`              | `App`: a `Request` goes in, a `Response` comes out; input, `ETag`, gzip, errors and versions  |
-  | `server`            | The application behind `node:http`, until a signal stops it                                   |
-  | `testing`           | A client without a server, and the settings of an API under test                              |
-  | `eslint`            | The limits of the code, for this repository and for the projects, and the roles of a domain   |
-  | `console`           | The command `orbel` of a project: it describes, checks, serves and writes the API             |
+  | Module              | Holds                                                                                          |
+  | ------------------- | ---------------------------------------------------------------------------------------------- |
+  | `domain`            | The refusals of a business rule, that name no status                                           |
+  | `problem`           | The errors that a client may read (RFC 9457)                                                   |
+  | `headers`           | The headers set on a response, the tags of its encodings                                       |
+  | `files`             | The files that only the user of the process reads, written whole, and those that clients send  |
+  | `cache`             | The results of slow work, in files that the processes of a machine share                       |
+  | `validation`        | What Zod does not say: the sentences of the errors, the JSON Schema of a route, typed texts    |
+  | `config`            | The settings of the environment, the log, the trusted proxies                                  |
+  | `database`          | The SQL database: its queries (Kysely), its migrations, SQLite, and what a driver gives        |
+  | `postgres`, `mysql` | The drivers of these databases, that a project gives to its `App`                              |
+  | `store`             | The tables of the models, their pages and their rules                                          |
+  | `routing`           | The routes and their groups, their typed context, and the tree that finds a route              |
+  | `middleware`        | CORS and the limit of requests                                                                 |
+  | `sessions`          | The sessions, by Bearer token or by cookie, kept in the cache, the database or another store   |
+  | `idempotency`       | The answers of the requests with an `Idempotency-Key`, kept in the transaction of their writes |
+  | `openapi`           | The OpenAPI 3.1 document of the routes                                                         |
+  | `mcp`               | The Model Context Protocol, and the routes as tools for AI agents                              |
+  | `docs`              | The page that shows the routes to a developer, and sends requests to them                      |
+  | `http`              | `App`: a `Request` goes in, a `Response` comes out; input, `ETag`, gzip, errors and versions   |
+  | `server`            | The application behind `node:http`, until a signal stops it                                    |
+  | `testing`           | A client without a server, and the settings of an API under test                               |
+  | `eslint`            | The limits of the code, for this repository and for the projects, and the roles of a domain    |
+  | `console`           | The command `orbel` of a project: it describes, checks, serves and writes the API              |
 
 - Projects import `@orbel/framework`, `/store`, `/database`, `/postgres`, `/mysql`, `/testing`, `/eslint` and
   `/console` (`exports` of `package.json`). The package
