@@ -1,18 +1,16 @@
 import { expect, test } from 'bun:test';
 import { z } from 'zod';
 
-import { JsonTables } from '../../src/store/json.ts';
+import { Database } from '../../src/database/index.ts';
 import { Storage } from '../../src/store/storage.ts';
 
-const Tag = z.object({ id: z.int() });
-const storage = new Storage(new JsonTables('none'));
+const Tag = z.object({ id: z.int(), names: z.array(z.string()) });
 
-test.each(['Users', 'order-lines', '../users', '', '1a', 'a_'])('%p is no name of a table', (name) => {
-  const open = (): unknown => storage.table(name, Tag);
+test('a table reads and writes the fields of its model', async () => {
+  const database = new Database('sqlite::memory:');
 
-  expect(open).toThrow('write it as order_lines');
-});
+  await database.queries.schema.createTable('tags').addColumn('id', 'integer').addColumn('names', 'json').execute();
+  await database.queries.insertInto('tags').values({ id: 1, names: '["a"]' }).execute();
 
-test('a table that does not exist yet has no row', async () => {
-  expect((await storage.table('order_lines', Tag).paginate({ number: 1, size: 20 })).rows).toEqual([]);
+  expect(await new Storage(database).table('tags', Tag).find(1)).toEqual({ id: 1, names: ['a'] });
 });

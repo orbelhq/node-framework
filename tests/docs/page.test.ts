@@ -10,7 +10,7 @@ const session = { authenticate: String };
 const create: Route = {
   method: 'POST',
   path: '/v1/users',
-  contract: { summary: 'Create <a> user', body: Name, returns: Name, session },
+  contract: { summary: 'Create <a> user', body: Name, returns: Name, status: 201, session },
   handle: String,
 };
 

@@ -11,18 +11,28 @@ export function isLoopback(host: string): boolean {
   return /^(localhost|127(\.\d{1,3}){3}|\[?::1\]?)$/i.test(host);
 }
 
-// Out of debug, a proxy on this computer may forward any Host.
-function isDebugOnLoopback({ config }: App): boolean {
-  return config.debug && isLoopback(config.host);
+// A page whose DNS name was rebound to this computer could read an API in debug: the host is always checked there.
+function checksHost({ config }: App, { url }: IncomingMessage): boolean {
+  const isProbe = ['/health', '/ready'].includes(String(url));
+
+  return !isProbe && (config.debug || config.hosts.length > 0);
 }
 
-// A page whose DNS name was rebound to 127.0.0.1 could read an API in debug: only a local Host is answered.
-function misdirected(app: App, message: IncomingMessage): Problem | undefined {
-  const host = requestedHost(message).replace(/:\d+$/, '');
+// `[::1]:8000` and `API.example.com` as the settings write them: `::1`, `api.example.com`.
+function hostName(host: string): string {
+  return host.replace(/^\[|\]$/g, '').toLowerCase();
+}
 
-  return isDebugOnLoopback(app) && !isLoopback(host)
-    ? new Problem(421, 'This API only answers on localhost.')
-    : undefined;
+function isOwn({ config }: App, message: IncomingMessage): boolean {
+  const host = hostName(requestedHost(message).replace(/:\d+$/, ''));
+
+  return isLoopback(host) || config.hosts.map(hostName).includes(host);
+}
+
+function misdirected(app: App, message: IncomingMessage): Problem | undefined {
+  const isAnswered = !checksHost(app, message) || isOwn(app, message);
+
+  return isAnswered ? undefined : new Problem(421, 'This API does not answer this host.');
 }
 
 async function answer(app: App, message: IncomingMessage): Promise<Response> {

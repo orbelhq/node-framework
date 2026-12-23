@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { z } from 'zod';
 
-import { pageOf, type Route } from '../../src/routing/index.ts';
+import { pageOf, publicPath, type Route } from '../../src/routing/index.ts';
 import { jsonSchemaOf } from '../../src/validation/index.ts';
 import { openApiDocument } from '../../src/openapi/openapi.ts';
 
@@ -11,7 +11,7 @@ const problem = { $ref: '#/components/responses/Problem' };
 function operationOf(route: Omit<Route, 'handle'>): unknown {
   const { paths } = openApiDocument({ title: 'Shop', version: '1.0.0' }, [{ ...route, handle: String }]);
 
-  return (paths as Record<string, Record<string, unknown>>)[route.path]?.[route.method.toLowerCase()];
+  return (paths as Record<string, Record<string, unknown>>)[publicPath(route.path)]?.[route.method.toLowerCase()];
 }
 
 test('the document names the API, and holds the schema of its problems', () => {
@@ -41,11 +41,11 @@ test('a list describes its filters, its page and its meta', () => {
 
 test('a change describes its path, its body and its value', () => {
   const contract = { body: User.partial(), returns: User };
-  const operation = operationOf({ method: 'PATCH', path: '/v1/users/{id}/tags/{slug}', contract });
+  const operation = operationOf({ method: 'PATCH', path: '/v1/users/{id:int}/tags/{slug}', contract });
 
   expect(operation).toMatchObject({
     parameters: [
-      { name: 'id', in: 'path', required: true, schema: { type: 'integer' } },
+      { name: 'id', in: 'path', required: true, schema: { type: 'integer', minimum: 0 } },
       { name: 'slug', in: 'path', required: true, schema: { type: 'string' } },
     ],
     requestBody: { required: true, content: { 'application/json': { schema: jsonSchemaOf(User.partial(), 'input') } } },
@@ -64,6 +64,7 @@ test('a form with a file is multipart', () => {
 
 test('a route without input nor value answers 204', () => {
   expect(operationOf({ method: 'DELETE', path: '/v1/cart', contract: {} })).toEqual({
+    operationId: 'delete_v1_cart',
     responses: { 204: { description: 'Success, without a body' }, default: problem },
   });
 });

@@ -1,5 +1,6 @@
 import { once } from 'node:events';
 import { type AddressInfo, createServer as listen } from 'node:net';
+import { DummyDriver, Kysely } from 'kysely';
 import { expect, test } from 'bun:test';
 import { type Connection, createServer } from 'mysql2';
 
@@ -22,8 +23,8 @@ test('a time is written as a DATETIME in UTC, and an id as it is', () => {
   expect(queries.selectFrom('users').where('id', '=', mysql.toId(7)).selectAll().compile().parameters).toEqual([7]);
 });
 
-test('a constraint is a conflict', () => {
-  expect(['23000', '42S02', undefined].map((sqlState) => mysql.isConflict({ sqlState }))).toEqual([true, false, false]);
+test('a unique value is a conflict, and a missing value is a bug', () => {
+  expect([1062, 1048, undefined].map((errno) => mysql.isConflict({ errno }))).toEqual([true, false, false]);
 });
 
 async function freePort(): Promise<number> {
@@ -81,4 +82,18 @@ test('each connection works in UTC', async () => {
   await database.ping();
   expect(asked).toEqual(["SET time_zone = '+00:00'", 'SELECT 1']);
   await database.close();
+});
+
+test('a row is held until the transaction ends', async () => {
+  const texts: string[] = [];
+  const queries = new Kysely<Record<string, Record<string, unknown>>>({
+    dialect: Object.assign(mysql.open('mysql://127.0.0.1:1/shop').dialect, { createDriver: () => new DummyDriver() }),
+    log: ({ query }) => {
+      texts.push(query.sql);
+    },
+  });
+
+  await mysql.lock(queries, 'users', 7);
+
+  expect(texts).toEqual(['select `id` from `users` where `id` = ? for update']);
 });

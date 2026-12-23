@@ -2,25 +2,28 @@ import { expect, test } from 'bun:test';
 import { z } from 'zod';
 
 import { type Config, createConfig, Logger } from '../../src/config/index.ts';
-import type { Middleware, Router } from '../../src/routing/index.ts';
+import { Problem } from '../../src/problem/index.ts';
+import { created, type Middleware, route, type RouteList } from '../../src/routing/index.ts';
 import { App } from '../../src/http/app.ts';
 
 const User = z.object({ id: z.int(), name: z.string() });
-const quiet = { logger: new Logger('error', () => undefined) };
+const quiet = { databaseUrl: 'sqlite::memory:', logger: new Logger('error', () => undefined) };
 
-function v1(router: Router): void {
-  router
-    .get('/users/{id}')
-    .returns(User)
-    .handle(({ params }) => ({ id: params.id, name: 'Ada' }));
-  router
-    .post('/users')
-    .returns(User)
-    .body(z.object({ name: z.string() }))
-    .handle(({ body }) => ({ id: 1, ...body }));
-  router.get('/broken').handle(() => {
-    throw new Error('secret');
-  });
+function v1(): RouteList {
+  return [
+    route
+      .get('/users/{id:int}')
+      .returns(User)
+      .handle(({ params }) => ({ id: params.id, name: 'Ada' })),
+    route
+      .post('/users')
+      .body(z.object({ name: z.string() }))
+      .creates(User)
+      .handle(({ body }) => created({ id: 1, ...body })),
+    route.get('/broken').handle(() => {
+      throw new Error('secret');
+    }),
+  ];
 }
 
 function newApp(settings: Partial<Config> = {}): App {
@@ -50,7 +53,7 @@ test('a route answers under the prefix of its version, or with Accept-Version', 
 
   expect(await direct.json()).toEqual({ data: { id: 7, name: 'Ada' } });
   expect([chosen.status, chosen.headers.get('Vary')]).toEqual([200, 'Accept-Version']);
-  expect(app.routes.map(({ path }) => path)).toEqual(['/v1/users/{id}', '/v1/users', '/v1/broken']);
+  expect(app.routes.map(({ path }) => path)).toEqual(['/v1/users/{id:int}', '/v1/users', '/v1/broken']);
 });
 
 test('HEAD answers the headers of GET, without its body', async () => {
@@ -59,11 +62,13 @@ test('HEAD answers the headers of GET, without its body', async () => {
   expect([response.status, response.headers.get('Content-Length'), await response.text()]).toEqual([200, '30', '']);
 });
 
-function longText(router: Router): void {
-  router
-    .get('/long')
-    .returns(z.string())
-    .handle(() => 'a'.repeat(2000));
+function longText(): RouteList {
+  return [
+    route
+      .get('/long')
+      .returns(z.string())
+      .handle(() => 'a'.repeat(2000)),
+  ];
 }
 
 test('a long response is compressed, with what the middlewares added', async () => {
@@ -81,6 +86,14 @@ test('a long response is compressed, with what the middlewares added', async () 
 
   expect([headers.get('Content-Encoding'), headers.get('X-Mark')]).toEqual(['gzip', 'a']);
   expect(headers.get('ETag')).toEndWith('-gzip"');
+});
+
+test('a creation answers 201 with its location, under the path that was asked', async () => {
+  const headers = { 'Content-Type': 'application/json' };
+  const response = await send(newApp(), '/v1/users/', { method: 'POST', headers, body: '{"name":"Ada"}' });
+
+  expect([response.status, response.headers.get('Location')]).toEqual([201, '/v1/users/1']);
+  expect(await response.json()).toEqual({ data: { id: 1, name: 'Ada' } });
 });
 
 test('OPTIONS lists the methods of a path, and another method answers 405 with them', async () => {
@@ -124,6 +137,20 @@ test('/health answers a load balancer, never from a cache', async () => {
     'no-store',
     { data: { status: 'ok' } },
   ]);
+});
+
+test('/ready says whether the database answers, and logs why it does not', async () => {
+  const lines: string[] = [];
+  const logger = new Logger('error', (line) => lines.push(line));
+  const ready = newApp();
+  const down = newApp({ databaseUrl: 'sqlite:/dev/null/none.sqlite', logger });
+
+  expect(await (await send(ready, '/ready')).json()).toEqual({ data: { status: 'ok' } });
+  expect(await (await send(down, '/ready')).json()).toMatchObject({
+    status: 503,
+    detail: 'The storage does not answer.',
+  });
+  expect(lines.join('')).toContain('The database of DATABASE_URL does not answer');
 });
 
 test('the OpenAPI document is served in debug only', async () => {
@@ -199,12 +226,14 @@ function callTool(app: App): Promise<Response> {
   return send(app, '/mcp', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
 }
 
-function v3(router: Router): void {
-  router
-    .get('/users/{id}')
-    .returns(User)
-    .mcp()
-    .handle(({ params }) => ({ id: params.id, name: 'Ada' }));
+function v3(): RouteList {
+  return [
+    route
+      .get('/users/{id:int}')
+      .returns(User)
+      .mcp()
+      .handle(({ params }) => ({ id: params.id, name: 'Ada' })),
+  ];
 }
 
 test('/mcp answers once a route is a tool', async () => {
@@ -217,7 +246,7 @@ test('/mcp answers once a route is a tool', async () => {
   expect(await (await callTool(app)).json()).toHaveProperty('result.content.0.text', '{"data":{"id":7,"name":"Ada"}}');
 });
 
-test('the middlewares run around the call of a tool, once, with the path of its route', async () => {
+test('the middlewares run once around every message, the call of a tool included', async () => {
   const app = newApp();
   const paths: string[] = [];
 
@@ -229,22 +258,41 @@ test('the middlewares run around the call of a tool, once, with the path of its 
   app.version(3, v3);
   await callTool(app);
 
-  expect(paths).toEqual(['/v3/users/7']);
+  expect(paths).toEqual(['/mcp']);
 });
 
-test('an application opens its database, and closes it', async () => {
-  const app = new App(createConfig({ ...quiet, databaseUrl: 'sqlite::memory:' }));
-
-  await app.open();
-  await app.close();
-  await expect(app.open()).rejects.toThrow();
-});
-
-test('an application without a database says how to have one', async () => {
+test('a middleware that refuses closes /mcp too', async () => {
   const app = newApp();
-  const read = (): unknown => app.database;
 
-  await app.open();
-  await app.close();
-  expect(read).toThrow('set DATABASE_URL');
+  app.use(() => {
+    throw new Problem(401, 'Sign in.');
+  });
+  app.version(3, v3);
+
+  expect((await callTool(app)).status).toBe(401);
+});
+
+test.each([0, -1, 1.5])('the version %p is refused at start', (number) => {
+  expect(() => {
+    newApp().version(number);
+  }).toThrow('is not a whole number from 1');
+});
+
+function dated(): RouteList {
+  return [
+    route
+      .get('/date')
+      .returns(z.object({ at: z.date() }))
+      .handle(() => ({ at: new Date() })),
+  ];
+}
+
+test('a document that cannot be written is an error, and never cuts the connection', async () => {
+  const lines: string[] = [];
+  const app = newApp({ debug: true, logger: new Logger('error', (line) => lines.push(line)) });
+
+  app.version(2, dated);
+
+  expect((await send(app, '/openapi.json')).status).toBe(500);
+  expect(lines.join('')).toContain('internal error');
 });

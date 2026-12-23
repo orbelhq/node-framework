@@ -17,6 +17,8 @@
     ".": "./src/index.ts",
     "./console": "./src/console/index.ts",
     "./database": "./src/database/index.ts",
+    "./domain": "./src/domain/index.ts",
+    "./eslint": "./src/eslint/index.ts",
     "./mysql": "./src/mysql/index.ts",
     "./postgres": "./src/postgres/index.ts",
     "./store": "./src/store/index.ts",
@@ -41,16 +43,28 @@
     "prepare": "git config core.hooksPath .githooks"
   },
   "peerDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
     "kysely": "^0.29.10",
     "mysql2": "^3.27.0",
     "pg": "^8.23.1",
+    "typescript-eslint": "^8.77.0",
     "zod": "^4.6.7"
   },
   "peerDependenciesMeta": {
+    "@eslint/js": {
+      "optional": true
+    },
+    "eslint": {
+      "optional": true
+    },
     "mysql2": {
       "optional": true
     },
     "pg": {
+      "optional": true
+    },
+    "typescript-eslint": {
       "optional": true
     }
   },

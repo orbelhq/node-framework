@@ -15,18 +15,22 @@ export {
   type Answer,
   type Authenticator,
   type Context,
+  type ById,
   type Contract,
+  type Created,
   created,
   type Exchange,
   type Handler,
+  type Input,
   type Middleware,
   type Next,
   type Output,
   pageOf,
   Reply,
   type Route,
+  route,
   type RouteBuilder,
-  Router,
+  type RouteList,
 } from './routing/index.ts';
 export { type Session, Sessions } from './sessions/index.ts';
 export { run } from './server/index.ts';

@@ -27,21 +27,19 @@ both servers, as the CI job `Database servers` does.
 
 | Rule                                                                                                     | Limit     | Checked by                                     |
 | -------------------------------------------------------------------------------------------------------- | --------- | ---------------------------------------------- |
-| Cyclomatic complexity of a function                                                                      | 3         | ESLint `complexity`                            |
-| Statements in a function                                                                                 | 8         | ESLint `max-statements`                        |
+| Cyclomatic complexity of a function                                                                      | 5         | ESLint `complexity`                            |
+| Statements in a function                                                                                 | 12        | ESLint `max-statements`                        |
 | Lines of a function                                                                                      | 20        | ESLint `max-lines-per-function`                |
-| Nesting of blocks (`if`, loops, `switch`, `try`) in a function                                           | 1         | ESLint `max-depth`                             |
-| Nesting with a function literal in a function (a closure counts as a block)                              | 1         | ESLint `no-restricted-syntax`                  |
-| Parameters of a constructor                                                                              | 2         | ESLint `no-restricted-syntax`                  |
+| Nesting of blocks (`if`, loops, `switch`, `try`) in a function                                           | 2         | ESLint `max-depth`                             |
+| Nesting with a function literal in a function (a closure counts as a block)                              | 2         | ESLint `no-restricted-syntax`                  |
 | Vague names: `data`, `item(s)`, `temp`, `tmp`, `helper(s)`, `manager(s)`, `util(s)`, `foo`, `bar`, `baz` | 0         | ESLint `no-restricted-syntax`, guard for files |
 | An import past a façade, or a dynamic `import()`                                                         | 0         | ESLint                                         |
-| Parameters of any function                                                                               | 4         | ESLint `@typescript-eslint/max-params`         |
+| Parameters of a function or a constructor                                                                | 3         | ESLint `@typescript-eslint/max-params`         |
 | Lines of a file / characters of a line                                                                   | 300 / 120 | ESLint `max-lines`, `max-len`, Prettier        |
 | Covered lines and functions of every file a test loads                                                   | 100%      | `bun test` (`bunfig.toml`)                     |
 
 - The limits hold for tests too. An `else if` continues its `if` and does not nest. A test file is flat: a
-  `describe` around a `test` already nests two function literals, so name the cases instead; pass a named function
-  to `expect(...).toThrow()`.
+  `describe` around a `test` nests a function literal for nothing, so name the cases instead.
 - A vague word counts as a whole name or a word of one, wherever the name is declared: `userData`, `$data`,
   `RAW_DATA`, `#helper`, `progressBar`; not `database` nor `TEMPLATE`. Object keys and type members are not
   checked: they spell the wire contract (`data`, `meta`). Destructure under a name of role: `const { data: user }`.
@@ -59,7 +57,8 @@ both servers, as the CI job `Database servers` does.
 - A test left out: `only`, `skip`, `todo`, `if`, `failing` and their forms, `xit`, `xtest`, `xdescribe`.
 - The `Bun` global or a `bun` import outside `bun:test`: the code runs on Node.js.
 - A test out of `tests/`, or a source file without its test in `tests/`, at the same path, importing it
-  (`src/routing/tree.ts` → `tests/routing/tree.test.ts`): coverage only sees the files a test loads.
+  (`src/routing/tree.ts` → `tests/routing/tree.test.ts`): coverage only sees the files a test loads. The façade of a
+  module that no project imports has none.
 - A list of debt or of exceptions: the code starts within the limits and stays there.
 
 ## Never (review)
@@ -94,10 +93,11 @@ says where each one keeps each concept.
 - Each folder of `src/` is a module; its `index.ts` is its façade. Another module imports only that façade
   (`../http/index.ts`, or `./http/index.ts` from the root of `src/`), never a file behind it, and nothing climbs two
   folders: ESLint refuses it. Modules are flat; a dependency between two modules goes one way only (review).
-- Each module depends only on the ones above it, `problem`, `headers` and `files` on none:
+- Each module depends only on the ones above it, `domain`, `problem`, `headers` and `files` on none:
 
   | Module              | Holds                                                                                         |
   | ------------------- | --------------------------------------------------------------------------------------------- |
+  | `domain`            | The refusals of a business rule, that name no status                                          |
   | `problem`           | The errors that a client may read (RFC 9457)                                                  |
   | `headers`           | The headers set on a response, the tags of its encodings                                      |
   | `files`             | The files that only the user of the process reads, written whole, and those that clients send |
@@ -106,8 +106,8 @@ says where each one keeps each concept.
   | `config`            | The settings of the environment, the log, the trusted proxies                                 |
   | `database`          | The SQL database: its queries (Kysely), its migrations, SQLite, and what a driver gives       |
   | `postgres`, `mysql` | The drivers of these databases, that a project gives to its `App`                             |
-  | `store`             | The tables of the models and their pages, in JSON files or in the database                    |
-  | `routing`           | The contract of a route, its typed context, the router and the tree that finds a route        |
+  | `store`             | The tables of the models, their pages and their rules                                         |
+  | `routing`           | The routes and their groups, their typed context, and the tree that finds a route             |
   | `middleware`        | CORS and the limit of requests                                                                |
   | `sessions`          | The sessions, by Bearer token or by cookie, kept in the cache or in a store of the project    |
   | `openapi`           | The OpenAPI 3.1 document of the routes                                                        |
@@ -116,9 +116,10 @@ says where each one keeps each concept.
   | `http`              | `App`: a `Request` goes in, a `Response` comes out; input, `ETag`, gzip, errors and versions  |
   | `server`            | The application behind `node:http`, until a signal stops it                                   |
   | `testing`           | A client without a server, and the settings of an API under test                              |
+  | `eslint`            | The limits of the code, for this repository and for the projects, and the roles of a domain   |
   | `console`           | The command `orbel` of a project: it describes, checks, serves and writes the API             |
 
-- Projects import `@orbel/framework`, `/store`, `/database`, `/postgres`, `/mysql`, `/testing` and
+- Projects import `@orbel/framework`, `/store`, `/database`, `/postgres`, `/mysql`, `/testing`, `/eslint` and
   `/console` (`exports` of `package.json`). The package
   holds JavaScript, as Node.js does not strip the types of a dependency.
 - `src/docs/client.js` is the only JavaScript of `src`, as a browser runs it unchanged. It has the same checks as the
@@ -128,7 +129,7 @@ says where each one keeps each concept.
 - The schemas are those of Zod, a peer dependency: the project and the core share one copy. Never wrap or hide them.
   So is Kysely, for SQL: a value goes through its parameters, never in the text of a query. `pg` and `mysql2` are optional
   peers: only a project that uses their database installs them.
-- What reads or writes a table or the database is asynchronous, whatever the storage: the same code runs on each.
+- What reads or writes a table is asynchronous, and runs unchanged on SQLite, PostgreSQL and MySQL.
 - Export only what a project uses. An exported name cannot change in a minor release; a breaking change goes to
   `main`.
 

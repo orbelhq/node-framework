@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { type Config, createConfig, Logger } from '../../src/config/index.ts';
 import { App } from '../../src/http/index.ts';
 import { Problem } from '../../src/problem/index.ts';
-import { created, type Router } from '../../src/routing/index.ts';
+import { created, route, type RouteList } from '../../src/routing/index.ts';
 import { createListener, isLoopback } from '../../src/server/listener.ts';
 
 const lines: string[] = [];
@@ -26,27 +26,29 @@ afterAll(() => {
   server.close();
 });
 
-function declare(router: Router): void {
-  router
-    .post('/notes')
-    .body(Note)
-    .returns(Note)
-    .handle(({ body }) => created('/v1/notes/1', body));
-  router
-    .get('/address')
-    .returns(Note)
-    .handle(({ address }) => ({ text: address }));
-  router.get('/unwritable').handle(() => {
-    throw new Problem(409, '', { extensions: { large: 1n } });
-  });
-  router.get('/cut').handle(() => new Response(cutStream()));
+function noteRoutes(): RouteList {
+  return [
+    route
+      .post('/notes')
+      .body(Note)
+      .creates(Note)
+      .handle(({ body }) => created(body, 1)),
+    route
+      .get('/address')
+      .returns(Note)
+      .handle(({ address }) => ({ text: address })),
+    route.get('/unwritable').handle(() => {
+      throw new Problem(409, '', { extensions: { large: 1n } });
+    }),
+    route.get('/cut').handle(() => new Response(cutStream())),
+  ];
 }
 
 function newApp(settings: Partial<Config>): App {
   const logger = new Logger('info', (line) => lines.push(line));
-  const built = new App(createConfig({ logger, ...settings }));
+  const built = new App(createConfig({ databaseUrl: 'sqlite::memory:', logger, ...settings }));
 
-  built.version(1, declare);
+  built.version(1, noteRoutes);
 
   return built;
 }
@@ -97,12 +99,12 @@ test('a body that fails cuts the response, and the server goes on', async () => 
   expect((await fetch(urlOf('/health'))).status).toBe(200);
 });
 
-async function statusFor(host: string, target: App): Promise<number | undefined> {
+async function statusFor(host: string, target: App, path = '/v1/address'): Promise<number | undefined> {
   const local = createServer(createListener(target)).listen(0, '127.0.0.1');
 
   await once(local, 'listening');
 
-  const sent = sendRequest(urlOf('/health', local.address() as AddressInfo), { headers: { Host: host } }).end();
+  const sent = sendRequest(urlOf(path, local.address() as AddressInfo), { headers: { Host: host } }).end();
   const [response] = (await once(sent, 'response')) as [IncomingMessage];
 
   await text(response);
@@ -111,11 +113,24 @@ async function statusFor(host: string, target: App): Promise<number | undefined>
   return response.statusCode;
 }
 
-test('in debug on this computer, only a local host is answered', async () => {
-  const debug = newApp({ debug: true });
+test('in debug, only this computer is answered, and a probe whatever its host', async () => {
+  const debug = newApp({ debug: true, host: '0.0.0.0' });
+  const probes = [await statusFor('10.0.0.7', debug, '/health'), await statusFor('10.0.0.7', debug, '/ready')];
 
   expect([await statusFor('localhost', debug), await statusFor('evil.example', debug)]).toEqual([200, 421]);
   expect([await statusFor('evil.example', app), await statusFor('a/b', app)]).toEqual([200, 400]);
+  expect(probes).toEqual([200, 200]);
+});
+
+test('the hosts of the settings are the only ones answered, with this computer', async () => {
+  const listed = newApp({ hosts: ['api.example.com'] });
+  const statuses = [];
+
+  for (const host of ['API.example.com:8000', 'localhost', 'evil.example']) {
+    statuses.push(await statusFor(host, listed));
+  }
+
+  expect(statuses).toEqual([200, 200, 421]);
 });
 
 test('this computer has several names', () => {

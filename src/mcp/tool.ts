@@ -1,10 +1,17 @@
 import type { z } from 'zod';
 
-import { PageOutput, PageQuery, parsePath, type Route } from '../routing/index.ts';
+import {
+  operationName,
+  PageOutput,
+  PageQuery,
+  parsePath,
+  pathSchemas,
+  publicPath,
+  type Route,
+  type Segment,
+} from '../routing/index.ts';
 import { hasFile, isObject, type JsonSchema, jsonSchemaOf, objectSchemaOf } from '../validation/index.ts';
 import type { Fields } from './message.ts';
-
-type Segment = ReturnType<typeof parsePath>[number];
 
 /** The arguments of a call that cannot make a request. The agent reads the message, and tries again. */
 export class ArgumentError extends Error {}
@@ -25,14 +32,8 @@ function propertiesOf(schema: z.ZodType | undefined): Properties {
   return { ...none, ...(schema && objectSchemaOf(schema)) };
 }
 
-function pathProperties(segments: readonly Segment[]): Properties {
-  const parameters = segments.filter(({ kind }) => kind !== 'fixed');
-  const properties = Object.fromEntries(
-    parameters.map(({ kind, text }) => [
-      text,
-      kind === 'integer' ? { type: 'integer', minimum: 0 } : { type: 'string' },
-    ]),
-  );
+function pathProperties(path: string): Properties {
+  const properties = pathSchemas(path);
 
   return { properties, required: Object.keys(properties) };
 }
@@ -51,11 +52,12 @@ function isId(value: unknown): boolean {
 
 // A URL drops the parts `.` and `..`: the call would reach another path.
 const parameterKinds = {
-  integer: { accepts: isId, expected: 'a whole number' },
+  int: { accepts: isId, expected: 'a whole number' },
+  uuid: { accepts: isFilled, expected: 'a UUID' },
   text: { accepts: isFilled, expected: 'a text, and no dots alone' },
 };
 
-function argumentOf(kind: 'integer' | 'text', name: string, given: Fields): string {
+function argumentOf(kind: keyof typeof parameterKinds, name: string, given: Fields): string {
   const { accepts, expected } = parameterKinds[kind];
 
   if (!accepts(given[name])) {
@@ -102,10 +104,7 @@ export class Tool {
     const page = returns instanceof PageOutput ? propertiesOf(PageQuery) : none;
 
     this.route = route;
-    this.name = `${route.method}${route.path}`
-      .toLowerCase()
-      .replace(/[^a-z\d]+/g, '_')
-      .replace(/_$/, '');
+    this.name = operationName(route);
     this.#segments = parsePath(route.path);
     this.#query = merge(this.name, [propertiesOf(query), page]);
     this.#body = bodyProperties(this.name, route.contract.body);
@@ -114,11 +113,11 @@ export class Tool {
   /** The tool as `tools/list` shows it. */
   describe(): Fields {
     const { method, path, contract } = this.route;
-    const parts = [pathProperties(this.#segments), this.#query, this.#body];
+    const parts = [pathProperties(path), this.#query, this.#body];
 
     return {
       name: this.name,
-      description: contract.summary ?? `${method} ${path}`,
+      description: contract.summary ?? `${method} ${publicPath(path)}`,
       inputSchema: { type: 'object', ...merge(this.name, parts) },
       annotations: {
         readOnlyHint: method === 'GET',

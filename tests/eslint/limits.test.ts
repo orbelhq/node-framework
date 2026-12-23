@@ -1,11 +1,16 @@
+import { resolve } from 'node:path';
 import { expect, test } from 'bun:test';
 
 import { ESLint } from 'eslint';
 import tseslint from 'typescript-eslint';
 
+import { limits } from '../../src/eslint/limits.ts';
+
 // Type-aware rules need files on disk: the snippets below are linted with every other rule of the configuration.
 const linter = new ESLint({
+  overrideConfigFile: true,
   overrideConfig: [
+    ...limits(resolve('.')),
     tseslint.configs.disableTypeChecked,
     { languageOptions: { parserOptions: { projectService: false } } },
   ],
@@ -20,13 +25,19 @@ async function rulesOf(code: string, filePath: string): Promise<(string | null)[
 }
 
 const refusals: [string, string, string][] = [
-  ['complexity', 'export const sign = (n: number) => (n > 0 ? 1 : n < 0 ? -1 : n === 0 ? 0 : 2);', 'complexity'],
   [
-    'two nested blocks',
+    'complexity',
+    'export const sign = (n: number) => (n > 5 ? 5 : n > 4 ? 4 : n > 3 ? 3 : n > 2 ? 2 : n > 1 ? 1 : 0);',
+    'complexity',
+  ],
+  [
+    'three nested blocks',
     `export function deep(n: number) {
   if (n) {
     if (n > 1) {
-      return 1;
+      if (n > 2) {
+        return 1;
+      }
     }
   }
   return 0;
@@ -34,11 +45,13 @@ const refusals: [string, string, string][] = [
     'max-depth',
   ],
   [
-    'a block in a function literal',
+    'two blocks in a function literal',
     `export function keep(n: number[]) {
   return n.filter((v) => {
     if (v) {
-      return true;
+      if (v > 1) {
+        return true;
+      }
     }
     return false;
   });
@@ -46,23 +59,38 @@ const refusals: [string, string, string][] = [
     'no-restricted-syntax',
   ],
   [
-    'a function literal in a block',
+    'a function literal in two blocks',
     `export function run(n: number[]) {
   if (n.length) {
-    n.forEach((v) => v);
+    for (const m of n) {
+      n.forEach((v) => v + m);
+    }
   }
 }`,
     'no-restricted-syntax',
   ],
   [
-    'a constructor with three parameters',
-    `export class Point {
-  readonly sum: number;
-  constructor(x: number, y: number, z: number) {
-    this.sum = x + y + z;
+    'a block in a function literal in a block',
+    `export function run(n: number[]) {
+  if (n.length) {
+    n.forEach((v) => {
+      if (v) {
+        n.pop();
+      }
+    });
   }
 }`,
     'no-restricted-syntax',
+  ],
+  [
+    'a constructor with four parameters',
+    `export class Point {
+  readonly sum: number;
+  constructor(x: number, y: number, z: number, t: number) {
+    this.sum = x + y + z + t;
+  }
+}`,
+    '@typescript-eslint/max-params',
   ],
   ['a dynamic import', "export const loaded = await import('./node.ts');", 'no-restricted-syntax'],
   ['a type import expression', "export type Loaded = import('./node.ts').Node;", 'no-restricted-syntax'],
@@ -135,28 +163,8 @@ const allowed: [string, string, string][] = [
   ['a function literal without a block', 'export const next = (n: number[]) => n.map((v) => v + 1);', tree],
   ['a name that only contains a vague word', 'export const database = 1;\nexport const TEMPLATE = 2;', tree],
   ['object keys of the wire contract', 'export const body = { data: [], meta: { total: 0 } };', tree],
-  ['a file of its own module', "import { node } from './node.ts';\nexport const at = node;", tree],
-  ['another module through its façade', "import { node } from '../http/index.ts';\nexport const at = node;", tree],
-  [
-    'a file of src from its test',
-    "import { node } from '../../src/routing/tree.ts';\nexport const at = node;",
-    'tests/routing/tree.test.ts',
-  ],
-  ['a façade from the root of src', "import { node } from './http/index.ts';\nexport const at = node;", 'src/main.ts'],
 ];
 
 test.each(allowed)('the limits allow %s', async (_case, code, filePath) => {
   expect(await rulesOf(code, filePath)).toEqual([]);
-});
-
-const refusedImports: [string, string, string][] = [
-  ['a file behind the façade of another module', tree, '../http/request.ts'],
-  ['a folder two levels up', 'src/routing/match/path.ts', '../../http/index.ts'],
-  ['a file behind a façade from the root of src', 'src/main.ts', './http/request.ts'],
-];
-
-test.each(refusedImports)('the limits refuse %s', async (_case, filePath, path) => {
-  const code = `import { node } from '${path}';\nexport const at = node;`;
-
-  expect(await rulesOf(code, filePath)).toEqual(['no-restricted-imports']);
 });

@@ -26,7 +26,7 @@ function build(): App {
     setImmediate(stopServer);
   };
 
-  return new App(createConfig({ port: 0, logger: new Logger('info', stop) }));
+  return new App(createConfig({ port: 0, databaseUrl: 'sqlite::memory:', logger: new Logger('info', stop) }));
 }
 
 function callIn(root: string): Call {

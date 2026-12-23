@@ -5,7 +5,9 @@ import {
   outputSchema,
   PageOutput,
   PageQuery,
-  parsePath,
+  operationName,
+  pathSchemas,
+  publicPath,
   type Route,
   successStatus,
 } from '../routing/index.ts';
@@ -71,14 +73,7 @@ function jsonContent(schema: JsonSchema): JsonSchema {
 }
 
 function pathParameters(path: string): readonly Parameter[] {
-  return parsePath(path)
-    .filter(({ kind }) => kind !== 'fixed')
-    .map(({ kind, text }) => ({
-      name: text,
-      in: 'path',
-      required: true,
-      schema: { type: kind === 'integer' ? 'integer' : 'string' },
-    }));
+  return Object.entries(pathSchemas(path)).map(([name, schema]) => ({ name, in: 'path', required: true, schema }));
 }
 
 function queryParameters(query: z.ZodType): readonly Parameter[] {
@@ -152,6 +147,7 @@ function operation(route: Route): JsonSchema {
   const parameters = parametersOf(route);
 
   return {
+    operationId: operationName(route),
     ...(summary !== undefined && { summary }),
     ...(parameters.length > 0 && { parameters }),
     ...requestBody(route),
@@ -166,7 +162,7 @@ function operations(routes: readonly Route[]): JsonSchema {
 
 /** The OpenAPI 3.1 document of the routes, built from their contracts. */
 export function openApiDocument(info: Info, routes: readonly Route[]): JsonSchema {
-  const declared = Map.groupBy(routes, ({ path }) => path);
+  const declared = Map.groupBy(routes, ({ path }) => publicPath(path));
   const paths = Object.fromEntries(Array.from(declared, ([path, grouped]) => [path, operations(grouped)]));
 
   return { openapi: '3.1.0', info, paths, components };

@@ -43,7 +43,7 @@ Your API answers on http://localhost:8000.
 ## A Quick Example
 
 ```ts
-import { App, created, loadConfig, pageOf, run } from '@orbel/framework';
+import { App, created, loadConfig, pageOf, route, run } from '@orbel/framework';
 import { z } from 'zod';
 
 const User = z.object({ id: z.int(), email: z.string(), name: z.string(), created_at: z.iso.datetime() });
@@ -53,28 +53,26 @@ const CreateParams = z.object({ email: z.email(), name: z.string().min(1).max(80
 const app = new App(loadConfig());
 const users = app.storage.table('users', User, { unique: ['email'] });
 
-app.version(1, (router) => {
-  router
+app.version(1, () => [
+  route
     .get('/users')
     .returns(pageOf(UserResponse))
-    .handle(({ page }) => users.paginate(page));
-  router
-    .get('/users/{id}')
+    .handle(({ page }) => users.paginate(page)),
+  route
+    .get('/users/{id:int}')
     .returns(UserResponse)
-    .handle(({ params }) => users.find(params.id));
-  router
+    .handle(({ params }) => users.find(params.id)),
+  route
     .post('/users')
     .body(CreateParams)
-    .returns(UserResponse)
-    .handle(async ({ body, location }) => {
-      const user = await users.create({ ...body, created_at: new Date().toISOString() });
-
-      return created(location(user.id), user);
-    });
-});
+    .creates(UserResponse)
+    .handle(async ({ body }) => created(await users.create({ ...body, created_at: new Date().toISOString() }))),
+]);
 
 await run(app);
 ```
+
+The table `users` comes from a migration, `database/migrations/0001_create_users.sql`, that `bunx orbel migrate` applies.
 
 What a route reads and answers is written once: it validates the input, types the handler (`params.id` is a number, `body` a
 `{ email, name }`), limits the response to the declared fields and documents the route.
@@ -87,8 +85,9 @@ What a route reads and answers is written once: it validates the input, types th
 | Errors      | Problem details (RFC 9457): `422` with every wrong field, `404`, `405`, `409`, `412`, `413`, `415`                  |
 | Caching     | An `ETag` on each `GET`, `304`, and `If-Match` against lost updates                                                 |
 | Versions    | `/v1`, or `Accept-Version: 1`; `Deprecation` and `Sunset`                                                           |
-| Storage     | `app.storage.table('users', User)`: JSON files while you design, then a database, with the same code                |
-| Database    | SQLite, PostgreSQL or MySQL by `DATABASE_URL`, `.sql` migrations, and `app.database.queries`, a Kysely              |
+| Routes      | `route.get('/users/{id:int}')`, with types in the path; `route.group('/me').requireSession(sessions)`               |
+| Storage     | `app.storage.table('users', User)`: pages, filters, unique fields, and rules that hold the row they change          |
+| Database    | SQLite in a file without any setup, PostgreSQL or MySQL by `DATABASE_URL`, `.sql` migrations, and Kysely            |
 | Compression | gzip for a JSON or text response from 1 KB, when the client accepts it                                              |
 | Middlewares | `cors({ origins })`, `throttle({ requests, seconds })`, and your own functions                                      |
 | Files       | `.body(z.object({ photo: z.file().mime(['image/png']) }))`, kept by `app.uploads.store(photo, 'avatars')`           |
@@ -97,7 +96,7 @@ What a route reads and answers is written once: it validates the input, types th
 | OpenAPI     | The 3.1 document, on `/openapi.json`, and a page to try the routes on `/docs`, with `APP_DEBUG=true`                |
 | AI agents   | `.mcp()` makes a route a tool of `POST /mcp` (MCP), with its session and its validation                             |
 | Commands    | `bunx orbel list`: `make resource`, `make api`, `routes`, `openapi`, `check`, `migrate`, and `--json` for all       |
-| Tests       | `client(app).get('/v1/users')`, without a server                                                                    |
+| Tests       | `(await testClient(api)).get('/v1/users')`, without a server, on a database of its own                              |
 
 Every change is listed in [CHANGELOG.md](CHANGELOG.md).
 

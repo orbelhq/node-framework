@@ -18,7 +18,11 @@ export function writeSources(root: string, files: ReadonlyMap<string, string>): 
   });
 
   const prettier = join('node_modules', 'prettier', 'bin', 'prettier.cjs');
-  const { code } = runProcess(root, [process.execPath, prettier, '--write', ...files.keys()], 'pipe');
+  const { code } = runProcess(
+    root,
+    [process.execPath, prettier, '--write', '--ignore-unknown', ...files.keys()],
+    'pipe',
+  );
 
   if (code !== 0) {
     throw new Error('The files are written, but Prettier did not format them. Run: bunx prettier --write .');

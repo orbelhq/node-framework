@@ -1,21 +1,25 @@
 export { RouteBuilder } from './builder.ts';
-export { parsePath, type PathParams } from './path.ts';
+export { flatten, Group, route, type RouteList } from './group.ts';
 export { type Output, outputSchema, PageOutput, pageOf, PageQuery } from './output.ts';
+export { parsePath, type PathParams, pathSchemas, publicPath, type Segment } from './path.ts';
 export {
   type AnyContext,
   type Answer,
   type Authenticator,
+  type ById,
   type Context,
   type Contract,
+  Created,
   created,
   type Exchange,
   type Handler,
+  type Input,
   type Method,
   type Middleware,
   type Next,
+  operationName,
   Reply,
   type Route,
   successStatus,
 } from './route.ts';
-export { Router } from './router.ts';
 export { type Endpoint, type Match, readParams, RouteTree } from './tree.ts';

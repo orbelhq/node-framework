@@ -1,10 +1,15 @@
-import type { PageRequest } from '../store/index.ts';
-import { type AnyContext, type Exchange, type Output, PageOutput, type Route } from '../routing/index.ts';
+import { type AnyContext, type Exchange, type Input, type Output, PageOutput, type Route } from '../routing/index.ts';
 import { checkTag, entityTag } from './etag.ts';
 import { BodyReader, QueryReader, readPage } from './input.ts';
 import { envelope } from './reply.ts';
 
-const firstPage: PageRequest = { number: 1, size: 20 };
+// The tag of a row is the one that a GET of it sent, so it is written the same way.
+function preconditionOf({ headers }: Request): AnyContext['precondition'] {
+  return <T>(output: Output<T>) =>
+    (stored: T) => {
+      checkTag(headers, entityTag(envelope(output, stored)));
+    };
+}
 
 /** Makes the context of a route from each request, as its contract describes its input. */
 export class ContextReader {
@@ -20,7 +25,7 @@ export class ContextReader {
 
   /** What the handler receives. Throws the problem of an input that the contract refuses. */
   async read(exchange: Exchange, params: AnyContext['params']): Promise<AnyContext> {
-    const { request, url } = exchange;
+    const { request } = exchange;
     const session = await this.#contract.session?.authenticate(request);
 
     return {
@@ -28,22 +33,15 @@ export class ContextReader {
       params,
       session,
       ...(await this.#readInput(exchange)),
-      location: (id) => `${url.pathname.replace(/\/$/, '')}/${encodeURIComponent(id)}`,
-      checkPrecondition: <T>(output: Output<T>, current: T) => {
-        checkTag(request.headers, entityTag(envelope(output, current)));
-      },
+      precondition: preconditionOf(request),
     };
   }
 
   // One after the other: a query that is refused leaves the body unread.
-  async #readInput({ request, url }: Exchange): Promise<Pick<AnyContext, 'query' | 'page' | 'body'>> {
+  async #readInput({ request, url }: Exchange): Promise<Pick<Input, 'query' | 'page' | 'body'>> {
     const query = await this.#query?.read(url);
-    const page = await this.#readPage(url);
+    const page = this.#contract.returns instanceof PageOutput && { page: await readPage(url) };
 
-    return { query, page, body: await this.#body?.read(request) };
-  }
-
-  #readPage(url: URL): PageRequest | Promise<PageRequest> {
-    return this.#contract.returns instanceof PageOutput ? readPage(url) : firstPage;
+    return { query, ...page, body: await this.#body?.read(request) };
   }
 }

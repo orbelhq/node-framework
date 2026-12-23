@@ -4,22 +4,24 @@ import { expect, test } from 'bun:test';
 
 import { type Config, createConfig, Logger } from '../../src/config/index.ts';
 import { App } from '../../src/http/index.ts';
-import type { Router } from '../../src/routing/index.ts';
+import { route, type RouteList } from '../../src/routing/index.ts';
 import { testConfig } from '../../src/testing/index.ts';
 import { listen, pruneCache, run, shutdown } from '../../src/server/run.ts';
 
 const slow = Promise.withResolvers<Response>();
 
-function declareWaiting(router: Router): void {
-  router.get('/slow').handle(() => slow.promise);
-  router.get('/never').handle(() => Promise.withResolvers<Response>().promise);
+function waitingRoutes(): RouteList {
+  return [
+    route.get('/slow').handle(() => slow.promise),
+    route.get('/never').handle(() => Promise.withResolvers<Response>().promise),
+  ];
 }
 
 function newApp(lines: string[], settings: Partial<Config> = {}): App {
   const logger = new Logger('info', (line) => lines.push(line));
-  const app = new App(createConfig({ port: 0, logger, ...settings }));
+  const app = new App(createConfig({ port: 0, databaseUrl: 'sqlite::memory:', logger, ...settings }));
 
-  app.version(1, declareWaiting);
+  app.version(1, waitingRoutes);
 
   return app;
 }

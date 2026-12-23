@@ -1,58 +1,54 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
+import { migrationsFolder, nextMigration } from '../database/index.ts';
 import { type Call, type Change, changed, type Command, type Output, UsageError } from './command.ts';
 import { parseDocument, type Resource, resourcesOf, type Refused } from './document.ts';
 import { parseFields } from './fields.ts';
 import { writeSources } from './files.ts';
-import { type Names, namesOf } from './names.ts';
-import { register, resourceFiles } from './resource.ts';
+import { namesOf } from './names.ts';
+import { migrationName, migrationOf, register, resourceFiles } from './resource.ts';
 import { apiFile, lastVersion, readApi } from './versions.ts';
 
 /** What the project has already of a resource. */
 function presentIn(root: string, { names: { path } }: Resource): string | undefined {
-  return [`src/${path}`, `tests/unit/${path}`, `tests/feature/${path}.test.ts`].find((written) =>
-    existsSync(join(root, written)),
-  );
+  return [`src/${path}`, `tests/feature/${path}.test.ts`].find((written) => existsSync(join(root, written)));
 }
 
-function check(root: string, resource: Resource): void {
+function writeResource({ root, build }: Call, resource: Resource): Change {
   const present = presentIn(root, resource);
 
   if (present !== undefined) {
     throw new Error(`${present} exists already: nothing was written.`);
   }
-}
 
-function migrationOf({ table }: Names): string {
-  return `With STORAGE_DRIVER=database, create its table: bunx orbel make migration create_${table}`;
-}
-
-function writeResource(root: string, resource: Resource): Change {
-  check(root, resource);
-
-  const files = resourceFiles(resource);
+  const migration = nextMigration(join(root, migrationsFolder), migrationName(resource.names));
+  const files = new Map([
+    ...resourceFiles(resource),
+    [`${migrationsFolder}/${migration}`, migrationOf(resource, build().database.driver)],
+  ]);
 
   writeSources(root, new Map([...files, [apiFile, register(readApi(root), resource)]]));
 
-  return { created: [...files.keys()], updated: [apiFile], next: migrationOf(resource.names) };
+  return { created: [...files.keys()], updated: [apiFile], next: 'Create its table: bunx orbel migrate' };
 }
 
-function makeResource({ root, words: [model = '', ...fields] }: Call): Output {
+function makeResource(call: Call): Output {
+  const [model = '', ...fields] = call.words;
   const resource = { names: namesOf(model), fields: parseFields(fields) };
-  const version = Math.max(1, lastVersion(readApi(root)));
+  const version = Math.max(1, lastVersion(readApi(call.root)));
 
-  return changed(writeResource(root, { ...resource, version }));
+  return changed(writeResource(call, { ...resource, version }));
 }
 
 /** What `make api` did of a `POST`: a change, a module that was there already, or why it did nothing. */
 type Made = Change | Refused | { readonly present: string };
 
-function makeOne(root: string, resource: Resource): Made {
+function makeOne(call: Call, resource: Resource): Made {
   const { names, version } = resource;
 
   try {
-    return presentIn(root, resource) === undefined ? writeResource(root, resource) : { present: names.path };
+    return presentIn(call.root, resource) === undefined ? writeResource(call, resource) : { present: names.path };
   } catch (error) {
     return { path: `/v${String(version)}/${names.path}`, reason: (error as Error).message };
   }
@@ -66,7 +62,7 @@ function reportOf(made: readonly Made[]): Output {
   const { value, text } = changed({
     created: changes.flatMap(({ created }) => created),
     updated: [...new Set(changes.flatMap(({ updated }) => updated))],
-    next: changes.map(({ next }) => next).join('\n'),
+    next: changes[0]?.next ?? '',
   });
   const already = skipped.map((path) => `Already there: ${path}`);
   const reasons = refused.map(({ path, reason }) => `Not written: ${path}: ${reason}`);
@@ -94,21 +90,23 @@ function readDocument(root: string, file: string): readonly (Resource | Refused)
   return found;
 }
 
-function makeApi({ root, words: [file = 'openapi.json'] }: Call): Output {
-  return reportOf(readDocument(root, file).map((one) => ('reason' in one ? one : makeOne(root, one))));
+function makeApi(call: Call): Output {
+  const [file = 'openapi.json'] = call.words;
+
+  return reportOf(readDocument(call.root, file).map((one) => ('reason' in one ? one : makeOne(call, one))));
 }
 
 /** The commands that write the code of the project. */
 export const makeCommands: readonly Command[] = [
   {
     name: 'make api',
-    description: 'Create a module for each POST /v1/products of an OpenAPI document: make api openapi.json',
+    description: 'Create a domain for each POST /v1/products of an OpenAPI document: make api openapi.json',
     run: makeApi,
   },
   {
     name: 'make resource',
     description:
-      'Create a module, its routes listed in the last version: make resource Product name:string price:number',
+      'Create a domain and its table, routed by the last version: make resource Product name:string price:number',
     run: makeResource,
   },
 ];

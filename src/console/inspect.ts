@@ -20,8 +20,7 @@ function showAbout(app: App): Output {
     node: process.versions.node,
     environment: config.environment,
     debug: config.debug,
-    storage: config.storesInDatabase ? 'database' : 'json',
-    database: config.databaseUrl === undefined ? 'none' : app.database.driver.name,
+    database: app.database.driver.name,
     routes: routes.length,
   };
 

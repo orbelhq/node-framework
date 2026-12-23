@@ -1,10 +1,9 @@
+import type { DatabaseDriver } from '../database/index.ts';
 import type { Resource } from './document.ts';
 import type { Field } from './fields.ts';
-import { interfaceFiles } from './interface.ts';
-import { moduleFiles } from './module.ts';
 import type { Names } from './names.ts';
-import { testFiles } from './tests.ts';
-import { addModule, addVersion, modulesOf } from './versions.ts';
+import { migrationTemplate, resourceTemplates } from './templates.ts';
+import { addDomain, addVersion, domainsOf } from './versions.ts';
 
 type Words = Readonly<Record<string, string>>;
 
@@ -14,14 +13,16 @@ function lines(fields: readonly Field[], line: (field: Field) => string): string
 
 function wordsOf({ names, fields, version }: Resource): Words {
   const changed = fields.find(({ samples: [one, other] }) => one !== other) ?? fields[0];
+  const [before, after] = changed.samples;
 
   return {
     ...names,
     version: String(version),
     changed: changed.name,
-    wrong: changed.samples[0].startsWith('{') ? '[]' : '{}',
-    change: `${changed.name}: ${changed.samples[1]}`,
-    required: fields.flatMap(({ name, isRequired }) => (isRequired ? `'${name}'` : [])).join(', '),
+    wrong: before.startsWith('{') ? '[]' : '{}',
+    change: `${changed.name}: ${after}`,
+    // A field that has one value only leaves the resource as it was.
+    late: before === after ? '204' : '412',
     samples: fields.map(({ name, samples }) => `${name}: ${samples[0]}`).join(', '),
     inputs: lines(fields, ({ name, input }) => `${name}: ${input},`),
     outputs: lines(fields, ({ name, output }) => `${name}: ${output},`),
@@ -32,25 +33,34 @@ function render(template: string, words: Words): string {
   return template.replace(/\{\{(\w+)\}\}/g, (_match, word: string) => String(words[word]));
 }
 
-/** The folder of the modules, or that of their tests, which has the same folders. */
-function folderOf(path: string): string {
-  return path.endsWith('.test.ts') ? 'tests/unit' : 'src';
-}
-
-function inModule(files: Words): Words {
-  return Object.fromEntries(
-    Object.entries(files).map(([path, template]) => [`${folderOf(path)}/{{path}}/${path}`, template] as const),
-  );
-}
-
-/** The files of a resource, its module, its routes and their tests, by path from the root of the project. */
+/** The files of a resource, its domain and the test of its routes, by path from the root of the project. */
 export function resourceFiles(resource: Resource): ReadonlyMap<string, string> {
   const words = wordsOf(resource);
-  const written = Object.entries({ ...inModule({ ...moduleFiles, ...interfaceFiles }), ...testFiles }).map(
-    ([path, template]) => [render(path, words), render(template, words)] as const,
-  );
 
-  return new Map(written);
+  return new Map(
+    Object.entries(resourceTemplates).map(([path, template]) => [render(path, words), render(template, words)]),
+  );
+}
+
+/** The name of the migration that creates the table of a resource. */
+export function migrationName({ table }: Names): string {
+  return `create_${table}`;
+}
+
+/** The migration that creates the table of a resource, for this database. */
+export function migrationOf({ names, fields }: Resource, { columns }: DatabaseDriver): string {
+  const { id, time, quote } = columns;
+  const written = fields.map(({ name, column, isNullable }) => {
+    const type = column === 'time' ? time : column;
+
+    return `  ${quote}${name}${quote} ${type}${isNullable ? '' : ' NOT NULL'}`;
+  });
+
+  return render(migrationTemplate, {
+    migration: migrationName(names),
+    table: names.table,
+    columns: [`  id ${id}`, ...written].join(',\n'),
+  });
 }
 
 /** The function of the routes of a resource, which a version lists. */
@@ -62,10 +72,10 @@ export function routesOf({ variable }: Names): string {
 export function register(source: string, { names, version }: Resource): string {
   const routes = routesOf(names);
   const listed =
-    modulesOf(source, version) === undefined ? addVersion(source, version, routes) : addModule(source, version, routes);
+    domainsOf(source, version) === undefined ? addVersion(source, version, routes) : addDomain(source, version, routes);
 
   return listed.replace(
     /^(?:.*^import [^;]*;\n)?/ms,
-    (imports) => `${imports}import { ${routes} } from '#${names.path}';\n`,
+    (imports) => `${imports}import { ${routes} } from '../src/${names.path}/routes.ts';\n`,
   );
 }

@@ -1,0 +1,21 @@
+import type { Config } from '../config/index.ts';
+import { Problem } from '../problem/index.ts';
+import type { Exchange } from '../routing/index.ts';
+import { answerError } from './failure.ts';
+import { uncached } from './reply.ts';
+
+/** `/health`: the process answers. */
+export function healthy(): Response {
+  return uncached({ data: { status: 'ok' } });
+}
+
+/** `/ready`: a load balancer sends requests to an instance only while its storage answers. */
+export async function readiness(config: Config, exchange: Exchange, ping: () => Promise<void>): Promise<Response> {
+  try {
+    await ping();
+  } catch (cause) {
+    return answerError(config, exchange, new Problem(503, 'The storage does not answer.', { cause }));
+  }
+
+  return healthy();
+}

@@ -8,7 +8,7 @@ const User = z.object({ id: z.int(), name: z.string() });
 const query = z.object({ q: z.string().optional() });
 const body = User.pick({ name: true });
 
-function toolOf(route: string, contract: Contract<unknown, unknown, unknown, unknown> = {}): Tool {
+function toolOf(route: string, contract: Contract = {}): Tool {
   const [method, path] = route.split(' ') as [Route['method'], string];
 
   return new Tool({ method, path, contract, handle: String });
@@ -21,7 +21,7 @@ const origin = new Request('http://localhost:8000/mcp', {
 
 test('a tool shows its path, its query and its body as one object', () => {
   const contract = { summary: 'Change', query, body };
-  const tool = toolOf('PUT /v1/users/{id}/tags/{slug}', contract);
+  const tool = toolOf('PUT /v1/users/{id:int}/tags/{slug}', contract);
 
   expect(tool.describe()).toEqual({
     name: 'put_v1_users_id_tags_slug',
@@ -67,13 +67,14 @@ test('a call becomes the request of its route, with the credentials of the clien
 });
 
 test('a route without a body sends none', () => {
-  expect(toolOf('GET /v1/users/{id}').toRequest(origin, { id: 7 }).body).toBeNull();
+  expect(toolOf('GET /v1/users/{id:int}').toRequest(origin, { id: 7 }).body).toBeNull();
 });
 
 test.each([
-  ['/a/{id}', { id: '7' }, 'id must be a whole number'],
-  ['/a/{id}', { id: -1 }, 'id must be a whole number'],
+  ['/a/{id:int}', { id: '7' }, 'id must be a whole number'],
+  ['/a/{id:int}', { id: -1 }, 'id must be a whole number'],
   ['/a/{slug}', {}, 'slug must be a text'],
+  ['/a/{key:uuid}', { key: '' }, 'key must be a UUID'],
   ['/a/{slug}', { slug: '' }, 'slug must be a text'],
   ['/a/{slug}', { slug: '.' }, 'slug must be a text'],
   ['/a/{slug}', { slug: '..' }, 'slug must be a text'],
@@ -89,7 +90,7 @@ test.each([
   ['a list', { body: z.array(User) }, 'needs a body that is an object'],
   ['a name taken by the path', { body: User }, 'two arguments of the same name'],
 ])('a route with %s cannot be a tool', (_case, contract, message) => {
-  const declare = (): unknown => toolOf('POST /v1/users/{id}', contract).describe();
+  const declare = (): unknown => toolOf('POST /v1/users/{id:int}', contract).describe();
 
   expect(declare).toThrow(message);
 });

@@ -23,7 +23,7 @@ export class Problem extends Error {
   readonly status: number;
   readonly #options: ProblemOptions;
 
-  constructor(status: number, ...[detail = '', options = {}]: [detail?: string, options?: ProblemOptions]) {
+  constructor(status: number, detail = '', options: ProblemOptions = {}) {
     super(detail, { cause: options.cause });
     this.status = status;
     this.#options = options;

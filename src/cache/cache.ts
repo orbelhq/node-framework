@@ -49,6 +49,13 @@ function parseEntry(text: string): Entry {
   }
 }
 
+/** A value to load, kept for a number of seconds if its key was not removed meanwhile. */
+interface Load {
+  readonly load: () => unknown;
+  readonly seconds: number;
+  readonly isCurrent: () => boolean;
+}
+
 /**
  * Keeps JSON values for a time in files, one per key, under `storage/cache` (`CACHE_PATH`): every process of the
  * machine shares them, and `orbel cache clear` removes them.
@@ -93,9 +100,9 @@ export class Cache implements SessionStore {
    * comes back as a text.
    */
   remember<T>(key: string, seconds: number, load: () => T | Promise<T>): Promise<T> {
-    const pending = this.#loads.get(key) ?? this.#start(key, this.#load.bind(this, key, seconds, load));
+    const start = () => this.#start(key, (isCurrent) => this.#load(key, { load, seconds, isCurrent }));
 
-    return pending as Promise<T>;
+    return (this.#loads.get(key) ?? start()) as Promise<T>;
   }
 
   #start(key: string, work: (isCurrent: () => boolean) => Promise<unknown>): Promise<unknown> {
@@ -114,7 +121,7 @@ export class Cache implements SessionStore {
   }
 
   // What was loaded before the key was removed is old: it is given to who waits for it, and not kept.
-  async #load(key: string, seconds: number, load: () => unknown, isCurrent: () => boolean): Promise<unknown> {
+  async #load(key: string, { load, seconds, isCurrent }: Load): Promise<unknown> {
     const held = await this.get(key);
 
     if (held !== undefined) {

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { type Call, changed, type Command, type Output, UsageError } from './command.ts';
 import { writeSources } from './files.ts';
 
-/** The only file of routes of a project: its middlewares, and the modules that each version serves. */
+/** The only file of routes of a project: its middlewares, and the domains that each version serves. */
 export const apiFile = 'routes/api.ts';
 
 /** The code of `routes/api.ts`. Throws out of a project. */
@@ -20,71 +20,72 @@ export function readApi(root: string): string {
 
 /** The last version that `routes/api.ts` serves, 0 when it has none. */
 export function lastVersion(source: string): number {
-  return Math.max(0, ...Array.from(source.matchAll(/app\.version\(\s*(\d+)/g), ([, number]) => Number(number)));
+  return Math.max(0, ...Array.from(source.matchAll(/\.version\(\s*(\d+)/g), ([, number]) => Number(number)));
 }
 
-// The list of the modules of a version: `const v1 = [usersRoutes];`, on one line or more, with its type if it has one.
+// The list of the domains of a version: `const v1 = [usersRoutes];`, on one line or more, with its type if it has one.
 function listPattern(version: number): RegExp {
   return new RegExp(`^(?:export )?const v${String(version)}\\b[^=]*= \\[([^\\]]*)\\];`, 'm');
 }
 
-// The line that serves a version, `app.version(1, ...v1);`, and the one that deprecates it, if any.
+// The call that serves a version, `.version(1, ...v1)`, and the one that deprecates it, if any, whose dates are calls.
 function callPattern(version: number): RegExp {
   const number = String(version);
+  const dates = '(?:[^()]|\\([^()]*\\))*';
 
-  return new RegExp(`app\\.version\\(\\s*${number}\\b[^;]*;(\\s*app\\.deprecate\\(\\s*${number}\\b[^;]*;)?`);
+  return new RegExp(`\\.version\\(\\s*${number}\\b[^()]*\\)(\\s*\\.deprecate\\(\\s*${number}\\b${dates}\\))?`);
 }
 
 function replaceCode(source: string, pattern: RegExp, replace: (...found: readonly string[]) => string): string {
   if (!pattern.test(source)) {
     throw new Error(
-      `${apiFile} has no such version, as const v1 = [...] and app.version(1, ...v1) declare it: nothing was written.`,
+      `${apiFile} has no such version, as const v1 = [...] and .version(1, ...v1) declare it: nothing was written.`,
     );
   }
 
   return source.replace(pattern, replace);
 }
 
-/** What a version lists: the functions of the routes of its modules. Undefined without its list. */
-export function modulesOf(source: string, version: number): string | undefined {
+/** What a version lists: the functions of the routes of its domains. Undefined without its list. */
+export function domainsOf(source: string, version: number): string | undefined {
   return listPattern(version).exec(source)?.[1];
 }
 
-// A comma for the last module of a list that has none after it. It goes on a line of its own, out of a comment.
+// A comma for the last domain of a list that has none after it. It goes on a line of its own, out of a comment.
 function separatorOf(listed: string): string {
   const code = listed.replace(/\/\/.*|\/\*.*?\*\//g, '').trimEnd();
 
   return code === '' || code.endsWith(',') ? '\n' : '\n, ';
 }
 
-/** Adds a module at the end of the list of a version. */
-export function addModule(source: string, version: number, routes: string): string {
-  const separator = separatorOf(modulesOf(source, version) ?? '');
+/** Adds a domain at the end of the list of a version. */
+export function addDomain(source: string, version: number, routes: string): string {
+  const separator = separatorOf(domainsOf(source, version) ?? '');
 
   return replaceCode(source, listPattern(version), (list) => `${list.replace(/\s*\];$/, '')}${separator}${routes}];`);
 }
 
-/** Adds a version after the last one, with these modules. */
-export function addVersion(source: string, version: number, modules: string): string {
+/** Adds a version after the last one, with these domains. */
+export function addVersion(source: string, version: number, domains: string): string {
   const last = lastVersion(source);
   const next = String(version);
-  const words = `/** Version ${next} of the API, served under /v${next}: the routes of each module. */`;
+  const words = `/** Version ${next} of the API, served under /v${next}: the routes of each domain. */`;
   const listed = replaceCode(
     source,
     listPattern(last),
-    (code) => `${code}\n\n${words}\nconst v${next} = [${modules}];`,
+    (code) => `${code}\n\n${words}\nconst v${next} = [${domains}];`,
   );
 
-  return replaceCode(listed, callPattern(last), (code) => `${code}\n  app.version(${next}, ...v${next});`);
+  return replaceCode(listed, callPattern(last), (code) => `${code}\n    .version(${next}, ...v${next})`);
 }
 
 function newVersion({ root }: Call): Output {
   const source = readApi(root);
   const last = lastVersion(source);
   const [list, kept] = [`v${String(last + 1)}`, `v${String(last)}`];
-  const next = `In the list ${list}, replace only the routes of the modules that break clients; ${kept} keeps working.`;
+  const next = `In the list ${list}, replace only the routes of the domains that break clients; ${kept} keeps working.`;
 
-  writeSources(root, new Map([[apiFile, addVersion(source, last + 1, modulesOf(source, last) ?? '')]]));
+  writeSources(root, new Map([[apiFile, addVersion(source, last + 1, domainsOf(source, last) ?? '')]]));
 
   return changed({ created: [], updated: [apiFile], next });
 }
@@ -124,7 +125,7 @@ function deprecateVersion({ root, words: [version = ''], options }: Call): Outpu
   const { code: dates, headers } = datesOf(options['sunset']);
   const pattern = callPattern(Number(version));
   const written = replaceCode(readApi(root), pattern, (code, earlier = '') => {
-    return `${code.slice(0, code.length - earlier.length)}\n  app.deprecate(${version}, ${dates});`;
+    return `${code.slice(0, code.length - earlier.length)}\n    .deprecate(${version}, ${dates})`;
   });
 
   writeSources(root, new Map([[apiFile, written]]));

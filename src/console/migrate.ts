@@ -1,13 +1,11 @@
 import { join } from 'node:path';
 
-import { type Migration, writeMigration } from '../database/index.ts';
+import { type Migration, migrationsFolder, writeMigration } from '../database/index.ts';
 import type { App } from '../http/index.ts';
 import { type Call, changed, type Command, onApi, type Output, table } from './command.ts';
 
-const folder = 'database/migrations';
-
 async function migrate({ database }: App, { root }: Call): Promise<Output> {
-  const applied = await database.migrate(join(root, folder));
+  const applied = await database.migrate(join(root, migrationsFolder));
   const text = applied.map((name) => `Applied: ${name}`).join('\n');
 
   return { value: { applied }, text: text || 'Nothing to migrate.' };
@@ -18,15 +16,15 @@ function rowOf({ name, applied_at }: Migration): readonly string[] {
 }
 
 async function showStatus({ database }: App, { root }: Call): Promise<Output> {
-  const migrations = await database.migrations(join(root, folder));
+  const migrations = await database.migrations(join(root, migrationsFolder));
 
   return { value: { migrations }, text: table([['MIGRATION', 'APPLIED AT'], ...migrations.map(rowOf)]) };
 }
 
 function makeMigration({ root, words: [name = ''] }: Call): Output {
-  const file = writeMigration(join(root, folder), name);
+  const file = writeMigration(join(root, migrationsFolder), name);
 
-  return changed({ created: [`${folder}/${file}`], updated: [], next: '' });
+  return changed({ created: [`${migrationsFolder}/${file}`], updated: [], next: '' });
 }
 
 /** The commands of the database: its migrations, one `.sql` file each. */

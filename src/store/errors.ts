@@ -1,5 +1,7 @@
+import { NotFoundError, RefusedError } from '../domain/index.ts';
+
 /** No row of the table has the id: the API answers 404. */
-export class MissingRowError extends Error {
+export class MissingRowError extends NotFoundError {
   override readonly name = 'MissingRowError';
 
   constructor(table: string, id: number) {
@@ -19,7 +21,7 @@ export class TakenError extends Error {
 }
 
 /** A constraint of the database refuses a write, such as two equal unique values at once: the API answers 409. */
-export class ConflictError extends Error {
+export class ConflictError extends RefusedError {
   override readonly name = 'ConflictError';
 
   constructor(cause: unknown) {

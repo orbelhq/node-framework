@@ -1,8 +1,8 @@
 import type { z } from 'zod';
 
-import type { PageRequest } from '../store/index.ts';
+import type { PageRequest, Precondition } from '../store/index.ts';
 import type { Output } from './output.ts';
-import type { PathParams } from './path.ts';
+import { publicPath } from './path.ts';
 
 /** The methods a route answers. `HEAD` runs the `GET` route, and `OPTIONS` answers by itself. */
 export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -28,46 +28,55 @@ export interface Authenticator<Session> {
   authenticate(request: Request): Session | Promise<Session>;
 }
 
-/**
- * What a handler receives: its input, already validated, and what it answers with. A handler written apart from its
- * route names what it reads: `Context<{ id: number }, unknown, UpdateParams>`.
- */
-export interface Context<Params = unknown, Query = unknown, Body = unknown, Session = unknown> extends Exchange {
-  readonly params: Params;
-  readonly query: Query;
-  readonly body: Body;
-  /** The session of the request, on a route whose contract asks for one. */
-  readonly session: Session;
+/** What a route reads, already validated: only what its chain declares is there. */
+export interface Input {
+  readonly params?: unknown;
+  readonly query?: unknown;
+  readonly body?: unknown;
+  readonly session?: unknown;
   /** The page asked by `?page=2&per_page=20`, on a route that returns a page. */
-  readonly page: PageRequest;
-  /** The path of the resource of that id under this one, for a `201`. */
-  readonly location: (id: number | string) => string;
-  /**
-   * Answers `412` when `If-Match` does not name the current resource as a `GET` shows it, or when `If-None-Match`
-   * does (RFC 9110 §13.1). Call it with the resource just read, before changing it: no client then overwrites a
-   * change it has not seen.
-   */
-  readonly checkPrecondition: <T>(output: Output<T>, current: NoInfer<T>) => void;
+  readonly page?: PageRequest;
 }
 
+/** The parameter of a path `/users/{id:int}`. */
+export interface ById {
+  readonly id: number;
+}
+
+/**
+ * What a handler receives: the request, and its input. A handler written apart from its route names what it reads:
+ * `Context<{ params: ById; body: UpdateParams }>`.
+ */
+export type Context<Given extends Input = Input> = Exchange &
+  Given & {
+    /**
+     * Refuses with `412` a row that `If-Match` does not name as a `GET` shows it, or that `If-None-Match` does
+     * (RFC 9110 §13.1). The table calls it on the row that it holds, so that no client overwrites a change it has
+     * not seen: `users.update(params.id, body, precondition(UserResponse))`.
+     */
+    readonly precondition: <T>(output: Output<T>) => Precondition<NoInfer<T>>;
+  };
+
 /** The context of a route whose types are not known, as the application sees every route. */
-export type AnyContext = Context<Readonly<Record<string, string | number>>>;
+export type AnyContext = Context<{ readonly params: Readonly<Record<string, string | number>> } & Input>;
 
 /** The contract of a route: what it reads and what it answers, validated, typed and documented from one place. */
-export interface Contract<Query, Body, Returned, Session = undefined> {
+export interface Contract {
   /** Names the operation in the OpenAPI document. */
   readonly summary?: string;
   /** The query string, an object: each text is read as the type of its field. */
-  readonly query?: z.ZodType<Query, Readonly<Record<string, unknown>>>;
+  readonly query?: z.ZodType;
   /** The JSON body. One with a `z.file()` in its fields is a form, `multipart/form-data`, up to 10 MB. */
-  readonly body?: z.ZodType<Body>;
+  readonly body?: z.ZodType;
   /** The value in `data`; without it the route answers `204`. */
-  readonly returns?: Output<Returned>;
+  readonly returns?: Output<unknown>;
+  /** The status of a success, `200` or `204` by default. */
+  readonly status?: number;
   /** Who may call the route: any other request answers `401`. */
-  readonly session?: Authenticator<Session>;
+  readonly session?: Authenticator<unknown>;
   /** Lets an AI agent call the route, as a tool of `POST /mcp`: expose only what an agent should be able to do. */
   readonly mcp?: boolean;
-  /** Middlewares of this route only, the first one outermost. */
+  /** The middlewares of the route, those of its groups first, the first one outermost. */
   readonly use?: readonly Middleware[];
 }
 
@@ -82,30 +91,50 @@ export class Reply<T> {
   }
 }
 
-/** Answers `201` with the `Location` of the new resource: `created(location(user.id), user)`. */
-export function created<T>(location: string, value: T): Reply<T> {
-  return new Reply(value, { status: 201, headers: { Location: location } });
+/** The answer of a route that creates a resource: `201`, with its `Location` under the path of the request. */
+export class Created<T> {
+  readonly value: T;
+  readonly id: number | string;
+
+  constructor(value: T, id: number | string) {
+    this.value = value;
+    this.id = id;
+  }
 }
 
-/** What a handler returns: the value of `returns`, a `Reply` with it, or a `Response` sent as it is. */
+/** Answers `201` with a new resource, on a route that `creates` it: `created(await users.create(body))`. */
+export function created<T extends { readonly id: number | string }>(value: T): Created<T>;
+/** Answers `201` with a new resource that its path names in another way: `created(post, post.slug)`. */
+export function created<T>(value: T, id: number | string): Created<T>;
+export function created<T extends { readonly id: number | string }>(value: T, id = value.id): Created<T> {
+  return new Created(value, id);
+}
+
+/** What a handler returns: the value of the route, a `Reply` with it, or a `Response` sent as it is. */
 export type Answer<T> = T | Reply<T> | Response;
 
 /** Answers the requests of a route. */
-export type Handler<Path extends string, Query, Body, Returned, Session = undefined> = (
-  context: Context<PathParams<Path>, Query, Body, Session>,
+export type Handler<Given extends Input, Returned> = (
+  context: Context<Given>,
 ) => Answer<Returned> | Promise<Answer<Returned>>;
 
-/** A route once declared, its types checked and forgotten. */
+/** A route: a method, a path, its contract and its handler, whose types are checked and forgotten. */
 export interface Route {
   readonly method: Method;
   readonly path: string;
-  readonly contract: Contract<unknown, unknown, unknown, unknown>;
+  readonly contract: Contract;
   handle(context: AnyContext): unknown;
 }
 
-const successes: Readonly<Record<string, number>> = { POST: 201 };
-
 /** The status that a route answers a success with, unless its handler says another one. */
-export function successStatus({ method, contract }: Route): number {
-  return contract.returns === undefined ? 204 : (successes[method] ?? 200);
+export function successStatus({ contract: { returns, status } }: Route): number {
+  return status ?? (returns === undefined ? 204 : 200);
+}
+
+/** The name of a route in the OpenAPI document and for an AI agent: `get_v1_users_id`. */
+export function operationName({ method, path }: Pick<Route, 'method' | 'path'>): string {
+  return `${method}${publicPath(path)}`
+    .toLowerCase()
+    .replace(/[^a-z\d]+/g, '_')
+    .replace(/_$/, '');
 }

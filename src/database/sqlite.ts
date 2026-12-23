@@ -9,8 +9,8 @@ import type { Connection, DatabaseDriver } from './driver.ts';
 // A write waits up to 5 seconds for another process to finish its own, instead of failing at once.
 const busyTimeout = 5000;
 
-// The primary code of every constraint, in the low byte of the extended one.
-const constraintCode = 19;
+// A foreign key, a primary key and a unique value. A missing value is a bug instead.
+const conflicts: ReadonlySet<unknown> = new Set([787, 1555, 2067]);
 
 function toInput(value: unknown): SQLInputValue {
   return (typeof value === 'boolean' ? Number(value) : value) as SQLInputValue;
@@ -90,16 +90,22 @@ function open(url: string): Connection {
 }
 
 function isConflict(error: unknown): boolean {
-  return (Number((error as { readonly errcode?: unknown }).errcode) & 0xff) === constraintCode;
+  return conflicts.has((error as { readonly errcode?: unknown }).errcode);
 }
 
 /** SQLite, included in Node.js: `sqlite:storage/database.sqlite`. */
 export const sqlite: DatabaseDriver = {
   name: 'sqlite',
   schemes: ['sqlite'],
+  // Without AUTOINCREMENT, a new row may take the id of a deleted one.
+  columns: { id: 'INTEGER PRIMARY KEY AUTOINCREMENT', time: 'TEXT', quote: '"' },
   open,
   isConflict,
   keepsSchemaChanges: false,
+  // Its first write gives a transaction the whole file: SQLite has no SELECT ... FOR UPDATE.
+  lock: async (transaction, table, id) => {
+    await sql`UPDATE ${sql.table(table)} SET id = id WHERE id = ${id}`.execute(transaction);
+  },
   toId: (id) => sql.val(id),
   toTime: (time) => time,
 };

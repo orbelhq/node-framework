@@ -1,7 +1,10 @@
 import { CompiledQuery, MysqlDialect, sql } from 'kysely';
 import { createPool } from 'mysql2';
 
-import type { Connection, DatabaseDriver } from '../database/index.ts';
+import { type Connection, type DatabaseDriver, lockForUpdate } from '../database/index.ts';
+
+// A duplicate entry, then the two sides of a foreign key. A missing value is a bug instead.
+const conflicts: ReadonlySet<unknown> = new Set([1062, 1451, 1452]);
 
 function connect(uri: string, multipleStatements: boolean): Connection {
   // A date is no moment, and a time without a zone is in UTC: both stay as they are written.
@@ -27,12 +30,18 @@ function connect(uri: string, multipleStatements: boolean): Connection {
 export const mysql: DatabaseDriver = {
   name: 'mysql',
   schemes: ['mysql'],
+  columns: { id: 'BIGINT AUTO_INCREMENT PRIMARY KEY', time: 'DATETIME(3)', quote: '`' },
   // One statement at a time: a query built from a client by mistake never runs a second one.
   open: (url) => connect(url, false),
   openForScripts: (url) => connect(url, true),
-  // The class 23 of the states of SQL: a constraint.
-  isConflict: (error) => String((error as { readonly sqlState?: unknown }).sqlState).startsWith('23'),
+  isConflict: (error) => conflicts.has((error as { readonly errno?: unknown }).errno),
+  // The lock is of the whole server: its name holds the one of the database.
+  migrationLock: {
+    take: "SELECT GET_LOCK(LEFT(CONCAT('orbel.', DATABASE()), 64), -1)",
+    release: "SELECT RELEASE_LOCK(LEFT(CONCAT('orbel.', DATABASE()), 64))",
+  },
   keepsSchemaChanges: true,
+  lock: (transaction, table, id) => lockForUpdate(transaction, table, sql.val(id)),
   toId: (id) => sql.val(id),
   toTime: (time) => time.replace('T', ' ').replace('Z', ''),
 };

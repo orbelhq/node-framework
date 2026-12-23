@@ -1,17 +1,19 @@
+import { sql } from 'kysely';
 import { expect, test } from 'bun:test';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { z } from 'zod';
 
-import { JsonTables } from '../../src/store/json.ts';
+import { Database } from '../../src/database/index.ts';
 import { Seeder } from '../../src/store/seeder.ts';
 import { Storage } from '../../src/store/storage.ts';
 
 const User = z.object({ id: z.int(), email: z.string(), name: z.string() });
 
 test('the rows are created in order, and counted by name', async () => {
-  const seeder = new Seeder(new Storage(new JsonTables(mkdtempSync(join(tmpdir(), 'orbel-')))));
+  const database = new Database('sqlite::memory:');
+  const seeder = new Seeder(new Storage(database));
+
+  await sql`CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, name TEXT)`.execute(database.queries);
+
   const users = seeder.storage.table('users', User, { unique: ['email'] });
   const create = async (name: string, number: number): Promise<void> => {
     await users.create({ email: `user${String(number)}@example.com`, name });

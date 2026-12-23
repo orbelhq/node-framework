@@ -1,10 +1,8 @@
 import { Kysely, sql } from 'kysely';
 
 import type { Connection, DatabaseDriver, Queries } from './driver.ts';
-import { applyMigrations, type Migration, readMigrations } from './migrations.ts';
+import { applyMigrations, type Migration, migrationsFolder, readMigrations } from './migrations.ts';
 import { sqlite } from './sqlite.ts';
-
-const migrationsFolder = 'database/migrations';
 
 function driverOf(url: string, drivers: readonly DatabaseDriver[]): DatabaseDriver {
   const [scheme = ''] = url.split(':', 1);

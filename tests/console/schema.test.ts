@@ -7,7 +7,7 @@ import { propertiesOf } from '../../src/console/schema.ts';
 function fieldWith(schema: JsonSchema): unknown {
   const [field] = propertiesOf({ properties: { price: schema }, required: ['price'] });
 
-  return field === undefined ? undefined : [field.input, field.output, ...field.samples];
+  return field && [field.input, field.output, ...field.samples];
 }
 
 const when = 'z.iso.datetime({ offset: true }).nullable()';
@@ -18,7 +18,10 @@ test.each<[JsonSchema, readonly string[]]>([
   [{ type: 'integer', minimum: 1 }, ['z.int().min(1)', 'z.int()', '1', '2']],
   [{ type: 'number' }, ['z.number()', 'z.number()', '1.5', '2.5']],
   [{ type: 'boolean' }, ['z.boolean()', 'z.boolean()', 'true', 'false']],
-  [{ type: ['string', 'null'], format: 'date-time' }, [when, when, "'2026-01-01T00:00:00Z'", "'2026-01-02T00:00:00Z'"]],
+  [
+    { type: ['string', 'null'], format: 'date-time' },
+    [when, when, "'2026-01-01T00:00:00.000Z'", "'2026-01-02T00:00:00.000Z'"],
+  ],
   [
     { anyOf: [{ type: 'boolean' }, { type: 'null' }] },
     ['z.boolean().nullable()', 'z.boolean().nullable()', 'true', 'false'],
@@ -60,7 +63,8 @@ test('a field that is not required may be left out', () => {
       input: 'z.boolean().optional()',
       output: 'z.boolean().optional()',
       samples: ['true', 'false'],
-      isRequired: false,
+      column: 'BOOLEAN',
+      isNullable: true,
     },
   ]);
 });
@@ -76,6 +80,26 @@ test.each<[string, JsonSchema]>([
   ['price: pattern: "a" is not supported', { anyOf: [{ type: 'string', pattern: 'a' }] }],
 ])('what the code cannot hold is refused: %s', (message, schema) => {
   expect(() => fieldWith(schema)).toThrow(message);
+});
+
+test.each<[JsonSchema, string]>([
+  [{ type: 'string', maxLength: 80 }, 'VARCHAR(255)'],
+  [{ type: 'string' }, 'TEXT'],
+  [{ type: 'string', format: 'date-time' }, 'time'],
+  [{ type: 'integer' }, 'BIGINT'],
+  [{ type: 'number' }, 'DOUBLE PRECISION'],
+  [{ enum: ['a', 'b'] }, 'VARCHAR(255)'],
+  [{ enum: [1, 2] }, 'DOUBLE PRECISION'],
+  [{ type: 'array', items: { type: 'integer' } }, 'JSON'],
+  [{ type: 'object' }, 'JSON'],
+  [{ type: 'object', properties: { on: { type: 'boolean' } } }, 'JSON'],
+])('the schema %j is kept in a column %s', (schema, column) => {
+  expect(propertiesOf({ properties: { price: schema }, required: ['price'] })).toMatchObject([
+    { column, isNullable: false },
+  ]);
+  expect(propertiesOf({ properties: { price: { ...schema, nullable: true } }, required: ['price'] })).toMatchObject([
+    { column, isNullable: true },
+  ]);
 });
 
 test('a name that the code cannot carry is refused', () => {
