@@ -7,12 +7,13 @@ import { withoutApi } from '../../src/console/project.ts';
 import { projectWith } from './sources.ts';
 
 const { PATH } = process.env;
-const { execPath } = process;
+const { execPath, platform } = process;
 const lines: string[] = [];
 
 afterEach(() => {
   process.env['PATH'] = PATH;
   process.execPath = execPath;
+  Object.defineProperty(process, 'platform', { value: platform });
   lines.length = 0;
 });
 
@@ -20,7 +21,7 @@ afterEach(() => {
 function projectFailingOn(text: string): string {
   const root = projectWith({});
 
-  for (const program of ['node', 'npm']) {
+  for (const program of ['node', 'npm', 'cmd']) {
     writeFileSync(join(root, program), `#!/bin/sh\necho "$@"\ncase "$*" in *${text}*) exit 3 ;; esac\n`);
     chmodSync(join(root, program), 0o755);
   }
@@ -70,6 +71,14 @@ test('a step that fails shows its output, and the next ones still run', () => {
 test('the words name the steps to run, in the order of the check', () => {
   expect(check(projectFailingOn('tsc'), 'guard', 'format')).toMatchObject({ code: 0 });
   expect(lines).toEqual(['✓ format', '✓ guard']);
+});
+
+test('npm goes through the shell of Windows, where it is a batch file', () => {
+  const root = projectFailingOn('nothing');
+
+  Object.defineProperty(process, 'platform', { value: 'win32' });
+
+  expect(check(root, 'audit')).toMatchObject({ value: { steps: [{ output: '/d /c npm audit\n' }] }, code: 0 });
 });
 
 test('an unknown step is refused before any runs', () => {

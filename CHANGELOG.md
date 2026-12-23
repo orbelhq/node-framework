@@ -5,6 +5,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- On Windows, the step `audit` of `orbel check` finds npm, which is a batch file there: it always failed in 1.1.0.
+
 ## [1.1.0] - 2026-12-24
 
 ### Added
