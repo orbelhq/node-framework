@@ -1,3 +1,4 @@
+import type { HeaderValues } from '../headers/index.ts';
 import { type Route, successStatus } from '../routing/index.ts';
 import type { JsonSchema } from '../validation/index.ts';
 
@@ -39,13 +40,21 @@ function hasTag({ method, contract: { returns } }: Route, status: number): boole
   return returns !== undefined && (status === 201 || (status === 200 && method !== 'POST' && method !== 'DELETE'));
 }
 
+// What Orbel adds to a success of some statuses.
+const statusHeaders: Readonly<Record<number, HeaderValues>> = {
+  201: { Location: 'The path of what was created.' },
+  202: { Location: 'The path that tells how the work goes.', 'Retry-After': 'The seconds to wait before asking.' },
+};
+
 /** The headers of the success of a route: those of Orbel, and those that its contract describes. */
 export function answeredHeaders(route: Route): JsonSchema {
   const status = successStatus(route);
+  const { idempotent, headers: described } = route.contract;
   const descriptions = {
     ...(hasTag(route, status) && { ETag: 'The version, for If-Match and If-None-Match.' }),
-    ...(status === 201 && { Location: 'The path of what was created.' }),
-    ...route.contract.headers,
+    ...statusHeaders[status],
+    ...(idempotent && { 'Idempotent-Replayed': 'true when the answer is the one that the key already got.' }),
+    ...described,
   };
   const headers = Object.entries(descriptions).map(([name, description]) => [name, { description, schema: text }]);
 

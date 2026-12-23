@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import type { PageRequest } from '../store/index.ts';
 import type { Output, PageOutput } from './output.ts';
 import {
+  type Accepted,
   type AnyContext,
   type Authenticator,
   checkContract,
@@ -65,6 +66,20 @@ export class RouteBuilder<Given extends Input, Returned = void> {
     return this.#with({ returns: returns as Output<unknown>, status: 201 });
   }
 
+  /** Answers `202` with how the work goes, that the handler started: `accepted(job, { location, retryAfter: 5 })`. */
+  accepts<T>(returns: Exclude<Output<T>, PageOutput<T>>): RouteBuilder<Given, Accepted<T>> {
+    return this.#with({ returns: returns as Output<unknown>, status: 202 });
+  }
+
+  /**
+   * Lets a client, and the caches between, use the answer of a `GET` for these seconds without asking again:
+   * `cache(3600)`. The answer to a request with `Authorization` or the session cookie stays private. Without it, a
+   * client keeps the answer but asks each time whether its `ETag` is still the same.
+   */
+  cache(seconds: number): RouteBuilder<Given, Returned> {
+    return this.#with({ cache: seconds });
+  }
+
   /** Answers `401` to a request without a session, and gives the session to the handler. */
   requireSession<T>(session: Authenticator<T>): RouteBuilder<Given & { session: T }, Returned> {
     return this.#with({ session });
@@ -87,8 +102,9 @@ export class RouteBuilder<Given extends Input, Returned = void> {
    * the key serves again.
    *
    * The handler runs in a transaction of the database, which also keeps its answer, for `IDEMPOTENCY_LIFETIME`
-   * seconds: do not answer a secret, and call no slow service. `orbel make migration idempotency` writes the migration
-   * of its table, without which the API does not start.
+   * seconds: do not answer a secret, and call no slow service. An answer sent again says `Idempotent-Replayed: true`.
+   * The table is one of your migrations, that `orbel make migration idempotency` writes: without it, the API does not
+   * start.
    *
    * A key belongs to the `account` of the session, or else to the `Authorization` that the client sends.
    *

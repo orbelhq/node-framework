@@ -35,10 +35,10 @@ function misdirected(app: App, message: IncomingMessage): Problem | undefined {
   return isAnswered ? undefined : new Problem(421, 'This API does not answer this host.');
 }
 
-async function answer(app: App, message: IncomingMessage): Promise<Response> {
+async function answer(app: App, message: IncomingMessage, signal: AbortSignal): Promise<Response> {
   const refusal = malformed(message) ?? misdirected(app, message);
 
-  return refusal ? problemResponse(refusal) : app.fetch(toRequest(message), message.socket.remoteAddress);
+  return refusal ? problemResponse(refusal) : app.fetch(toRequest(message, signal), message.socket.remoteAddress);
 }
 
 async function send({ status, headers, body }: Response, out: ServerResponse): Promise<void> {
@@ -48,6 +48,10 @@ async function send({ status, headers, body }: Response, out: ServerResponse): P
   await (body === null ? out.end() : pipeline(Readable.fromWeb(body), out));
 }
 
+function hasLeft(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException).code === 'ERR_STREAM_PREMATURE_CLOSE';
+}
+
 // The rest of a body that was refused, or ignored, would hold the next request of the connection.
 function closeAfterUnread(message: IncomingMessage, out: ServerResponse): void {
   if (hasBody(message) && !message.readableEnded) {
@@ -55,15 +59,34 @@ function closeAfterUnread(message: IncomingMessage, out: ServerResponse): void {
   }
 }
 
+// Aborts once the client has left, or when the answer is late: the connection is then cut.
+function watch(app: App, out: ServerResponse): AbortSignal {
+  const controller = new AbortController();
+  const late = setTimeout(() => {
+    app.config.logger.warn('response cut after WRITE_TIMEOUT');
+    out.destroy();
+  }, app.config.timeouts.write * 1000);
+
+  out.once('close', () => {
+    clearTimeout(late);
+
+    if (!out.writableFinished) {
+      controller.abort();
+    }
+  });
+
+  return controller.signal;
+}
+
 async function serve(app: App, message: IncomingMessage, out: ServerResponse): Promise<void> {
   try {
-    const response = await answer(app, message);
+    const response = await answer(app, message, watch(app, out));
 
     closeAfterUnread(message, out);
     await send(response, out);
   } catch (error) {
     // The client left, or the body of the response failed: the response is cut, never ended as if it were whole.
-    app.config.logger.warn('response cut', { error });
+    app.config.logger[hasLeft(error) ? 'debug' : 'warn']('response cut', { error });
     out.destroy();
   }
 }

@@ -8,4 +8,4 @@ export {
   type Queries,
   type RowId,
 } from './driver.ts';
-export { type Migration, migrationsFolder, nextMigration, writeMigration } from './migrations.ts';
+export { findMigration, type Migration, migrationsFolder, nextMigration, writeMigration } from './migrations.ts';

@@ -29,6 +29,8 @@ test.each([
   ['a change', routeOf('PATCH', { returns }), ['ETag']],
   ['a creation', routeOf('POST', { returns, status: 201 }), ['ETag', 'Location']],
   ['an action', routeOf('POST', { returns }), []],
+  ['a work that goes on', routeOf('POST', { returns, status: 202 }), ['Location', 'Retry-After']],
+  ['an idempotent action', routeOf('POST', { returns, idempotent: true }), ['Idempotent-Replayed']],
   ['a DELETE that shows what it removed', routeOf('DELETE', { returns }), []],
   ['a DELETE', routeOf('DELETE', {}), []],
   ['a route that describes one', routeOf('POST', { headers: { 'X-Cost': 'In cents.' } }), ['X-Cost']],

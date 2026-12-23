@@ -97,3 +97,17 @@ test('a program gives the settings it needs', () => {
   expect(createConfig({ port: 0, logger })).toMatchObject({ port: 0, logger, host: '127.0.0.1' });
   expect(createConfig().port).toBe(8000);
 });
+
+test('the server waits as long as the environment says, in seconds', () => {
+  const environment = {
+    READ_HEADER_TIMEOUT: '1',
+    READ_TIMEOUT: '2',
+    WRITE_TIMEOUT: '3',
+    IDLE_TIMEOUT: '4',
+    SHUTDOWN_TIMEOUT: '5',
+  };
+
+  expect(loadConfig(environment).timeouts).toEqual({ readHeader: 1, read: 2, write: 3, idle: 4, shutdown: 5 });
+  expect(loadConfig({}).timeouts).toEqual({ readHeader: 10, read: 60, write: 60, idle: 120, shutdown: 10 });
+  expect(() => loadConfig({ READ_TIMEOUT: '0' })).toThrow('READ_TIMEOUT');
+});

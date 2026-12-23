@@ -5,6 +5,7 @@ import { expect, test } from 'bun:test';
 import { sql } from 'kysely';
 import { z } from 'zod';
 
+import { Logger } from '../../src/config/index.ts';
 import { writeMigration } from '../../src/database/index.ts';
 import { App } from '../../src/http/index.ts';
 import { RouteRunner } from '../../src/http/runner.ts';
@@ -103,4 +104,36 @@ test('a route that is not idempotent reads no key', async () => {
   const answer = await runner.run({ request, url: new URL(request.url), id: '', address: '' }, {});
 
   expect(await answer.json()).toEqual({ data: 'a' });
+});
+
+test('an API without the table of its idempotent routes does not start', async () => {
+  await expect((await newApp()).open()).resolves.toBeUndefined();
+  await expect(new App(testConfig()).open()).resolves.toBeUndefined();
+  await expect(new App(testConfig()).routes(ordersRoutes).open()).rejects.toThrow('POST /orders is idempotent');
+});
+
+function changesRoutes(): RouteList {
+  return [
+    route
+      .put('/compared')
+      .precondition()
+      .handle(({ precondition }) => {
+        precondition.version(3);
+      }),
+    route
+      .put('/forgotten')
+      .precondition()
+      .handle(() => undefined),
+  ];
+}
+
+test('a handler that never compares If-Match answers a 500, not a success', async () => {
+  const logger = new Logger('error', () => undefined);
+  const calls = client(new App(testConfig({ logger })).routes(changesRoutes));
+  const statusOf = async (path: string, headers = {}): Promise<number> =>
+    (await calls.put(path, undefined, headers)).status;
+
+  expect(await statusOf('/compared', { 'If-Match': '"3"' })).toBe(204);
+  expect(await statusOf('/forgotten', { 'If-Match': '"3"' })).toBe(500);
+  expect(await statusOf('/forgotten')).toBe(204);
 });

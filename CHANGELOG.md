@@ -11,6 +11,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `DATABASE_URL`. An API whose route is idempotent does not start without this table, and says which command to run.
 - An error that nobody caught, `uncaughtException` or `unhandledRejection`, is a line of the log. The server then stops as
   it does on a signal, once the requests in flight are answered, and the process exits with the code 1.
+- `route.get('/v1/rates').cache(3600)`: a client uses the answer for that time without asking again.
+- `route.post('/exports').accepts(Job)` with `accepted(job, { location, retryAfter })`: `202` for work that ends later.
+- `precondition.expected(Number)`: the version that `If-Match` names, for a use case that compares it itself.
+- `READ_HEADER_TIMEOUT`, `READ_TIMEOUT`, `WRITE_TIMEOUT`, `IDLE_TIMEOUT` and `SHUTDOWN_TIMEOUT`, in seconds: how long the
+  server waits for a client, and for the requests in flight once it stops.
+- `instance` in every problem: `urn:orbel:request:` and the id of the request, which the log has too.
+- `Idempotent-Replayed: true` on an answer that an `Idempotency-Key` already got.
+- `context.request.signal` aborts once the client has left.
 
 ### Changed
 
@@ -20,6 +28,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
   that leaves the project, which passed the rules of the layers. It refuses `globalThis` in the files that
   may not use every global, such as a service or a pure domain.
 - **Breaking:** a `DatabaseDriver` of the project gives `columns.longText`, the type of a text beyond 64 KB.
+- **Breaking:** a route with `.precondition()` whose handler never compares the `If-Match` sent answers a logged `500`: call
+  `precondition.on`, `precondition.version` or `precondition.expected`.
+- **Breaking:** a version of an aggregate that ends with `-gzip` is refused: it is the end of a compressed tag.
+- **Breaking:** the lint refuses the system in `application`: the files, the processes, `fetch` and `process`. A use case
+  reaches them through its `infrastructure`.
+- **Breaking:** the lint refuses a source file out of `src/`, `bootstrap/`, `bootstrap/middleware/`, `database/` and
+  `tests/`, and a middleware of `bootstrap/middleware/` that uses the storage or a domain.
+- **Breaking:** the rules of a layer also hold in its folders, such as `src/orders/domain/rules/`.
+- The `409` of a request that still runs says in `Retry-After` what is left of its lease, instead of `1`.
 
 ### Fixed
 
@@ -28,6 +45,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - An `etag` that a handler writes in lower case replaces the one of Orbel, no longer beside it, and a weak one
   gets its `304`.
 - A short text response says `Vary: Accept-Encoding` too, as its `304` did.
+- `?limit=` is a parameter left out, not a wrong number.
+- `POST /health` and `POST /ready` answer `405` with `Allow`, instead of `404`.
+- A client that leaves before its answer is a line at the debug level, not an error of the server.
 
 ## [0.1.0-alpha.5] - 2026-12-23
 

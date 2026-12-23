@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { setHeaders } from '../headers/index.ts';
+import { type HeaderValues, setHeaders } from '../headers/index.ts';
 import type { Exchange } from '../routing/index.ts';
 import { hasSessionCookie } from '../sessions/index.ts';
 import { hasVersion } from './version.ts';
@@ -43,6 +43,7 @@ function givesSecret({ status, headers }: Response): boolean {
   return status === 401 || headers.has('Set-Cookie');
 }
 
+// A request that says who sends it: no shared cache keeps its answer.
 function isPersonal({ headers }: Request): boolean {
   return headers.has('Authorization') || hasSessionCookie(headers);
 }
@@ -53,6 +54,20 @@ function cacheControl(request: Request, response: Response): string {
   }
 
   return isPersonal(request) ? 'private, no-cache' : 'no-cache';
+}
+
+// The handler decides for the answer that says it itself, and nothing keeps a secret.
+function isKept(response: Response): boolean {
+  return [200, 304].includes(response.status) && !response.headers.has('Cache-Control') && !givesSecret(response);
+}
+
+/** How long a client uses a `200` of a route, or the one that a `304` stands for, when the route says it. */
+export function cacheHeaders(request: Request, response: Response, seconds: number | undefined): HeaderValues {
+  if (seconds === undefined || !isKept(response)) {
+    return {};
+  }
+
+  return { 'Cache-Control': `${isPersonal(request) ? 'private, ' : ''}max-age=${String(seconds)}` };
 }
 
 /** Adds the headers that every response has, except those it already set. */

@@ -44,7 +44,12 @@ test.each(refusals)('an error for the client is answered and not logged: %p', as
 test('an internal error is logged, and hidden from the client', async () => {
   const { body, log } = await answer(new Error('password of the database'));
 
-  expect(body).toEqual({ type: 'about:blank', title: 'Internal Server Error', status: 500 });
+  expect(body).toEqual({
+    type: 'about:blank',
+    title: 'Internal Server Error',
+    status: 500,
+    instance: 'urn:orbel:request:abc',
+  });
   expect(JSON.parse(log)).toMatchObject({ level: 'error', method: 'GET', path: '/v1/users', request_id: 'abc' });
   expect([log.includes('password of the database'), log.includes('secret')]).toEqual([true, false]);
 });
@@ -87,4 +92,17 @@ test('a 405 that names no method is a fault of the code', async () => {
   expect(body).toMatchObject({ status: 500 });
   expect(log).toContain('A 405 names the methods of its path');
   expect((await answer(new Problem(405, 'No.', { headers: { allow: 'GET' } }))).body).toMatchObject({ status: 405 });
+});
+
+test('a failure after the client left is a line for debug, unless the code is wrong', () => {
+  const lines: string[] = [];
+  const config = createConfig({ logger: new Logger('debug', (line) => lines.push(line)) });
+  const left = { ...exchange, request: new Request(request.url, { signal: AbortSignal.abort() }) };
+  const statuses = [new Error('aborted'), new TypeError('no such method'), new ReferenceError('no such name')].map(
+    (error) => answerError(config, left, error).status,
+  );
+
+  expect(statuses).toEqual([499, 500, 500]);
+  expect(lines.map((line) => (JSON.parse(line) as { level: string }).level)).toEqual(['debug', 'error', 'error']);
+  expect(lines[0]).toContain('request cancelled');
 });

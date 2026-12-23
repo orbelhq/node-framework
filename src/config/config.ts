@@ -4,6 +4,23 @@ import { check, FieldsReader, messageOf, objectSchemaOf } from '../validation/in
 import { levels, Logger } from './logger.ts';
 import { TrustedProxies } from './proxies.ts';
 
+/** How long the server waits, in seconds, so that a slow client cannot hold a connection forever. */
+export interface Timeouts {
+  /** For the headers of a request, `READ_HEADER_TIMEOUT`. */
+  readonly readHeader: number;
+  /** For the whole request, its body included, `READ_TIMEOUT`. */
+  readonly read: number;
+  /** For the handler and its answer, `WRITE_TIMEOUT`. */
+  readonly write: number;
+  /** For the next request of a connection, `IDLE_TIMEOUT`. */
+  readonly idle: number;
+  /**
+   * For the requests in flight once the server stops, `SHUTDOWN_TIMEOUT`: give the orchestrator that stops the process
+   * a little more.
+   */
+  readonly shutdown: number;
+}
+
 /** The settings of an API. A test writes the ones it needs; `loadConfig` reads them from the environment. */
 export interface Config {
   /** The title of the OpenAPI document. */
@@ -35,6 +52,7 @@ export interface Config {
   readonly idempotencyLifetime: number;
   /** Lets a browser send its session in a cookie: a request that changes something then needs `X-CSRF-Token`. */
   readonly sessionCookie: boolean;
+  readonly timeouts: Timeouts;
   readonly logger: Logger;
   readonly trustedProxies: TrustedProxies;
 }
@@ -44,6 +62,9 @@ const hostList = /^[\w.:-]+(\s*,\s*[\w.:-]+)*$/;
 
 // Where debug may start: a name that nobody foresaw, such as `prod`, never shows an internal error.
 const debugEnvironments = ['local', 'development', 'testing'];
+
+// The longest delay that a timer of Node.js counts is 2^31 - 1 milliseconds.
+const Seconds = z.int().min(1).max(2_147_483);
 
 const Environment = z.object({
   APP_NAME: z.string().default('Orbel API'),
@@ -61,6 +82,11 @@ const Environment = z.object({
   SESSION_LIFETIME: z.int().min(1).default(7200),
   IDEMPOTENCY_LIFETIME: z.int().min(1).default(86_400),
   SESSION_COOKIE: z.boolean().default(false),
+  READ_HEADER_TIMEOUT: Seconds.default(10),
+  READ_TIMEOUT: Seconds.default(60),
+  WRITE_TIMEOUT: Seconds.default(60),
+  IDLE_TIMEOUT: Seconds.default(120),
+  SHUTDOWN_TIMEOUT: Seconds.default(10),
   TRUSTED_PROXIES: z.string().optional(),
 });
 
@@ -92,15 +118,31 @@ function readVariables(environment: Variables): Readonly<Record<string, unknown>
   return fields.read((name) => [environment[name] ?? ''].filter(Boolean));
 }
 
-function toConfig(values: z.infer<typeof Environment>): Config {
+type Values = z.infer<typeof Environment>;
+
+function serverSettings(values: Values): Pick<Config, 'host' | 'port' | 'hosts' | 'timeouts' | 'trustedProxies'> {
+  return {
+    host: values.HOST,
+    port: values.PORT,
+    hosts: splitList(values.APP_HOSTS),
+    timeouts: {
+      readHeader: values.READ_HEADER_TIMEOUT,
+      read: values.READ_TIMEOUT,
+      write: values.WRITE_TIMEOUT,
+      idle: values.IDLE_TIMEOUT,
+      shutdown: values.SHUTDOWN_TIMEOUT,
+    },
+    trustedProxies: new TrustedProxies(splitList(values.TRUSTED_PROXIES)),
+  };
+}
+
+function toConfig(values: Values): Config {
   return {
     name: values.APP_NAME,
     version: values.APP_VERSION,
     environment: values.APP_ENV,
     debug: values.APP_DEBUG && debugEnvironments.includes(values.APP_ENV),
-    host: values.HOST,
-    port: values.PORT,
-    hosts: splitList(values.APP_HOSTS),
+    ...serverSettings(values),
     databaseUrl: values.DATABASE_URL,
     databaseMaxConnections: values.DATABASE_MAX_CONNECTIONS,
     cachePath: values.CACHE_PATH,
@@ -109,7 +151,6 @@ function toConfig(values: z.infer<typeof Environment>): Config {
     idempotencyLifetime: values.IDEMPOTENCY_LIFETIME,
     sessionCookie: values.SESSION_COOKIE,
     logger: new Logger(values.LOG_LEVEL),
-    trustedProxies: new TrustedProxies(splitList(values.TRUSTED_PROXIES)),
   };
 }
 

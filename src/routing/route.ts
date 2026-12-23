@@ -45,6 +45,12 @@ export interface Precondition {
    * still has to refuse a version that changed in the meantime, as `UPDATE ... WHERE version = ?`.
    */
   readonly version: (version: number | string) => void;
+  /**
+   * The version that `If-Match` names, for a use case that compares it itself and refuses with an error of its own
+   * domain: `precondition.expected(Number)`, or `String`. It is `undefined` without `If-Match`, and for `*`, which any
+   * version matches.
+   */
+  readonly expected: <V extends number | string>(read: (text: string) => V) => V | undefined;
 }
 
 /** What a route reads, already validated: only what its chain declares is there. */
@@ -93,6 +99,8 @@ export interface Contract {
   readonly precondition?: 'optional' | 'required';
   /** Whether a request sends an `Idempotency-Key`, so that the handler runs once for all that have the same. */
   readonly idempotent?: boolean;
+  /** The seconds that a client may use the answer of a `GET` without asking again. */
+  readonly cache?: number;
   /** What each header of a success says, by name, in the OpenAPI document. */
   readonly headers?: Readonly<Record<string, string>>;
   /** Lets an AI agent call the route, as a tool of `POST /mcp`: expose only what an agent should be able to do. */
@@ -131,6 +139,33 @@ export function created<T extends { readonly id: number | string }>(value: T, id
   return new Created(value, id);
 }
 
+/** The answer of a route that started work which ends later: `202`. */
+export class Accepted<T> {
+  readonly value: T;
+  readonly progress: Progress;
+
+  constructor(value: T, progress: Progress) {
+    this.value = value;
+    this.progress = progress;
+  }
+}
+
+/** Where a client follows the work that it asked for. */
+export interface Progress {
+  /** The path that tells how the work goes: `/v1/exports/9`. */
+  readonly location?: string;
+  /** The seconds to wait before asking. */
+  readonly retryAfter?: number;
+}
+
+/**
+ * Answers `202` for work which ends later, on a route that `accepts` it:
+ * `accepted(job, { location: '/v1/exports/9', retryAfter: 5 })`.
+ */
+export function accepted<T>(value: T, progress: Progress = {}): Accepted<T> {
+  return new Accepted(value, progress);
+}
+
 /** What a handler returns: the value of the route, a `Reply` with it, or a `Response` sent as it is. */
 export type Answer<T> = T | Reply<T> | Response;
 
@@ -154,6 +189,11 @@ const contradictions: readonly (readonly [is: (method: Method, contract: Contrac
   [
     (method, { idempotent }) => idempotent === true && method !== 'POST' && method !== 'PATCH',
     'only a POST or a PATCH is idempotent by a key: HTTP says so of the others',
+  ],
+  [(method, { cache }) => method !== 'GET' && cache !== undefined, 'only the answer of a GET is kept by its client'],
+  [
+    (_method, { cache = 1 }) => !Number.isSafeInteger(cache) || cache < 1,
+    'an answer is kept for a whole number of seconds, from 1',
   ],
   [(_method, { idempotent, mcp }) => idempotent === true && mcp === true, 'an AI agent sends no Idempotency-Key'],
 ];

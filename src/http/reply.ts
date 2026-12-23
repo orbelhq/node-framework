@@ -3,8 +3,18 @@ import type { z } from 'zod';
 import { Page } from '../store/index.ts';
 import { type HeaderValues, setHeaders } from '../headers/index.ts';
 import { Problem } from '../problem/index.ts';
-import { type AnyContext, Created, type Output, Reply, type Route, successStatus } from '../routing/index.ts';
+import {
+  Accepted,
+  type AnyContext,
+  Created,
+  type Output,
+  type Progress,
+  Reply,
+  type Route,
+  successStatus,
+} from '../routing/index.ts';
 import { matchesWeakly, shownTag } from './etag.ts';
+import { cacheHeaders } from './headers.ts';
 
 /** The JSON of a success: the value in `data`, and the position of a page in `meta`. */
 export function envelope(output: Pick<z.ZodType, 'parse'>, value: unknown): string {
@@ -22,9 +32,13 @@ function jsonHeaders(type: string, body: string, given?: HeaderValues): Headers 
   return headers;
 }
 
-/** The response of a problem, as `application/problem+json` (RFC 9457). A `401` always has a challenge (RFC 9110). */
-export function problemResponse(problem: Problem): Response {
-  const body = JSON.stringify(problem.document());
+/**
+ * The response of a problem, as `application/problem+json` (RFC 9457). Its `instance` names the request by its id, that
+ * the log has too. A `401` always has a challenge (RFC 9110).
+ */
+export function problemResponse(problem: Problem, id?: string): Response {
+  const { instance = id && `urn:orbel:request:${id}`, ...document } = problem.document();
+  const body = JSON.stringify({ ...document, instance });
   const headers = jsonHeaders('application/problem+json', body, problem.headers);
 
   if (problem.status === 401 && !headers.has('WWW-Authenticate')) {
@@ -44,9 +58,20 @@ function locationOf(url: URL, id: number | string): string {
   return `${url.pathname.replace(/\/$/, '')}/${encodeURIComponent(id)}`;
 }
 
+function progressHeaders({ location, retryAfter }: Progress): HeaderValues {
+  return {
+    ...(location !== undefined && { Location: location }),
+    ...(retryAfter !== undefined && { 'Retry-After': String(Math.ceil(retryAfter)) }),
+  };
+}
+
 function toReply(route: Route, { url }: AnyContext, answer: unknown): Reply<unknown> {
   if (answer instanceof Created) {
     return new Reply(answer.value, { status: 201, headers: { Location: locationOf(url, answer.id) } });
+  }
+
+  if (answer instanceof Accepted) {
+    return new Reply(answer.value, { status: 202, headers: progressHeaders(answer.progress) });
   }
 
   return answer instanceof Reply ? answer : new Reply(answer, { status: successStatus(route) });
@@ -89,9 +114,12 @@ export class ReplyWriter {
 
   /** The response of an answer. A `Response` is copied, as its headers may be read-only. */
   write(context: AnyContext, answer: unknown): Response {
-    return answer instanceof Response
-      ? new Response(answer.body, answer)
-      : this.#writeReply(context, toReply(this.#route, context, answer));
+    const response =
+      answer instanceof Response
+        ? new Response(answer.body, answer)
+        : this.#writeReply(context, toReply(this.#route, context, answer));
+
+    return setHeaders(response, cacheHeaders(context.request, response, this.#route.contract.cache));
   }
 
   #writeReply(context: AnyContext, reply: Reply<unknown>): Response {

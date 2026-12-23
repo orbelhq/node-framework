@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 
-import { type Migration, migrationsFolder, writeMigration } from '../database/index.ts';
+import { findMigration, type Migration, migrationsFolder, writeMigration } from '../database/index.ts';
 import type { App } from '../http/index.ts';
 import { keysTable } from '../idempotency/index.ts';
 import { type Call, changed, type Command, migrateNext, onApi, type Output, table } from './command.ts';
@@ -22,16 +22,29 @@ async function showStatus({ database }: App, { root }: Call): Promise<Output> {
   return { value: { migrations }, text: table([['MIGRATION', 'APPLIED AT'], ...migrations.map(rowOf)]) };
 }
 
+// Once: a second migration would create the same table, and fail.
+function makeIdempotency({ database: { driver } }: App, { root }: Call): Output {
+  const folder = join(root, migrationsFolder);
+  const name = 'create_idempotency_keys';
+  const present = findMigration(folder, name);
+
+  if (present !== undefined) {
+    throw new Error(`${migrationsFolder}/${present} exists already: nothing was written.`);
+  }
+
+  const file = writeMigration(folder, name, keysTable(driver));
+
+  return changed({
+    created: [`${migrationsFolder}/${file}`],
+    updated: [],
+    next: migrateNext,
+  });
+}
+
 function makeMigration({ root, words: [name = ''] }: Call): Output {
   const file = writeMigration(join(root, migrationsFolder), name);
 
   return changed({ created: [`${migrationsFolder}/${file}`], updated: [], next: '' });
-}
-
-function makeIdempotency({ database: { driver } }: App, { root }: Call): Output {
-  const file = writeMigration(join(root, migrationsFolder), 'create_idempotency_keys', keysTable(driver));
-
-  return changed({ created: [`${migrationsFolder}/${file}`], updated: [], next: migrateNext });
 }
 
 /** The commands of the database: its migrations, one `.sql` file each. */

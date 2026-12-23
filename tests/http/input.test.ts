@@ -16,6 +16,7 @@ test('a query is read by its types, and refused with every wrong field', async (
     rank: 2,
     tag: ['a', 'b'],
   });
+  expect(await query.read(new URL('http://localhost/?rank=2&tag='))).toEqual({ rank: 2 });
   await expect(query.read(new URL('http://localhost/?rank=9'))).rejects.toMatchObject({ status: 422 });
 });
 
@@ -30,7 +31,10 @@ test('a body is JSON, or a form when it has a file', async () => {
 
   form.append('photo', new File(['abc'], 'a.png'));
 
-  expect(await new BodyReader(z.object({ name: z.string() })).read(posted('{"name":"Ada"}'))).toEqual({ name: 'Ada' });
+  const body = new BodyReader(z.object({ name: z.string().min(1) }));
+
+  expect(await body.read(posted('{"name":"Ada"}'))).toEqual({ name: 'Ada' });
+  await expect(body.read(posted('{"name":""}'))).rejects.toMatchObject({ status: 422 });
   expect(await new BodyReader(z.object({ photo: z.file() })).read(posted(form))).toMatchObject({ photo: { size: 3 } });
   await expect(new BodyReader(z.object({ photo: z.file() })).read(posted('{}'))).rejects.toMatchObject({ status: 415 });
 });

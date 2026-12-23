@@ -124,6 +124,11 @@ export function nextMigration(folder: string, name: string): string {
   return `${String(next).padStart(4, '0')}_${name}.sql`;
 }
 
+/** The file of the migration of a folder that has this name, whatever its number. */
+export function findMigration(folder: string, name: string): string | undefined {
+  return namesIn(folder).find((file) => file.replace(/^\d+_/, '') === `${name}.sql`);
+}
+
 /** Writes the next migration of a folder, with its statements if they are known, and gives its file. */
 export function writeMigration(folder: string, name: string, script = ''): string {
   const file = nextMigration(folder, name);

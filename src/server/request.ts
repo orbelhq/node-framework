@@ -42,11 +42,11 @@ export function hasBody(message: IncomingMessage): boolean {
   return !['GET', 'HEAD'].includes(String(message.method)) && announcesBody(message);
 }
 
-/** The request of a message of `node:http` that is not malformed, its body still to be read. */
-export function toRequest(message: IncomingMessage): Request {
+/** The request of a message of `node:http` that is not malformed, its body still to be read, until the signal. */
+export function toRequest(message: IncomingMessage, signal: AbortSignal): Request {
   const method = String(message.method);
   const body = hasBody(message) ? { body: Readable.toWeb(message), duplex: 'half' } : {};
   const url = `http://${requestedHost(message)}${String(message.url)}`;
 
-  return new Request(url, { method, headers: toHeaders(message), ...body } as RequestInit);
+  return new Request(url, { method, headers: toHeaders(message), signal, ...body } as RequestInit);
 }

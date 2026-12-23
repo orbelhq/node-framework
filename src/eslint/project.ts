@@ -4,6 +4,7 @@ import { detour, limits, runtimeGlobals, runtimeImports, runtimeModules, strictS
 
 const roleMessage = 'This file does not know that role: AGENTS.md says what each file of a domain may use.';
 const httpMessage = 'Only the routes and the controller of a domain know HTTP.';
+const systemMessage = 'A use case reaches the system through its infrastructure.';
 const pureMessage = 'The folder domain is pure: it uses its own files and the values of the language.';
 
 /** The files of a flat domain that one of its files never imports: `./service.ts`. */
@@ -13,11 +14,15 @@ function roles(...names: readonly string[]): object {
 
 /** The layers of a rich domain that another one never imports. None knows the module that starts the domain. */
 function layers(...names: readonly string[]): object {
-  return { regex: `^\\.\\./((${names.join('|')})/|module\\.ts$)`, message: roleMessage };
+  return { regex: `^(\\.\\./)+((${names.join('|')})/|module\\.ts$)`, message: roleMessage };
 }
 
 const framework = { regex: '^@orbel/framework$', message: httpMessage };
 const server = { regex: '^(node:)?(https?|http2|net|tls)$', message: httpMessage };
+const system = {
+  regex: '^(node:)?(child_process|cluster|dgram|dns|fs|os|process|worker_threads)(/|$)',
+  message: systemMessage,
+};
 const storage = { group: ['@orbel/framework/store', '@orbel/framework/database', 'kysely'], message: roleMessage };
 // A controller names the types of a page, and never opens a table.
 const tables = { group: ['@orbel/framework/*'], importNamePattern: '^(Storage|Table|Database)$', message: roleMessage };
@@ -31,12 +36,18 @@ const endpoints = {
   group: ['../src/**', '!../src/*/', '!../src/*/routes.ts', '!../src/*/module.ts'],
   message: 'This file lists the routes or the module of each domain, and uses nothing else of it.',
 };
+const anyDomain = { regex: '^(\\.\\./)+src/', message: 'A middleware uses HTTP and the core, and no domain.' };
 const pure = { regex: '^(?!\\./)', message: pureMessage };
+// A file in a folder of the domain also reaches the one above.
+const nestedPure = { regex: '^(?!\\.\\.?/(?!\\.\\./))', message: pureMessage };
 
+// A file in a folder of a layer has no use for the root either, so that `**` counts for none.
 // Back into the project by the name of its folder, or from the root of the disk, a path hides where it goes too.
 function escape(files: string): object {
+  const depth = files.replace('/**', '').split('/').length;
+
   return {
-    regex: `^((\\.\\./){${String(files.split('/').length)}}|/|file:)`,
+    regex: `^((\\.\\./){${String(depth)}}|/|file:)`,
     message: 'This path leaves the project.',
   };
 }
@@ -63,7 +74,9 @@ function refuse(files: string, patterns: readonly object[], globals: readonly ob
 }
 
 const httpGlobals = ['Headers', 'Request', 'Response'].map((name) => ({ name, message: httpMessage }));
-const outside = ['fetch', 'process', 'EventSource', 'WebSocket'].map((name) => ({ name, message: pureMessage }));
+const outside = ['fetch', 'process', 'EventSource', 'WebSocket'];
+const impure = outside.map((name) => ({ name, message: pureMessage }));
+const reachesOut = outside.map((name) => ({ name, message: systemMessage }));
 const withoutHttp = [framework, server, inside];
 
 /** What each file of a flat domain may use. */
@@ -83,22 +96,44 @@ const flat = [
 
 /** What each layer of a rich domain may use, and its module, which binds them. */
 const layered = [
-  refuse('src/*/domain/*.ts', [pure], [...httpGlobals, ...outside]),
-  refuse('src/*/application/*.ts', [...withoutHttp, storage, layers('infrastructure', 'http')], httpGlobals),
-  refuse('src/*/infrastructure/*.ts', [inside, layers('http')]),
-  refuse('src/*/http/*.ts', [server, tables, inside, layers('infrastructure')]),
+  refuse('src/*/domain/*.ts', [pure], [...httpGlobals, ...impure]),
+  refuse('src/*/domain/*/**/*.ts', [nestedPure], [...httpGlobals, ...impure]),
+  refuse(
+    'src/*/application/**/*.ts',
+    [...withoutHttp, system, storage, layers('infrastructure', 'http')],
+    [...httpGlobals, ...reachesOut],
+  ),
+  refuse('src/*/infrastructure/**/*.ts', [inside, layers('http')]),
+  refuse('src/*/http/**/*.ts', [server, tables, inside, layers('infrastructure')]),
   refuse('src/*/module.ts', [server, inside]),
 ];
 
 const bootstrap = [
   refuse('bootstrap/app.ts', [server, inside]),
+  // A middleware holds for every domain: it knows none of them.
+  refuse('bootstrap/middleware/**/*.ts', [server, storage, anyDomain]),
   refuse('bootstrap/routes.ts', [server, tables, endpoints]),
   refuse('database/seeds/*.ts', [server, inside]),
 ];
 
+// A folder such as config/ never comes beside those of a project.
+const misplaced: Linter.Config = {
+  files: ['*/**/*.ts'],
+  ignores: ['src/**', 'bootstrap/*.ts', 'bootstrap/middleware/**', 'database/**', 'tests/**'],
+  rules: {
+    'no-restricted-syntax': [
+      'error',
+      {
+        selector: 'Program',
+        message: 'The code lives in src/, bootstrap/, bootstrap/middleware/, database/ or tests/.',
+      },
+    ],
+  },
+};
+
 // One object answers every request: what one of them wrote in it would leak into the next.
 const shared: Linter.Config = {
-  files: ['service', 'controller', 'application/*', 'http/*'].map((name) => `src/*/${name}.ts`),
+  files: ['service', 'controller', 'application/**/*', 'http/**/*'].map((name) => `src/*/${name}.ts`),
   rules: {
     'no-restricted-syntax': [
       'error',
@@ -116,5 +151,5 @@ const shared: Linter.Config = {
  * `eslint.config.ts`: `export default project(import.meta.dirname);`.
  */
 export function project(root: string): Linter.Config[] {
-  return [...limits(root), ...flat, ...layered, ...bootstrap, shared];
+  return [...limits(root), ...flat, ...layered, ...bootstrap, misplaced, shared];
 }
