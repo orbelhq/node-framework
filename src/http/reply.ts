@@ -16,6 +16,7 @@ import {
 } from '../routing/index.ts';
 import { matchesWeakly, shownTag } from './etag.ts';
 import { cacheHeaders } from './headers.ts';
+import { versionedPath } from './version.ts';
 
 /** The JSON of a success: the value in `data`, and the position of a page in `meta`. */
 export function envelope(output: Pick<z.ZodType, 'parse'>, value: unknown): string {
@@ -55,8 +56,9 @@ export function jsonResponse(body: string, { status, headers }: Reply<unknown>['
 }
 
 // The path of a resource that a request of `/v1/users` created: `/v1/users/7`, unless the handler gives another one.
-function locationOf(url: URL, place: Created<unknown>['place']): string {
-  return typeof place === 'object' ? place.location : `${url.pathname.replace(/\/$/, '')}/${encodeURIComponent(place)}`;
+// It names the version that the request asked for with a header: a client follows it alone.
+function locationOf({ request, url }: AnyContext, place: Created<unknown>['place']): string {
+  return typeof place === 'object' ? place.location : `${versionedPath(request, url)}/${encodeURIComponent(place)}`;
 }
 
 function progressHeaders({ location, retryAfter }: Progress): HeaderValues {
@@ -66,9 +68,9 @@ function progressHeaders({ location, retryAfter }: Progress): HeaderValues {
   };
 }
 
-function toReply(route: Route, { url }: AnyContext, answer: unknown): Reply<unknown> {
+function toReply(route: Route, context: AnyContext, answer: unknown): Reply<unknown> {
   if (answer instanceof Created) {
-    return new Reply(answer.value, { status: 201, headers: { Location: locationOf(url, answer.place) } });
+    return new Reply(answer.value, { status: 201, headers: { Location: locationOf(context, answer.place) } });
   }
 
   if (answer instanceof Accepted) {

@@ -4,7 +4,7 @@ import { pipeline } from 'node:stream/promises';
 
 import { type App, problemResponse } from '../http/index.ts';
 import { Problem } from '../problem/index.ts';
-import { asksServer, hasBody, malformed, requestedHost, requestedPath, toRequest } from './request.ts';
+import { asksServer, hasBody, malformed, namedHost, requestedPath, toRequest } from './request.ts';
 
 /** Whether a host is this computer: `localhost` or a loopback address. */
 export function isLoopback(host: string): boolean {
@@ -13,7 +13,7 @@ export function isLoopback(host: string): boolean {
 
 // A page whose DNS name was rebound to this computer could read an API in debug: the host is always checked there.
 function checksHost({ config }: App, message: IncomingMessage): boolean {
-  const isProbe = ['/health', '/ready'].includes(requestedPath(message));
+  const isProbe = /^\/(health|ready)\/?(\?|$)/.test(requestedPath(message));
 
   return !isProbe && (config.debug || config.hosts.length > 0);
 }
@@ -24,7 +24,7 @@ function hostName(host: string): string {
 }
 
 function isOwn({ config }: App, message: IncomingMessage): boolean {
-  const host = hostName(requestedHost(message).replace(/:\d+$/, ''));
+  const host = hostName((namedHost(message) ?? '').replace(/:\d+$/, ''));
 
   return isLoopback(host) || config.hosts.map(hostName).includes(host);
 }

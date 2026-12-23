@@ -32,7 +32,7 @@ import { isRead } from './probes.ts';
 import { type ProblemRule, Problems } from './problems.ts';
 import { answerUnrouted } from './reply.ts';
 import { type RoutedExchange, RouteRunner } from './runner.ts';
-import { checkVersion, type Deprecation, Version, versionedPath } from './version.ts';
+import { barePath, checkVersion, type Deprecation, Version, versionedPath } from './version.ts';
 
 /** A route, with its middlewares around it. */
 interface Endpoint {
@@ -230,14 +230,14 @@ export class App {
   // The entry points of the framework answer before the middlewares: a load balancer is never throttled.
   #answer(exchange: Exchange): Response | Promise<Response> {
     const { request, url } = exchange;
-    const read = isRead(request) ? this.#entryPoints.get(url.pathname) : undefined;
+    const read = isRead(request) ? this.#entryPoints.get(barePath(url)) : undefined;
 
     return read === undefined ? this.#entry.answer(exchange) : read(exchange);
   }
 
   // The middlewares of the application ran around the message: a call of a tool then goes straight to its route.
   #dispatch(exchange: Exchange): Response | Promise<Response> {
-    const isMessage = exchange.url.pathname === '/mcp' && this.#tools.isOpen;
+    const isMessage = barePath(exchange.url) === '/mcp' && this.#tools.isOpen;
 
     return isMessage ? answerMcp(this.#mcpServer, exchange) : this.#find(exchange);
   }
@@ -251,7 +251,7 @@ export class App {
 
   // An entry point answers a GET alone, unless a route of the project takes another method of its path.
   #answerMissing({ request, url }: Exchange): Response {
-    if (this.#entryPoints.has(url.pathname)) {
+    if (this.#entryPoints.has(barePath(url))) {
       return answerUnrouted(request.method, ['GET']);
     }
 

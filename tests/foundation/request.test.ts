@@ -2,7 +2,7 @@ import type { IncomingMessage } from 'node:http';
 import { Readable } from 'node:stream';
 import { expect, test } from 'bun:test';
 
-import { asksServer, hasBody, malformed, requestedHost, toRequest } from '../../src/foundation/request.ts';
+import { asksServer, hasBody, malformed, namedHost, toRequest } from '../../src/foundation/request.ts';
 
 const { signal } = new AbortController();
 
@@ -10,7 +10,10 @@ const { signal } = new AbortController();
 function message(line: string, headers: IncomingMessage['headers'], body = ''): IncomingMessage {
   const [method, url] = line.split(' ');
 
-  return Object.assign(Readable.from([Buffer.from(body)]), { method, url, headers }) as unknown as IncomingMessage;
+  const headersDistinct = { host: [headers.host].flat().filter((host) => host !== undefined) };
+  const head = { method, url, headers, headersDistinct };
+
+  return Object.assign(Readable.from([Buffer.from(body)]), head) as unknown as IncomingMessage;
 }
 
 test('a message is a request with its headers and its body', async () => {
@@ -74,5 +77,24 @@ test('a host is a name or an address, with a port or without one', () => {
   const hosts = ['api.example.com', 'localhost:8000', '127.0.0.1', '[::1]:8000'];
 
   expect(hosts.map((host) => malformed(message('GET /', { host })))).toEqual(hosts.map(() => undefined));
-  expect(requestedHost(message('GET /', { host: 'localhost:8000' }))).toBe('localhost:8000');
+  expect([namedHost(message('GET /', { host: 'x:80' })), namedHost(message('GET /', {}))]).toEqual(['x:80', undefined]);
+});
+
+test('two hosts are refused, as a proxy may have checked the other one', () => {
+  const sent = Object.assign(message('GET /', { host: 'a.example' }), {
+    headersDistinct: { host: ['a.example', 'b.example'] },
+  });
+
+  expect(malformed(sent)?.status).toBe(400);
+});
+
+test.each(['/v1/files/../users', '/v1/files/%2e%2E/users', '/v1/./users', '/v1\\\\users', '/v1/..?a=1'])(
+  '%s leads nowhere, rather than to another path',
+  (path) => {
+    expect(malformed(message(`GET ${path}`, { host: 'x' }))?.status).toBe(404);
+  },
+);
+
+test.each(['/v1/files/a..b', '/v1/files/...', '/v1/files/%5c', '/v1/files?path=/../a'])('%s is a path', (path) => {
+  expect(malformed(message(`GET ${path}`, { host: 'x' }))).toBeUndefined();
 });

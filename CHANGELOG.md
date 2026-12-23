@@ -5,6 +5,30 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- A query is read as in the other languages of Orbel: a number is written as in JSON (`1e3`, but not `01`), a boolean is
+  `true` or `false`, and the last value of a repeated key counts, unless the field is a list.
+- `page` and `per_page` are checked before the query of the route.
+- A slash at the end of `/health`, `/ready` and `/mcp` counts for nothing, as on a route.
+
+- A CORS preflight allows the method that the browser asked for, as in the other languages, and the one of an origin that is
+  not allowed goes on to the route, without a CORS header.
+
+### Fixed
+
+- A message to `/mcp` that is not JSON gets the error `-32700` of the protocol, and a tool that receives `null` for a part
+  of its query leaves it out.
+- The `Location` of a new resource names the version that `Accept-Version` asked for.
+
+### Security
+
+- A path with a part `.` or `..`, encoded or not, or with a `\`, answers `404`. It was served as another path, that a proxy
+  in front of the API had not checked.
+- A request with two `Host` headers answers `400`, and one without a host, of HTTP/1.0, answers `421` where the hosts are
+  checked.
+- A text that holds a NUL character is refused with its field, `422`, and half of a character, `"\ud800"`, with a `400`.
+
 ## [0.1.0-alpha.7] - 2026-12-23
 
 ### Changed

@@ -44,9 +44,23 @@ test('a preflight is answered without the route', async () => {
   const sent = { Origin: site, 'Access-Control-Request-Method': 'PATCH', 'Access-Control-Request-Headers': 'x-a' };
   const response = await answer(cors({ origins: [site] }), 'OPTIONS', sent);
 
-  expect([response.status, ...allowed(response)]).toEqual([204, site, null, 'Origin']);
-  expect(response.headers.get('Access-Control-Allow-Methods')).toContain('PATCH');
+  expect([response.status, ...allowed(response)]).toEqual([
+    204,
+    site,
+    null,
+    'Access-Control-Request-Method, Access-Control-Request-Headers, Origin',
+  ]);
+  expect(response.headers.get('Access-Control-Allow-Methods')).toBe('PATCH');
   expect(response.headers.get('Access-Control-Allow-Headers')).toBe('x-a');
+});
+
+test('a preflight of another site, or without a header to allow, says nothing more', async () => {
+  const sent = { Origin: site, 'Access-Control-Request-Method': 'GET' };
+  const allowedOne = await answer(cors({ origins: [site] }), 'OPTIONS', sent);
+  const refused = await answer(cors({ origins: [site] }), 'OPTIONS', { ...sent, Origin: 'https://evil.example' });
+
+  expect(allowedOne.headers.get('Access-Control-Allow-Headers')).toBeNull();
+  expect([refused.status, refused.headers.get('Access-Control-Allow-Methods')]).toEqual([404, null]);
 });
 
 test('an OPTIONS that is no preflight reaches the route', async () => {

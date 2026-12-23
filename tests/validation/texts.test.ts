@@ -8,25 +8,22 @@ function read(schema: z.ZodType, ...sent: readonly Sent[]): unknown {
   return new FieldsReader(objectSchemaOf(z.object({ field: schema }))).read(() => sent)['field'];
 }
 
-test('only a decimal number is read as a number', () => {
-  expect(['-1.5', '12', '0x10', '1e3', ' 1', ''].map((text) => read(z.number(), text))).toEqual([
-    -1.5,
-    12,
-    '0x10',
-    '1e3',
-    ' 1',
-    '',
-  ]);
+test('a number is written as in JSON', () => {
+  const refused = ['0x10', '01', '+1', '.5', '1.', ' 1', ''];
+
+  expect(['-1.5', '12', '1e3', '2.5E-1'].map((text) => read(z.number(), text))).toEqual([-1.5, 12, 1000, 0.25]);
+  expect(refused.map((text) => read(z.number(), text))).toEqual(refused);
 });
 
-test('a boolean is written true, 1, false or 0', () => {
-  expect(['true', '1', 'false', '0', 'yes'].map((text) => read(z.boolean(), text))).toEqual([
-    true,
-    true,
-    false,
-    false,
-    'yes',
-  ]);
+test('an integer has neither a fraction nor an exponent', () => {
+  const refused = ['1.0', '1e3', '01'];
+
+  expect(['0', '-7'].map((text) => read(z.int(), text))).toEqual([0, -7]);
+  expect(refused.map((text) => read(z.int(), text))).toEqual(refused);
+});
+
+test('a boolean is written true or false', () => {
+  expect(['true', 'false', '1', 'yes'].map((text) => read(z.boolean(), text))).toEqual([true, false, '1', 'yes']);
 });
 
 test('an optional, nullable or default field is read as the field itself', () => {
@@ -43,11 +40,11 @@ test('a text stays a text, even where a number is possible too', () => {
   ]);
 });
 
-test('a repeated key is a list, and the first value counts anywhere else', () => {
+test('a repeated key is a list, and the last value counts anywhere else', () => {
   expect([read(z.array(z.int()), '1', 'a'), read(z.array(z.string()), 'a'), read(z.int(), '1', '2')]).toEqual([
     [1, 'a'],
     ['a'],
-    1,
+    2,
   ]);
 });
 

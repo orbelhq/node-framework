@@ -133,14 +133,25 @@ function checkDepth(body: unknown): unknown {
   let level: readonly unknown[] = [body];
 
   for (let depth = 0; level.some(isNest); depth += 1) {
+    refuseBroken(level);
+
     if (depth === mostLevels) {
       throw new Problem(400, `The request body nests more than ${String(mostLevels)} arrays or objects.`);
     }
 
-    level = level.filter(isNest).flatMap((nest) => Object.values(nest) as unknown[]);
+    level = level.filter(isNest).flatMap((nest) => (Object.entries(nest) as [string, unknown][]).flat());
   }
 
+  refuseBroken(level);
+
   return body;
+}
+
+// Half of a character, `"\ud800"`, is no text: it could be stored as another one (RFC 8259 §8.2).
+function refuseBroken(values: readonly unknown[]): void {
+  if (values.some((value) => typeof value === 'string' && !value.isWellFormed())) {
+    throw new Problem(400, 'The request body is not valid JSON.');
+  }
 }
 
 function isNest(value: unknown): value is object {

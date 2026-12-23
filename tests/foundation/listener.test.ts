@@ -1,6 +1,6 @@
 import { once } from 'node:events';
 import { createServer, type IncomingMessage, request as sendRequest } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { type AddressInfo, connect } from 'node:net';
 import { text } from 'node:stream/consumers';
 import { afterAll, expect, test } from 'bun:test';
 import { z } from 'zod';
@@ -159,6 +159,18 @@ test('the hosts of the settings are the only ones answered, with this computer',
   expect(statuses).toEqual([200, 200, 421]);
   expect(await statusFor('evil.example', listed, 'http://api.example.com/v1/address')).toBe(200);
   expect(await statusFor('api.example.com', listed, 'http://evil.example/v1/address')).toBe(421);
+});
+
+test('a request without a host, of HTTP/1.0, is refused where the hosts are listed', async () => {
+  const listed = createServer(createListener(newApp({ hosts: ['api.example.com'] }))).listen(0, '127.0.0.1');
+
+  await once(listed, 'listening');
+
+  const client = connect((listed.address() as AddressInfo).port, '127.0.0.1');
+
+  client.write('GET /v1/address HTTP/1.0\r\n\r\n');
+  expect(await text(client)).toStartWith('HTTP/1.1 421');
+  listed.close();
 });
 
 test('this computer has several names', () => {

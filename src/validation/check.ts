@@ -30,3 +30,22 @@ export function messagesByField({ issues }: z.ZodError): Readonly<Record<string,
 
   return Object.fromEntries(sentences);
 }
+
+function nested(value: unknown): readonly (readonly [string, unknown])[] {
+  return typeof value === 'object' && value !== null ? Object.entries(value) : [];
+}
+
+function nulPaths(value: unknown, path: readonly string[]): readonly string[] {
+  if (typeof value === 'string' && value.includes('\0')) {
+    return [path.join('.')];
+  }
+
+  return nested(value).flatMap(([name, part]) => nulPaths(part, [...path, name]));
+}
+
+/** The sentence of each text that holds a NUL character, by field: no database keeps them all the same. */
+export function nulFields(value: unknown): Readonly<Record<string, readonly string[]>> {
+  return Object.fromEntries(
+    nulPaths(value, []).map((name) => [name, [`The ${name} field must not contain the NUL character.`]]),
+  );
+}

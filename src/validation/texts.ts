@@ -5,26 +5,26 @@ export type Sent = string | File;
 
 type Read = (sent: Sent) => unknown;
 
-const decimalPattern = /^-?\d+(\.\d+)?$/;
+// A number is written as in JSON: `1e3`, but neither `01` nor `+1`.
+const integerPattern = /^-?(0|[1-9]\d*)$/;
+const numberPattern = /^-?(0|[1-9]\d*)(\.\d+)?(e[+-]?\d+)?$/i;
 const booleans = new Map<Sent, boolean>([
   ['true', true],
-  ['1', true],
   ['false', false],
-  ['0', false],
 ]);
 
 function asSent(sent: Sent): Sent {
   return sent;
 }
 
-function toNumber(sent: Sent): unknown {
-  return typeof sent === 'string' && decimalPattern.test(sent) ? Number(sent) : sent;
+function numberReader(pattern: RegExp): Read {
+  return (sent) => (typeof sent === 'string' && pattern.test(sent) ? Number(sent) : sent);
 }
 
 const readers: readonly (readonly [type: string, read: Read])[] = [
   ['string', asSent],
-  ['integer', toNumber],
-  ['number', toNumber],
+  ['integer', numberReader(integerPattern)],
+  ['number', numberReader(numberPattern)],
   ['boolean', (sent) => booleans.get(sent) ?? sent],
 ];
 
@@ -46,11 +46,11 @@ interface Field {
   readonly isList: boolean;
 }
 
-// A key sent several times is a list: `?tag=a&tag=b`. Anywhere else, the first value counts.
+// A key sent several times is a list: `?tag=a&tag=b`. Anywhere else, the last value counts.
 function readField({ read, isList }: Field, sent: readonly Sent[]): unknown {
   const values = sent.map(read);
 
-  return isList ? values : values[0];
+  return isList ? values : values.at(-1);
 }
 
 /** Reads texts as the types that a schema declares: `?rank=2` gives the number 2 to an integer. */

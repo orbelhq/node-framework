@@ -39,6 +39,7 @@ test.each([
   ['a JSON patch', post('[]', 'application/json-patch+json'), 415],
   ['a body cut short', post('{"name":', 'application/json'), 400],
   ['a body that is not UTF-8', post(new Uint8Array([0x22, 0xff, 0x22]), 'application/json'), 400],
+  ['half a character', post('{"name":"\\ud800"}', 'application/json'), 400],
   ['a body beyond 128 KiB', post(`"${'a'.repeat(128 << 10)}"`, 'application/json'), 413],
   ['a body of 33 levels', post(nested(33), 'application/json'), 400],
 ])('%s is refused', async (_case, request, status) => {
@@ -50,6 +51,10 @@ test('a body of exactly 128 KiB is read, and of 32 levels', async () => {
 
   expect(await readJson(post(`"${'a'.repeat(largest - 2)}"`, 'application/json'))).toHaveLength(largest - 2);
   expect(JSON.stringify(await readJson(post(nested(32), 'application/json')))).toBe(nested(32));
+});
+
+test('a pair of halves is a character', async () => {
+  expect(await readJson(post('"\\ud83d\\ude00"', 'application/json'))).toBe('\u{1f600}');
 });
 
 test('a route may take a body of another size', async () => {
