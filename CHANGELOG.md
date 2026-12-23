@@ -5,6 +5,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.5] - 2026-12-23
+
 ### Added
 
 - **Experimental:** `.idempotent()` runs a `POST` or a `PATCH` once per `Idempotency-Key`, whose answer is kept in the
