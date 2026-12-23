@@ -130,16 +130,11 @@ export class IdempotencyKeys {
   // Adds the row of the attempt unless another one took the key in the meantime, and reads the one that is there.
   async #take(attempt: Attempt): Promise<Found | undefined> {
     const { id } = attempt;
-    const insertion = this.#queries
-      .insertInto('idempotency_keys')
-      .values({ ...attempt, response: '', expires_at: now() + lease });
-    const unlessTaken =
-      this.#database.driver.name === 'mysql'
-        ? insertion.onDuplicateKeyUpdate({ id })
-        : insertion.onConflict((conflict) => conflict.column('id').doNothing());
+    const row: Row = { ...attempt, response: '', expires_at: now() + lease };
+    const insertion = this.#database.queries.insertInto('idempotency_keys').values(row);
 
     await this.#queries.deleteFrom('idempotency_keys').where('id', '=', id).where('expires_at', '<=', now()).execute();
-    await unlessTaken.execute();
+    await this.#database.upsert(insertion, {}).execute();
 
     return this.#find(attempt);
   }

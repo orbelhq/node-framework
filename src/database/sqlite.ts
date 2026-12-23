@@ -4,7 +4,7 @@ import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlit
 
 import { sql, type SqliteDatabase, SqliteDialect, type SqliteStatement } from 'kysely';
 
-import { type Connection, type DatabaseDriver, type Outage, outagesOf } from './driver.ts';
+import { type Connection, type DatabaseDriver, type Outage, outagesOf, upsertOnConflict } from './driver.ts';
 
 // A write waits up to 5 seconds for another process to finish its own, instead of failing at once.
 const busyTimeout = 5000;
@@ -131,6 +131,7 @@ export const sqlite: DatabaseDriver = {
   lock: async (transaction, table, id) => {
     await sql`UPDATE ${sql.table(table)} SET id = id WHERE id = ${id}`.execute(transaction);
   },
+  upsert: upsertOnConflict,
   toId: (id) => sql.val(id),
   toTime: (time) => time,
 };

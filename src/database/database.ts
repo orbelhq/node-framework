@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 import { Kysely, sql } from 'kysely';
 
-import type { Connection, DatabaseDriver, Queries } from './driver.ts';
+import { type Connection, type DatabaseDriver, type Insertion, type Queries, upsertOnConflict } from './driver.ts';
 import { applyMigrations, type Migration, migrationsFolder, readMigrations } from './migrations.ts';
 import { sqlite } from './sqlite.ts';
 
@@ -58,6 +58,16 @@ export class Database {
     return this.#transaction.getStore()
       ? work()
       : this.#queries.transaction().execute((transaction) => this.#transaction.run(transaction, work));
+  }
+
+  /**
+   * Makes an insertion change these columns of the row that already has its `id`, or leave that row alone when there is
+   * none to change: `database.upsert(queries.insertInto('sessions').values(row), row)`.
+   */
+  upsert(insertion: Insertion, update: Readonly<Record<string, unknown>>): Insertion {
+    const { upsert = upsertOnConflict } = this.driver;
+
+    return upsert(insertion, update);
   }
 
   /** Throws when the database does not answer. */

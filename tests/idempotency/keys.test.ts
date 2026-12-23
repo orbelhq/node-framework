@@ -108,13 +108,18 @@ test('a key that cannot be given back hides no error of its request', async () =
   expect(await count('idempotency_keys')).toBe(1);
 });
 
-test('MySQL leaves the row of another attempt its own way', async () => {
-  const like: DatabaseDriver = { ...sqlite, name: 'mysql', schemes: ['like'], open: () => sqlite.open('sqlite:') };
-  const mysql = new Database('like:', [like]);
+test('the driver says how the row of another attempt is left alone', async () => {
+  const like: DatabaseDriver = {
+    ...sqlite,
+    upsert: (insertion) => insertion.onDuplicateKeyUpdate({ id: 'a' }),
+    schemes: ['like'],
+    open: () => sqlite.open('sqlite:'),
+  };
+  const liked = new Database('like:', [like]);
 
-  await createTables(mysql);
+  await createTables(liked);
 
-  const taking = new IdempotencyKeys(mysql, 60).answer(attempt('a'), ordering(201));
+  const taking = new IdempotencyKeys(liked, 60).answer(attempt('a'), ordering(201));
 
   // The server of `bun run servers` runs it: SQLite only shows that it is another statement.
   await expect(taking).rejects.toThrow('near "duplicate": syntax error');

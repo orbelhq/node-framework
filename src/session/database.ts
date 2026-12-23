@@ -56,13 +56,9 @@ export class DatabaseSessions implements SessionStore {
 
   async set(key: string, value: unknown, seconds: number): Promise<void> {
     const row: Row = { id: idOf(key), content: JSON.stringify(value), expires_at: now() + seconds };
-    const insertion = this.#queries.insertInto('sessions').values(row);
-    const write =
-      this.#database.driver.name === 'mysql'
-        ? insertion.onDuplicateKeyUpdate(row)
-        : insertion.onConflict((conflict) => conflict.column('id').doUpdateSet(row));
+    const insertion = this.#database.queries.insertInto('sessions').values(row);
 
-    await write.execute();
+    await this.#database.upsert(insertion, row).execute();
   }
 
   async delete(key: string): Promise<boolean> {

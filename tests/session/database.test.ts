@@ -50,10 +50,10 @@ test('a value is replaced, then deleted once', async () => {
   expect([await store.delete('a'), await store.delete('a')]).toEqual([true, false]);
 });
 
-test('MySQL replaces a value its own way', async () => {
+test('the driver says how a value is replaced', async () => {
   const like: DatabaseDriver = {
     ...sqlite,
-    name: 'mysql',
+    upsert: (insertion) => insertion.onDuplicateKeyUpdate({ id: 'a' }),
     schemes: ['like'],
     open: () => sqlite.open('sqlite::memory:'),
   };

@@ -10,6 +10,7 @@ test('the module database exports these names and no other', () => {
     'migrationsFolder',
     'nextMigration',
     'outagesOf',
+    'upsertOnConflict',
     'writeMigration',
   ]);
 });
