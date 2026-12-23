@@ -2,8 +2,9 @@ import { expect, test } from 'bun:test';
 
 import { z } from 'zod';
 
-import { createConfig, Logger } from '../../src/config/index.ts';
+import { createConfig } from '../../src/config/index.ts';
 import { App } from '../../src/http/index.ts';
+import { Logger } from '../../src/log/index.ts';
 import { answerOf, client, testClient } from '../../src/testing/client.ts';
 
 function echo(): App {

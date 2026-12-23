@@ -3,10 +3,11 @@ import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { createConfig, Logger } from '../../src/config/index.ts';
+import { createConfig } from '../../src/config/index.ts';
 import { App } from '../../src/http/index.ts';
 import type { Call } from '../../src/console/command.ts';
 import { processCommands, runProcess } from '../../src/console/processes.ts';
+import { Logger } from '../../src/log/index.ts';
 
 const path = process.env['PATH'];
 const lines: string[] = [];

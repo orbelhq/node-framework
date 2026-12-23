@@ -96,26 +96,26 @@ says where each one keeps each concept.
 - Each folder of `src/` is a module; its `index.ts` is its façade. Another module imports only that façade
   (`../http/index.ts`, or `./http/index.ts` from the root of `src/`), never a file behind it, and nothing climbs two
   folders: ESLint refuses it. Modules are flat; a dependency between two modules goes one way only (review).
-- Each module depends only on the ones above it, `domain`, `problem`, `headers` and `filesystem` on none:
+- Each module depends only on the ones above it, `domain`, `problem`, `headers`, `log` and `filesystem` on none:
 
   | Module              | Holds                                                                                          |
   | ------------------- | ---------------------------------------------------------------------------------------------- |
   | `domain`            | The refusals of a business rule, that name no status                                           |
   | `problem`           | The errors that a client may read (RFC 9457)                                                   |
   | `headers`           | The headers set on a response, the tags of its encodings                                       |
+  | `log`               | The lines of the log, in JSON, and their levels                                                |
   | `filesystem`        | The files that only the user of the process reads, written whole, and those that clients send  |
   | `cache`             | The results of slow work, in files that the processes of a machine share                       |
   | `validation`        | What Zod does not say: the sentences of the errors, the JSON Schema of a route, typed texts    |
-  | `config`            | The settings of the environment, the log, the trusted proxies                                  |
+  | `config`            | The settings of the environment, the trusted proxies                                           |
   | `database`          | The SQL database: its queries (Kysely), its migrations, SQLite, and what a driver gives        |
   | `postgres`, `mysql` | The drivers of these databases, that a project gives to its `App`                              |
   | `data`              | The tables of the models, their pages and their rules                                          |
-  | `routing`           | The routes and their groups, their typed context, and the tree that finds a route              |
+  | `routing`           | The routes and their groups, their typed context, their tree, and their OpenAPI 3.1 document   |
   | `cors`              | What a browser may ask from another site                                                       |
   | `throttle`          | The limit of requests of a client                                                              |
   | `session`           | The sessions, by Bearer token or by cookie, kept in the cache, the database or another store   |
   | `idempotency`       | The answers of the requests with an `Idempotency-Key`, kept in the transaction of their writes |
-  | `openapi`           | The OpenAPI 3.1 document of the routes                                                         |
   | `mcp`               | The Model Context Protocol, and the routes as tools for AI agents                              |
   | `docs`              | The page that shows the routes to a developer, and sends requests to them                      |
   | `http`              | `App`: a `Request` goes in, a `Response` comes out; input, `ETag`, gzip, errors and versions   |

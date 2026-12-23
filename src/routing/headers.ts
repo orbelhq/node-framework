@@ -1,6 +1,6 @@
 import type { HeaderValues } from '../headers/index.ts';
-import { type Route, successStatus } from '../routing/index.ts';
 import type { JsonSchema } from '../validation/index.ts';
+import { type Route, successStatus } from './route.ts';
 
 /** A header that a request sends. */
 export interface HeaderParameter extends JsonSchema {

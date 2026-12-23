@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test';
 
-import { Logger } from '../../src/config/index.ts';
 import { App } from '../../src/http/index.ts';
 import { entryPointsOf } from '../../src/http/entry.ts';
+import { Logger } from '../../src/log/index.ts';
 import { route } from '../../src/routing/index.ts';
 import { client, testConfig } from '../../src/testing/index.ts';
 

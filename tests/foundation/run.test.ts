@@ -2,11 +2,12 @@ import { once } from 'node:events';
 import { setImmediate, setTimeout } from 'node:timers/promises';
 import { afterEach, expect, mock, spyOn, test } from 'bun:test';
 
-import { type Config, createConfig, Logger } from '../../src/config/index.ts';
+import { type Config, createConfig } from '../../src/config/index.ts';
 import { App } from '../../src/http/index.ts';
 import { route, type RouteList } from '../../src/routing/index.ts';
 import { testConfig } from '../../src/testing/index.ts';
 import { listen, prune, run, shutdown } from '../../src/foundation/run.ts';
+import { Logger } from '../../src/log/index.ts';
 
 const cut = Promise.withResolvers<unknown>();
 const slow = Promise.withResolvers<Response>();

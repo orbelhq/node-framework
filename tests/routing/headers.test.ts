@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { z } from 'zod';
 
 import type { Method, Route } from '../../src/routing/index.ts';
-import { answeredHeaders, sentHeaders } from '../../src/openapi/headers.ts';
+import { answeredHeaders, sentHeaders } from '../../src/routing/headers.ts';
 
 const returns = z.object({ id: z.int() });
 

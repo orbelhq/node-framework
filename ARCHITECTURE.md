@@ -17,7 +17,7 @@ node:http → createListener (foundation/listener.ts, foundation/request.ts): a 
   → App.fetch (http/app.ts): X-Request-Id, one line of log at the debug level, gzip (http/compress.ts), default headers
                              (http/headers.ts): Cache-Control, nosniff, CSP, Referrer-Policy, Vary
   1. GET /health, GET /ready        → 200, or 503 while the database does not answer (http/probes.ts)
-     GET /openapi.json, GET /docs   → the document and its page, in debug only (openapi/, docs/); the entry points are one
+     GET /openapi.json, GET /docs   → the document and its page, in debug only (routing/openapi.ts, docs/); the entry points are one
                                       table by path (http/entry.ts), and another method gets a 405 at step 4, unless a
                                       route of the project takes it
   2. middlewares of app.use         → the first one outermost: cors(...), throttle(...) (cors/, throttle/)
@@ -72,12 +72,15 @@ of the process wait: it must not wait for one of them itself, such as a load tha
 The table of AGENTS.md lists the folders of `src/` and what each one holds. A folder is a module: the others import its
 `index.ts` alone, which ESLint checks, and `tests/` has the same folders.
 
-| What differs from the other cores | Why                                                                                                                          |
-| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `kysely`, `zod`                   | Peer dependencies: SQL and validation are theirs, and the project shares their only copy                                     |
-| `postgres/`, `mysql/`             | A driver is a value that the project gives to its `App`: no project installs the packages of a database that it does not use |
-| `src/eslint/`                     | The limits of the code, that the project imports in its `eslint.config.ts`                                                   |
-| `servers/`                        | What runs on Node.js: the server, and the databases on a real PostgreSQL and MySQL. `bun test` runs the rest                 |
+| What differs from the other cores | Why                                                                                                                                                                 |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kysely`, `zod`                   | Peer dependencies: SQL and validation are theirs, and the project shares their only copy                                                                            |
+| `problem/`, `headers/`            | Parts of `Http` in the schema. `session`, `idempotency`, `mcp` and `throttle` use one or both, and `http` uses most of these: inside `http` they would make a cycle |
+| `App` in `http/`                  | `foundation` holds what needs the server of `node:http`: the client of the tests calls the `App` without it                                                         |
+| `docs/`                           | The page of the routes, with the only script that a browser runs. `http` serves it and `foundation` uses `http`: inside `foundation` it would make a cycle          |
+| `postgres/`, `mysql/`             | A driver is a value that the project gives to its `App`: no project installs the packages of a database that it does not use                                        |
+| `src/eslint/`                     | The limits of the code, that the project imports in its `eslint.config.ts`                                                                                          |
+| `servers/`                        | What runs on Node.js: the server, and the databases on a real PostgreSQL and MySQL. `bun test` runs the rest                                                        |
 
 ## Extension points
 

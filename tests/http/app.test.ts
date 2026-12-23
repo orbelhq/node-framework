@@ -1,10 +1,11 @@
 import { expect, test } from 'bun:test';
 import { z } from 'zod';
 
-import { type Config, createConfig, Logger } from '../../src/config/index.ts';
+import { type Config, createConfig } from '../../src/config/index.ts';
 import { Problem } from '../../src/problem/index.ts';
 import { created, type Middleware, route, type RouteList } from '../../src/routing/index.ts';
 import { App } from '../../src/http/app.ts';
+import { Logger } from '../../src/log/index.ts';
 
 const User = z.object({ id: z.int(), name: z.string() });
 const quiet = { databaseUrl: 'sqlite::memory:', logger: new Logger('error', () => undefined) };

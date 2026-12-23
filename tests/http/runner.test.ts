@@ -5,11 +5,11 @@ import { expect, test } from 'bun:test';
 import { sql } from 'kysely';
 import { z } from 'zod';
 
-import { Logger } from '../../src/config/index.ts';
 import { writeMigration } from '../../src/database/index.ts';
 import { App } from '../../src/http/index.ts';
 import { RouteRunner } from '../../src/http/runner.ts';
 import { IdempotencyKeys, keysTable } from '../../src/idempotency/index.ts';
+import { Logger } from '../../src/log/index.ts';
 import { created, route, type RouteList } from '../../src/routing/index.ts';
 import { client, testConfig } from '../../src/testing/index.ts';
 

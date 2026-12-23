@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 
 import { createConfig, loadConfig } from '../../src/config/config.ts';
-import { Logger } from '../../src/config/logger.ts';
+import { Logger } from '../../src/log/logger.ts';
 
 test('an empty environment gives a safe server on this computer', () => {
   expect(loadConfig({ PORT: '' })).toMatchObject({

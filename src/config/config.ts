@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
+import { type Level, levels, Logger } from '../log/index.ts';
 import { check, FieldsReader, messageOf, objectSchemaOf } from '../validation/index.ts';
-import { type Level, levels, Logger } from './logger.ts';
 import { TrustedProxies } from './proxies.ts';
 
 /** How long the server waits, in seconds, so that a slow client cannot hold a connection forever. */

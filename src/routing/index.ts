@@ -1,5 +1,6 @@
 export { RouteBuilder } from './builder.ts';
 export { flatten, Group, route, type RouteList } from './group.ts';
+export { bodyOf, type Info, openApiDocument, parametersOf, type RequestBody } from './openapi.ts';
 export { type Output, outputSchema, PageOutput, pageOf, PageQuery, versioned, VersionedOutput } from './output.ts';
 export { parsePath, type PathParams, pathSchemas, publicPath, type Segment } from './path.ts';
 export {
