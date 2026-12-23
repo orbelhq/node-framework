@@ -2,7 +2,7 @@
 
 The versions `0.x` may break: each release says here what a project changes. `CHANGELOG.md` lists everything else.
 
-## From 0.1.0-alpha.3 to the next release
+## From 0.1.0-alpha.3 to 0.1.0-alpha.4
 
 | Before                                           | After                                                                                                                    |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |

@@ -26,8 +26,9 @@ test('a page asked without a query is the first one', () => {
 });
 
 test('a versioned value shows its schema, and knows its version', () => {
-  const Order = versioned(User, ({ id }) => id + 1);
+  const Order = versioned(User, (order: { readonly id: number; readonly version: number }) => order.version);
+  const order = { id: 1, version: 2 };
 
-  expect(Order.parse({ id: 1, version: 2 } as never)).toEqual({ id: 1 });
-  expect([Order.versionOf({ id: 1 }), outputSchema(Order as never)]).toEqual([2, outputSchema(User)]);
+  expect(Order.parse(order)).toEqual({ id: 1 });
+  expect([Order.versionOf(order), outputSchema(Order as never)]).toEqual([2, outputSchema(User)]);
 });

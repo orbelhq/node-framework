@@ -51,13 +51,14 @@ export type Output<T> = z.ZodType<unknown, T> | PageOutput<T> | VersionedOutput<
 
 /**
  * A model that has a version of its own, such as an aggregate, whose `ETag` is this version, `"3"`, and not that of its
- * JSON: `const OrderResponse = versioned(z.object({ ... }), (order: Order) => order.version)`.
+ * JSON: `const OrderResponse = versioned(z.object({ ... }), (order: Order) => order.version)`. The schema may leave the
+ * version out: only the model needs it.
  */
-export function versioned<T>(
+export function versioned<T, V extends T = T>(
   shown: z.ZodType<unknown, T>,
-  versionOf: (value: NoInfer<T>) => number | string,
-): VersionedOutput<T> {
-  return new VersionedOutput(shown, versionOf);
+  versionOf: (value: V) => number | string,
+): VersionedOutput<V> {
+  return new VersionedOutput(shown as z.ZodType<unknown, V>, versionOf);
 }
 
 /** A page of values, answered in `data` with its position in `meta`: `.returns(pageOf(UserResponse))`. */

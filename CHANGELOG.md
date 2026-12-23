@@ -5,6 +5,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.4] - 2026-12-23
+
 ### Added
 
 - `app.storage.transaction(async (stored) => { ... })`: several changes, stored together or not at all, with the queries
