@@ -5,6 +5,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-24
+
 ### Added
 
 - `orbel check format lint` runs the steps that it names: `format`, `types`, `lint`, `guard`, `test` or `audit`.
