@@ -21,9 +21,9 @@ function acceptsGzip(headers: Headers): boolean {
   return chosen !== undefined && !/;q=0(\.0*)?$/.test(chosen);
 }
 
-// A stream has no Content-Length: it is sent as it comes. A response already encoded stays as it is.
+// A stream has no Content-Length: it is sent as it comes.
 function isWorthIt({ headers }: Response): boolean {
-  return Number(headers.get('Content-Length')) >= smallest && !headers.has('Content-Encoding');
+  return Number(headers.get('Content-Length')) >= smallest;
 }
 
 async function compressed(response: Response): Promise<Response> {
@@ -46,28 +46,25 @@ function renewed({ headers }: Request, response: Response): Response {
   return String(headers.get('If-None-Match')).includes(held) ? setHeaders(response, { ETag: held }) : response;
 }
 
-function isText({ headers }: Response): boolean {
-  return compressible.test(String(headers.get('Content-Type')));
-}
-
-function isCompressible(response: Response): boolean {
-  return isText(response) && isWorthIt(response);
+// A response already encoded stays as it is.
+function isPlainText({ headers }: Response): boolean {
+  return compressible.test(String(headers.get('Content-Type'))) && !headers.has('Content-Encoding');
 }
 
 function encode(request: Request, response: Response): Response | Promise<Response> {
   response.headers.append('Vary', 'Accept-Encoding');
 
-  return acceptsGzip(request.headers) ? compressed(response) : response;
+  return isWorthIt(response) && acceptsGzip(request.headers) ? compressed(response) : response;
 }
 
 /**
- * Compresses a text response from 1 KB for a client that accepts gzip. For another client, Vary is there all the same:
- * a cache must not give one encoding to everybody.
+ * Compresses a text response from 1 KB for a client that accepts gzip. Vary is on every text, whatever its size: a
+ * cache must not give one encoding to everybody, and a 304, whose size is not known, has the Vary of its 200.
  */
 export function compress(request: Request, response: Response): Response | Promise<Response> {
   if (response.status === 304) {
     return renewed(request, response);
   }
 
-  return isCompressible(response) ? encode(request, response) : response;
+  return isPlainText(response) ? encode(request, response) : response;
 }

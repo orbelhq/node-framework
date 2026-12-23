@@ -57,7 +57,7 @@ function withTag(response: Response, tag: string): Response {
   return response.headers.has('ETag') ? response : setHeaders(response, { ETag: tag });
 }
 
-// What a cache keeps of the 200 comes with the 304, without what describes a body (RFC 9110 §15.4.5).
+// What a cache keeps of the 200 comes with the 304, without the type and the length of a body (RFC 9110 §15.4.5).
 function notModified({ headers: shown }: Response): Response {
   const headers = new Headers(shown);
 

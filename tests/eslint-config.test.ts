@@ -105,6 +105,7 @@ test.each([
 
 test.each([
   ['src/routing/tree.ts', '../http/request.ts'],
+  ['src/routing/tree.ts', './../http/request.ts'],
   ['src/routing/match/path.ts', '../../http/index.ts'],
   ['src/main.ts', './http/request.ts'],
 ])('%s never imports %s, behind a façade', async (path, imported) => {

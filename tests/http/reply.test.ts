@@ -74,10 +74,10 @@ test('a 304 has the headers of the 200 that a cache keeps, and none of its body'
 });
 
 test('a tag that the handler gives stays alone, whatever its case', () => {
-  const answer = new Reply({ id: 1 }, { status: 200, headers: { etag: '"mine"' } });
+  const answer = new Reply({ id: 1 }, { status: 200, headers: { etag: 'W/"mine"' } });
 
-  expect(toResponse(show, contextWith(), answer).headers.get('ETag')).toBe('"mine"');
-  expect(toResponse(show, contextWith({ 'If-None-Match': '"mine"' }), answer).status).toBe(304);
+  expect(toResponse(show, contextWith(), answer).headers.get('ETag')).toBe('W/"mine"');
+  expect(toResponse(show, contextWith({ 'If-None-Match': 'W/"mine"' }), answer).status).toBe(304);
 });
 
 const tagOfAda = entityTag('{"data":{"id":1}}');

@@ -16,16 +16,18 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 - **Breaking:** a write without `.precondition()` answers `412` to an `If-None-Match` too: a `PUT` with
   `If-None-Match: *` wrote over the resource that it asked to leave alone.
-- **Breaking:** `project()` of `@orbel/framework/eslint` refuses a relative path that is not written the shortest way, such
-  as `./../http/response.ts`, which passed the rules of the layers. It refuses `globalThis` in the folder `domain`, and in
-  every file what `globalThis.fetch` hides.
+- **Breaking:** `project()` of `@orbel/framework/eslint` refuses a path with a detour, such as `./../http/response.ts`, or
+  that leaves the project, which passed the rules of the layers. It refuses `globalThis` in the files that
+  may not use every global, such as a service or a pure domain.
 - **Breaking:** a `DatabaseDriver` of the project gives `columns.longText`, the type of a text beyond 64 KB.
 
 ### Fixed
 
 - A `304` has the headers that the handler gives with its value, such as `Cache-Control`, `Vary`, `Expires` and
   `Content-Location` (RFC 9110 §15.4.5). It had its `ETag` alone, so a cache lost how long to keep the response.
-- An `etag` that a handler writes in lower case replaces the one of Orbel, no longer beside it.
+- An `etag` that a handler writes in lower case replaces the one of Orbel, no longer beside it, and a weak one
+  gets its `304`.
+- A short text response says `Vary: Accept-Encoding` too, as its `304` did.
 
 ## [0.1.0-alpha.5] - 2026-12-23
 

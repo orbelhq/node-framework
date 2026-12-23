@@ -109,6 +109,8 @@ test.each([
   ['src/users/service.ts', './../users/response.ts'],
   ['src/users/service.ts', '././response.ts'],
   ['bootstrap/routes.ts', './../src/users/service.ts'],
+  ['src/orders/application/place-order.ts', '../../../../shop/src/orders/http/response.ts'],
+  ['bootstrap/routes.ts', '/srv/shop/src/users/service.ts'],
 ])('%s never hides where %s goes', async (file, path) => {
   expect(await rulesOf(importing(path, 'hidden'), file)).toContain('no-restricted-imports');
 });
@@ -122,9 +124,11 @@ test.each(["globalThis.fetch('/')", "globalThis['fetch']('/')", 'global.process'
   },
 );
 
-test('the global object gives no layer what its name does not', async () => {
-  const code = 'export const answer = () => new globalThis.Response();';
-
+test.each([
+  'export const answer = () => new globalThis.Response();',
+  'const { Response: Answer } = globalThis;\nexport const answer = () => new Answer();',
+  'const everything = global;\nexport const answer = () => new everything.Response();',
+])('the global object gives no layer what its name does not: %s', async (code) => {
   expect(await rulesOf(code, 'src/users/service.ts')).toEqual(['no-restricted-globals']);
   expect(await rulesOf(code, 'src/users/controller.ts')).toEqual([]);
 });

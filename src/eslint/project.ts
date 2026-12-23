@@ -1,6 +1,6 @@
 import type { Linter } from 'eslint';
 
-import { limits, runtimeImports, runtimeModules, strictSyntax, withoutGlobals } from './limits.ts';
+import { detour, limits, runtimeGlobals, runtimeImports, runtimeModules, strictSyntax } from './limits.ts';
 
 const roleMessage = 'This file does not know that role: AGENTS.md says what each file of a domain may use.';
 const httpMessage = 'Only the routes and the controller of a domain know HTTP.';
@@ -31,29 +31,39 @@ const endpoints = {
   group: ['../src/**', '!../src/*/', '!../src/*/routes.ts', '!../src/*/module.ts'],
   message: 'This file lists the routes or the module of each domain, and uses nothing else of it.',
 };
-// Any other way to write a path, such as `./../http/response.ts`, would hide where it goes from the patterns.
-const detour = {
-  regex: '^(?=\\.)(?!(\\./|(\\.\\./)+)([^./][^/]*/)*[^./][^/]*$)',
-  message: 'Write the shortest relative path: ./order.ts or ../domain/order.ts.',
-};
 const pure = { regex: '^(?!\\./)', message: pureMessage };
 
+// Back into the project by the name of its folder, or from the root of the disk, a path hides where it goes too.
+function escape(files: string): object {
+  return {
+    regex: `^((\\.\\./){${String(files.split('/').length)}}|/|file:)`,
+    message: 'This path leaves the project.',
+  };
+}
+
+// The global object gives every other one: a variable that holds it would hide them.
+const globalObjects = ['globalThis', 'global'].map((name) => ({
+  name,
+  message: 'Name the global itself: the global object hides what this file uses.',
+}));
+
 function refuse(files: string, patterns: readonly object[], globals: readonly object[] = []): Linter.Config {
+  const hidden = globals.length > 0 ? globalObjects : [];
+
   return {
     files: [files],
     rules: {
-      'no-restricted-imports': ['error', { paths: runtimeImports, patterns: [runtimeModules, detour, ...patterns] }],
-      'no-restricted-globals': withoutGlobals(...globals),
+      'no-restricted-imports': [
+        'error',
+        { paths: runtimeImports, patterns: [runtimeModules, detour, escape(files), ...patterns] },
+      ],
+      'no-restricted-globals': ['error', ...runtimeGlobals, ...globals, ...hidden],
     },
   };
 }
 
 const httpGlobals = ['Headers', 'Request', 'Response'].map((name) => ({ name, message: httpMessage }));
-// The global object gives every other one: a variable that holds it would hide them.
-const outside = ['fetch', 'process', 'EventSource', 'WebSocket', 'globalThis', 'global'].map((name) => ({
-  name,
-  message: pureMessage,
-}));
+const outside = ['fetch', 'process', 'EventSource', 'WebSocket'].map((name) => ({ name, message: pureMessage }));
 const withoutHttp = [framework, server, inside];
 
 /** What each file of a flat domain may use. */
