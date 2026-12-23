@@ -1,6 +1,6 @@
 import { expect, spyOn, test } from 'bun:test';
 
-import { type Level, levels, Logger } from '../../src/config/logger.ts';
+import { type Level, levels, Logger } from '../../src/log/logger.ts';
 
 function logAll(level: Level): readonly string[] {
   const lines: string[] = [];

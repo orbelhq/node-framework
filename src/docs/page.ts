@@ -3,8 +3,7 @@ import { readFileSync } from 'node:fs';
 
 import type { z } from 'zod';
 
-import type { Info } from '../openapi/index.ts';
-import { outputSchema, publicPath, type Route, successStatus } from '../routing/index.ts';
+import { type Info, outputSchema, publicPath, type Route, successStatus } from '../routing/index.ts';
 import { type JsonSchema, jsonSchemaOf } from '../validation/index.ts';
 import { requestForm } from './form.ts';
 import { Html, html } from './html.ts';

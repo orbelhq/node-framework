@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { pageOf, publicPath, type Route } from '../../src/routing/index.ts';
 import { jsonSchemaOf } from '../../src/validation/index.ts';
-import { openApiDocument } from '../../src/openapi/openapi.ts';
+import { openApiDocument } from '../../src/routing/openapi.ts';
 
 const User = z.object({ id: z.int(), name: z.string() });
 const problem = { $ref: '#/components/responses/Problem' };

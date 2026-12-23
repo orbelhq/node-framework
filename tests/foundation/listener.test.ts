@@ -5,11 +5,12 @@ import { text } from 'node:stream/consumers';
 import { afterAll, expect, test } from 'bun:test';
 import { z } from 'zod';
 
-import { type Config, createConfig, Logger } from '../../src/config/index.ts';
+import { type Config, createConfig } from '../../src/config/index.ts';
 import { App } from '../../src/http/index.ts';
 import { Problem } from '../../src/problem/index.ts';
 import { created, type Exchange, route, type RouteList } from '../../src/routing/index.ts';
 import { createListener, isLoopback } from '../../src/foundation/listener.ts';
+import { Logger } from '../../src/log/index.ts';
 
 const waiting = Promise.withResolvers<AbortSignal>();
 const lines: string[] = [];

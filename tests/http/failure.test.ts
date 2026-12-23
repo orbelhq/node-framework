@@ -1,11 +1,12 @@
 import { expect, test } from 'bun:test';
 
-import { createConfig, Logger } from '../../src/config/index.ts';
+import { createConfig } from '../../src/config/index.ts';
 import { sqlite } from '../../src/database/sqlite.ts';
 import { NotFoundError, RefusedError } from '../../src/domain/index.ts';
 import { ConflictError, MissingRowError, TakenError } from '../../src/data/index.ts';
 import { Problem } from '../../src/problem/index.ts';
 import { answerError, invalid, outageProblem } from '../../src/http/failure.ts';
+import { Logger } from '../../src/log/index.ts';
 
 const request = new Request('http://localhost/v1/users?token=secret');
 const exchange = { request, url: new URL(request.url), id: 'abc', address: '127.0.0.1' };

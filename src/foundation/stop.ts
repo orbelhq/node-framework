@@ -1,4 +1,4 @@
-import type { Logger } from '../config/index.ts';
+import type { Logger } from '../log/index.ts';
 
 const signals = ['SIGINT', 'SIGTERM'] as const;
 const failures = ['uncaughtException', 'unhandledRejection'] as const;

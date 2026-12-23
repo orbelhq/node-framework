@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test';
 
-import { createConfig, Logger } from '../../src/config/index.ts';
+import { createConfig } from '../../src/config/index.ts';
 import { healthy, isRead, readiness } from '../../src/http/probes.ts';
+import { Logger } from '../../src/log/index.ts';
 
 const request = new Request('http://localhost/ready');
 const exchange = { request, url: new URL(request.url), id: 'abc', address: '127.0.0.1' };

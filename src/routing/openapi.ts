@@ -1,18 +1,10 @@
 import type { z } from 'zod';
 
-import {
-  type Output,
-  outputSchema,
-  PageOutput,
-  PageQuery,
-  operationName,
-  pathSchemas,
-  publicPath,
-  type Route,
-  successStatus,
-} from '../routing/index.ts';
 import { hasFile, type JsonSchema, jsonSchemaOf, objectSchemaOf } from '../validation/index.ts';
 import { answeredHeaders, type HeaderParameter, sentHeaders } from './headers.ts';
+import { type Output, outputSchema, PageOutput, PageQuery } from './output.ts';
+import { pathSchemas, publicPath } from './path.ts';
+import { operationName, type Route, successStatus } from './route.ts';
 
 /** The name and the version of an API, in its document. */
 export interface Info {

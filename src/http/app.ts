@@ -6,13 +6,14 @@ import { Database, type DatabaseDriver } from '../database/index.ts';
 import { Uploads } from '../filesystem/index.ts';
 import { IdempotencyKeys } from '../idempotency/index.ts';
 import { type McpServer, RouteTools } from '../mcp/index.ts';
-import { bodyOf, openApiDocument } from '../openapi/index.ts';
 import { Problem } from '../problem/index.ts';
 import {
+  bodyOf,
   type Exchange,
   flatten,
   type Match,
   type Middleware,
+  openApiDocument,
   readParams,
   type Route,
   type RouteList,

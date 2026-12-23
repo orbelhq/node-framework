@@ -1,5 +1,4 @@
-import { bodyOf, parametersOf, type RequestBody } from '../openapi/index.ts';
-import { publicPath, type Route } from '../routing/index.ts';
+import { bodyOf, parametersOf, publicPath, type RequestBody, type Route } from '../routing/index.ts';
 import type { JsonSchema, ObjectJsonSchema } from '../validation/index.ts';
 import { exampleOf } from './example.ts';
 import { type Html, html } from './html.ts';

@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
 
-import { Logger } from '../../src/config/index.ts';
 import { Stop } from '../../src/foundation/stop.ts';
+import { Logger } from '../../src/log/index.ts';
 
 let stop: Stop | undefined;
 
