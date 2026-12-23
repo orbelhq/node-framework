@@ -6,41 +6,28 @@ import { Database, type DatabaseDriver } from '../database/index.ts';
 import { Uploads } from '../filesystem/index.ts';
 import { IdempotencyKeys } from '../idempotency/index.ts';
 import { type McpServer, RouteTools } from '../mcp/index.ts';
-import { Problem } from '../problem/index.ts';
 import {
-  bodyOf,
   type Exchange,
   flatten,
-  type Match,
   type Middleware,
   openApiDocument,
-  readParams,
   type Route,
   type RouteList,
-  RouteTree,
 } from '../routing/index.ts';
 import { Sessions } from '../session/index.ts';
 import { type Seed, Seeder, Storage } from '../data/index.ts';
 import type { JsonSchema } from '../validation/index.ts';
 import { chain, Link } from './chain.ts';
 import { compress } from './compress.ts';
+import { Dispatcher } from './dispatcher.ts';
 import { type EntryPoint, entryPointsOf } from './entry.ts';
 import { answerError, outageProblem } from './failure.ts';
 import { addDefaultHeaders, logAnswer, receive } from './headers.ts';
 import { answerMcp, mcpServer } from './mcp.ts';
 import { isRead } from './probes.ts';
 import { type ProblemRule, Problems } from './problems.ts';
-import { answerUnrouted } from './reply.ts';
 import { type RoutedExchange, RouteRunner } from './runner.ts';
-import { barePath, checkVersion, type Deprecation, Version, versionedPath } from './version.ts';
-
-/** A route, with its middlewares around it. */
-interface Endpoint {
-  readonly route: Route;
-  /** The media type of its body. */
-  readonly accepts: string | undefined;
-  readonly link: Link<RoutedExchange>;
-}
+import { barePath, checkVersion, type Deprecation, Version } from './version.ts';
 
 /** Gives the routes of a module, for the versions that list it: `export function usersRoutes(app: App): RouteList`. */
 export type Routes = (app: App) => RouteList;
@@ -56,19 +43,20 @@ export class App {
   /** The files that the clients sent: `app.uploads.store(body.photo, 'avatars')`. */
   readonly uploads: Uploads;
   readonly #routes: Route[] = [];
-  readonly #tree = new RouteTree<Endpoint>();
   readonly #entryPoints: ReadonlyMap<string, EntryPoint>;
+  readonly #dispatcher: Dispatcher;
   readonly #middlewares: Middleware[] = [];
   readonly #versions = new Map<number, Version>();
   readonly #problems = new Problems();
   readonly #seeds: Seed[] = [];
   readonly #checks: (() => Promise<void>)[] = [];
   readonly #keys: IdempotencyKeys;
-  readonly #tools = new RouteTools((exchange) => this.#dispatcher.answer(exchange));
-  readonly #dispatcher = this.#link((exchange) => this.#dispatch(exchange));
+  readonly #tools = new RouteTools((exchange) => this.#core.answer(exchange));
+  // What answers inside every middleware.
+  readonly #core = this.#link((exchange) => this.#dispatch(exchange));
   readonly #receiver = this.#link((exchange) => this.#answer(exchange));
   readonly #mcpServer: McpServer<Exchange>;
-  #entry = this.#dispatcher;
+  #entry = this.#core;
   #sessionStore: SessionStore;
 
   /** Builds an API with its settings, and the drivers of the databases it uses besides SQLite. */
@@ -82,6 +70,7 @@ export class App {
     this.uploads = new Uploads(config.uploadPath);
     this.#mcpServer = mcpServer(config, this.#tools);
     this.#entryPoints = entryPointsOf(this);
+    this.#dispatcher = new Dispatcher(this.#entryPoints);
   }
 
   /**
@@ -112,7 +101,7 @@ export class App {
   /** Runs the middlewares around every route, the first one outermost. */
   use(...middlewares: readonly Middleware[]): this {
     this.#middlewares.push(...middlewares);
-    this.#entry = chain(this.#middlewares, this.#dispatcher);
+    this.#entry = chain(this.#middlewares, this.#core);
 
     return this;
   }
@@ -190,10 +179,10 @@ export class App {
   }
 
   #add(route: Route): void {
-    const runner = new RouteRunner(route, this.#findRead.bind(this), this.#keys);
+    const runner = new RouteRunner(route, this.#dispatcher.findRead.bind(this.#dispatcher), this.#keys);
     const link = this.#link<RoutedExchange>((exchange) => runner.run(exchange));
 
-    this.#tree.add(route, { route, accepts: bodyOf(route)?.type, link: chain(route.contract.use ?? [], link) });
+    this.#dispatcher.add(route, chain(route.contract.use ?? [], link));
     this.#routes.push(route);
     this.#tools.add(route);
   }
@@ -239,36 +228,7 @@ export class App {
   #dispatch(exchange: Exchange): Response | Promise<Response> {
     const isMessage = barePath(exchange.url) === '/mcp' && this.#tools.isOpen;
 
-    return isMessage ? answerMcp(this.#mcpServer, exchange) : this.#find(exchange);
-  }
-
-  #find(exchange: Exchange): Response | Promise<Response> {
-    const { request, url } = exchange;
-    const match = this.#tree.match(versionedPath(request, url));
-
-    return match === undefined ? this.#answerMissing(exchange) : this.#route(exchange, match);
-  }
-
-  // An entry point answers a GET alone, unless a route of the project takes another method of its path.
-  #answerMissing({ request, url }: Exchange): Response {
-    if (this.#entryPoints.has(barePath(url))) {
-      return answerUnrouted(request.method, ['GET']);
-    }
-
-    throw new Problem(404, `No route matches ${JSON.stringify(url.pathname)}.`);
-  }
-
-  #findRead(request: Request, url: URL): Route | undefined {
-    return this.#tree.match(versionedPath(request, url))?.endpoints.get('GET')?.target.route;
-  }
-
-  #route(exchange: Exchange, { endpoints, parts }: Match<Endpoint>): Response | Promise<Response> {
-    const { method } = exchange.request;
-    const endpoint = endpoints.get(method === 'HEAD' ? 'GET' : method);
-
-    return endpoint
-      ? endpoint.target.link.answer({ ...exchange, params: readParams(endpoint, parts) })
-      : answerUnrouted(method, [...endpoints.keys()], endpoints.get('PATCH')?.target.accepts);
+    return isMessage ? answerMcp(this.#mcpServer, exchange) : this.#dispatcher.answer(exchange);
   }
 
   /**

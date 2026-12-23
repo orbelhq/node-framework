@@ -5,6 +5,13 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `upsert` of a `DatabaseDriver`, optional: how its database adds a row or changes the one that has its `id`. The sessions
+  and the keys of the idempotent routes no longer compare the name of the driver, so that a driver under any name works.
+  Without it, a driver uses `ON CONFLICT (id)`, as SQLite and PostgreSQL do: one for a database of the family of MySQL
+  takes the one of `mysql`.
+
 ### Changed
 
 - A query is read as in the other languages of Orbel: a number is written as in JSON (`1e3`, but not `01`), a boolean is

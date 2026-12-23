@@ -51,6 +51,8 @@ export const mysql: DatabaseDriver = {
   },
   keepsSchemaChanges: true,
   lock: (transaction, table, id) => lockForUpdate(transaction, table, sql.val(id)),
+  // MySQL has no DO NOTHING: the id that stays the same changes nothing.
+  upsert: (insertion, update) => insertion.onDuplicateKeyUpdate({ id: sql.ref('id'), ...update }),
   toId: (id) => sql.val(id),
   toTime: (time) => time.replace('T', ' ').replace('Z', ''),
 };

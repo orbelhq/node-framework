@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 
 import { Database } from '../../src/database/database.ts';
+import type { DatabaseDriver } from '../../src/database/driver.ts';
 import { sqlite } from '../../src/database/sqlite.ts';
 
 const inMemory = { ...sqlite, schemes: ['other'], open: () => sqlite.open('sqlite::memory:') };
@@ -43,4 +44,22 @@ test('an error that has a code and no message is said by its code', async () => 
   const database = new Database('other://shop', [{ ...inMemory, open: () => ({ ...connection, dialect }) }]);
 
   await expect(database.ping()).rejects.toThrow('The database of DATABASE_URL does not answer: ECONNREFUSED');
+});
+
+test('the driver says how a row is added or changed, on conflict of its id unless it does', () => {
+  const silent = { ...inMemory };
+  const spoken: DatabaseDriver = { ...inMemory, upsert: (insertion) => insertion.ignore() };
+
+  Reflect.deleteProperty(silent, 'upsert');
+
+  const texts = [silent, spoken].map((driver) => {
+    const database = new Database('other://shop', [driver]);
+
+    return database.upsert(database.queries.insertInto('sessions').values({ id: 'a' }), {}).compile().sql;
+  });
+
+  expect(texts).toEqual([
+    'insert into "sessions" ("id") values (?) on conflict ("id") do nothing',
+    'insert or ignore into "sessions" ("id") values (?)',
+  ]);
 });

@@ -103,3 +103,14 @@ test('a server that is busy, or that broke the connection, is an outage', () => 
 
   expect(codes.map((code) => mysql.outageOf({ code }))).toEqual(['busy', 'busy', 'lost', undefined]);
 });
+
+test('an insertion changes the row that has its id, or leaves it alone', () => {
+  const database = new Database('mysql://127.0.0.1:1/shop', [mysql]);
+  const insertion = database.queries.insertInto('sessions').values({ id: 'a' });
+  const texts = [{ content: 'b' }, {}].map((update) => database.upsert(insertion, update).compile().sql);
+
+  expect(texts).toEqual([
+    'insert into `sessions` (`id`) values (?) on duplicate key update `id` = `id`, `content` = ?',
+    'insert into `sessions` (`id`) values (?) on duplicate key update `id` = `id`',
+  ]);
+});
