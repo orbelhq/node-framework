@@ -1,9 +1,9 @@
-import { expect, mock, test } from 'bun:test';
+import { expect, test } from 'bun:test';
 
 import { readJson } from '../../src/http/body.ts';
 
 function post(body: string | Uint8Array<ArrayBuffer> | ReadableStream | null, type?: string): Request {
-  const request = new Request('http://localhost/', { method: 'POST', body });
+  const request = new Request('http://localhost/', { method: 'POST', body, duplex: 'half' });
 
   request.headers.delete('Content-Type');
   if (type !== undefined) request.headers.set('Content-Type', type);
@@ -34,6 +34,7 @@ test.each([
   ['an empty form', post('', 'text/plain'), 415],
   ['a body without a type', post('{}'), 415],
   ['a type that only looks like JSON', post('{}', 'application/jsonp'), 415],
+  ['a body in Latin-1', post('{}', 'application/json; charset=ISO-8859-1'), 415],
   ['a merge patch', post('{}', 'application/merge-patch+json'), 415],
   ['a JSON patch', post('[]', 'application/json-patch+json'), 415],
   ['a body cut short', post('{"name":', 'application/json'), 400],
@@ -58,15 +59,21 @@ test('a route may take a body of another size', async () => {
   });
 });
 
+test.each(['utf-8', '"UTF-8"', 'us-ascii', 'utf-8; profile="a; charset=latin1"'])('%s is read', async (charset) => {
+  expect(await readJson(post('{"a":1}', `application/json; charset=${charset}`))).toEqual({ a: 1 });
+});
+
 test('a body too large stops being read', async () => {
-  const pull = mock((controller: ReadableStreamDefaultController<Uint8Array>) => {
+  let pulls = 0;
+  const pull = (controller: ReadableStreamDefaultController<Uint8Array>): void => {
+    pulls += 1;
     controller.enqueue(new Uint8Array(1 << 18));
-  });
+  };
 
   await expect(readJson(post(new ReadableStream({ pull }), 'application/json'))).rejects.toMatchObject({
     status: 413,
   });
-  expect(pull.mock.calls.length).toBeLessThan(10);
+  expect(pulls).toBeLessThan(10);
 });
 
 test('a PATCH of another type names the one that it takes', async () => {

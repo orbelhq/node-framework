@@ -85,7 +85,7 @@ test('a long response is compressed, with what the middlewares added', async () 
   const { headers } = await app.fetch(request);
 
   expect([headers.get('Content-Encoding'), headers.get('X-Mark')]).toEqual(['gzip', 'a']);
-  expect(headers.get('ETag')).toEndWith('-gzip"');
+  expect(headers.get('ETag')).toMatch(/-gzip"$/);
 });
 
 test('a creation answers 201 with its location, under the path that was asked', async () => {
@@ -148,7 +148,7 @@ test('/ready says whether the database answers, and logs why it does not', async
   expect(await (await send(ready, '/ready')).json()).toEqual({ data: { status: 'ok' } });
   expect(await (await send(down, '/ready')).json()).toMatchObject({
     status: 503,
-    detail: 'The storage does not answer.',
+    detail: 'What the API needs does not answer.',
   });
   expect(lines.join('')).toContain('The database of DATABASE_URL does not answer');
 });

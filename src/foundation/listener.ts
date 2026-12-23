@@ -4,7 +4,7 @@ import { pipeline } from 'node:stream/promises';
 
 import { type App, problemResponse } from '../http/index.ts';
 import { Problem } from '../problem/index.ts';
-import { hasBody, malformed, requestedHost, toRequest } from './request.ts';
+import { asksServer, hasBody, malformed, requestedHost, requestedPath, toRequest } from './request.ts';
 
 /** Whether a host is this computer: `localhost` or a loopback address. */
 export function isLoopback(host: string): boolean {
@@ -12,8 +12,8 @@ export function isLoopback(host: string): boolean {
 }
 
 // A page whose DNS name was rebound to this computer could read an API in debug: the host is always checked there.
-function checksHost({ config }: App, { url }: IncomingMessage): boolean {
-  const isProbe = ['/health', '/ready'].includes(String(url));
+function checksHost({ config }: App, message: IncomingMessage): boolean {
+  const isProbe = ['/health', '/ready'].includes(requestedPath(message));
 
   return !isProbe && (config.debug || config.hosts.length > 0);
 }
@@ -35,10 +35,17 @@ function misdirected(app: App, message: IncomingMessage): Problem | undefined {
   return isAnswered ? undefined : new Problem(421, 'This API does not answer this host.');
 }
 
+// `OPTIONS *` is a ping of the server: it reaches neither the application nor its log.
 async function answer(app: App, message: IncomingMessage, signal: AbortSignal): Promise<Response> {
   const refusal = malformed(message) ?? misdirected(app, message);
 
-  return refusal ? problemResponse(refusal) : app.fetch(toRequest(message, signal), message.socket.remoteAddress);
+  if (refusal) {
+    return problemResponse(refusal);
+  }
+
+  return asksServer(message)
+    ? new Response(null, { status: 204 })
+    : app.fetch(toRequest(message, signal), message.socket.remoteAddress);
 }
 
 async function send({ status, headers, body }: Response, out: ServerResponse): Promise<void> {
@@ -59,7 +66,7 @@ function closeAfterUnread(message: IncomingMessage, out: ServerResponse): void {
   }
 }
 
-// Aborts once the client has left, or when the answer is late: the connection is then cut.
+// Aborts once the client has left, or when the connection is cut: the answer is late, or the server stops without it.
 function watch(app: App, out: ServerResponse): AbortSignal {
   const controller = new AbortController();
   const late = setTimeout(() => {

@@ -4,6 +4,11 @@ import { ContextReader } from './context.ts';
 import { SentPrecondition } from './precondition.ts';
 import { type FindRead, ReplyWriter } from './reply.ts';
 
+/** A request whose route is found. */
+export interface RoutedExchange extends Exchange {
+  readonly params: AnyContext['params'];
+}
+
 /** Runs the handler of a route on each request: its input read before, and its answer written after. */
 export class RouteRunner {
   readonly #route: Route;
@@ -18,7 +23,7 @@ export class RouteRunner {
     this.#keys = keys;
   }
 
-  async run(exchange: Exchange, params: AnyContext['params']): Promise<Response> {
+  async run({ params, ...exchange }: RoutedExchange): Promise<Response> {
     const { idempotent = false, body } = this.#route.contract;
 
     if (!idempotent) {

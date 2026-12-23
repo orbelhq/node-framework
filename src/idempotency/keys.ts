@@ -3,6 +3,7 @@ import { sql } from 'kysely';
 import type { Database } from '../database/index.ts';
 import { setHeaders } from '../headers/index.ts';
 import { Problem } from '../problem/index.ts';
+import type { Route } from '../routing/index.ts';
 import type { Attempt } from './attempt.ts';
 import { keptResponse, keptText } from './kept.ts';
 
@@ -185,8 +186,16 @@ export class IdempotencyKeys {
       .catch(() => undefined);
   }
 
-  /** Throws when the table of the keys cannot be read: each request of the route that needs it would answer `500`. */
-  async check(route: string): Promise<void> {
+  /** Throws when a route is idempotent and the table of its keys cannot be read: each of its requests would fail. */
+  async check(routes: readonly Route[]): Promise<void> {
+    const route = routes.find(({ contract }) => contract.idempotent);
+
+    if (route !== undefined) {
+      await this.#readTable(`${route.method} ${route.path}`);
+    }
+  }
+
+  async #readTable(route: string): Promise<void> {
     try {
       await this.#queries.selectFrom('idempotency_keys').select('id').limit(0).execute();
     } catch (cause) {

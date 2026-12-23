@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 
+import { Logger } from '../../src/config/index.ts';
 import { App } from '../../src/http/index.ts';
 import { entryPointsOf } from '../../src/http/entry.ts';
 import { route } from '../../src/routing/index.ts';
@@ -23,4 +24,19 @@ test('an entry point answers a GET alone, unless a route takes another method of
   const own = app.routes(() => [route.post('/health').handle(() => undefined)]);
 
   expect((await client(own).post('/health', undefined)).status).toBe(204);
+});
+
+test('/ready and the start of the server also wait for what the project checks', async () => {
+  const app = new App(testConfig()).checks(() => Promise.reject(new Error('The queue is down.')));
+
+  expect((await client(app).get('/ready')).status).toBe(503);
+  await expect(app.open()).rejects.toThrow('The queue is down.');
+});
+
+test('each request is logged at the level of the settings', async () => {
+  const lines: string[] = [];
+  const app = new App(testConfig({ accessLevel: 'info', logger: new Logger('info', (line) => lines.push(line)) }));
+
+  await client(app).get('/health');
+  expect(JSON.parse(lines.join(''))).toMatchObject({ level: 'info', message: 'request', path: '/health' });
 });

@@ -79,7 +79,7 @@ test('a 304 has the headers of the 200 that a cache keeps, and none of its body'
   const known = toResponse(show, contextWith({ 'If-None-Match': '*' }), answer);
 
   expect(known.status).toBe(304);
-  expect(known.headers.toJSON()).toEqual(new Headers({ ...kept, ETag: tagOfAda }).toJSON());
+  expect([...known.headers]).toEqual([...new Headers({ ...kept, ETag: tagOfAda })]);
 });
 
 test('a tag that the handler gives stays alone, whatever its case', () => {

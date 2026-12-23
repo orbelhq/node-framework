@@ -83,8 +83,15 @@ jobs:
           mkdir dist
           sh scripts/pack.sh dist
 
-      # A pre-release never becomes what `bun add @orbel/framework` installs.
+      # `bun add @orbel/framework` installs `latest`: the last pre-release until a stable version exists, and never one
+      # after that.
       - name: Publish the package
         env:
-          DIST_TAG: ${{ github.event.release.prerelease && 'next' || 'latest' }}
-        run: npm publish ./dist/*.tgz --tag "$DIST_TAG"
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          latest=$(npm view @orbel/framework dist-tags.latest)
+          case "$PRERELEASE $latest" in
+            "false "* | "true "*-*) tag=latest ;;
+            *) tag=next ;;
+          esac
+          npm publish ./dist/*.tgz --tag "$tag"

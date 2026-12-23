@@ -9,6 +9,7 @@ import { sqlite } from '../../src/database/sqlite.ts';
 import type { Attempt } from '../../src/idempotency/attempt.ts';
 import type { Problem } from '../../src/problem/index.ts';
 import { IdempotencyKeys } from '../../src/idempotency/keys.ts';
+import { route } from '../../src/routing/index.ts';
 import { keysTable } from '../../src/idempotency/table.ts';
 
 let database = new Database('sqlite::memory:');
@@ -129,9 +130,14 @@ test('the expired keys leave alone', async () => {
 });
 
 test('a table of keys that is missing says how to create it', async () => {
-  await expect(keys.check('POST /orders')).resolves.toBeUndefined();
+  const create = route
+    .post('/orders')
+    .idempotent()
+    .handle(() => undefined);
+
+  await expect(keys.check([create])).resolves.toBeUndefined();
   await sql`DROP TABLE idempotency_keys`.execute(database.queries);
-  await expect(keys.check('POST /orders')).rejects.toThrow(
+  await expect(keys.check([create])).rejects.toThrow(
     'POST /orders is idempotent and needs the table idempotency_keys: bunx orbel make migration idempotency',
   );
 });

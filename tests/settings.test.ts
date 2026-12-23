@@ -59,6 +59,8 @@ test('package.json runs every step of the check', () => {
     guard: 'sh scripts/guard.sh',
     test: 'bun test',
     audit: 'bun audit',
+    node: "node --import ./servers/bun/register.ts --test 'tests/http/*.test.ts'",
+    consumer: 'sh scripts/consumer.sh',
     servers: 'node --test servers/*.ts',
     prepare: 'git config core.hooksPath .githooks',
   });

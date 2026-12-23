@@ -22,17 +22,23 @@ function filled(...entries: readonly (readonly [string, string | File])[]): Form
   return sent;
 }
 
-test('a form gives its texts and its files with their true type, and a field left alone is missing', async () => {
+test('a form gives its texts and its files with their true type', async () => {
   const photo = new File(['%PDF-1.7'], 'photo.png', { type: 'image/png' });
-  const sent = filled(['title', 'é'], ['rank', '2'], ['photo', new File([], '')], ['more', photo], ['more', photo]);
+  const sent = filled(['title', 'é'], ['rank', '2'], ['more', photo], ['more', photo]);
   const read = (await readForm(post(sent), fields)) as { more: readonly File[] };
 
   expect(read).toMatchObject({ title: 'é', rank: 2 });
-  expect(read).not.toHaveProperty('photo');
   expect(read.more.map(({ name, type, size }) => [name, type, size])).toEqual([
     ['photo.png', 'application/pdf', 8],
     ['photo.png', 'application/pdf', 8],
   ]);
+});
+
+test('a file that the user of a browser left alone is missing', async () => {
+  const left = ['--b', 'Content-Disposition: form-data; name="photo"; filename=""', 'Content-Type: image/png', '', ''];
+  const sent = post([...left, '--b--', ''].join('\r\n'), 'multipart/form-data; boundary=b');
+
+  expect(await readForm(sent, fields)).toEqual({});
 });
 
 test.each([

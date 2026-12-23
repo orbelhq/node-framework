@@ -101,7 +101,7 @@ test('a route that is not idempotent reads no key', async () => {
     .handle(() => 'a');
   const runner = new RouteRunner(plain, () => plain, new IdempotencyKeys(database, 1));
   const request = new Request('http://localhost/a', { headers: key });
-  const answer = await runner.run({ request, url: new URL(request.url), id: '', address: '' }, {});
+  const answer = await runner.run({ request, url: new URL(request.url), id: '', address: '', params: {} });
 
   expect(await answer.json()).toEqual({ data: 'a' });
 });

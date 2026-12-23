@@ -34,6 +34,7 @@ jobs:
       - name: bun run check
         run: bun run check
 
+  # Where the projects run: the job Check runs its tests on Bun.
   servers:
     name: Database servers
     runs-on: ubuntu-latest
@@ -72,7 +73,13 @@ jobs:
       - name: Install the pinned tools
         run: bun install --frozen-lockfile
 
-      # SQLite runs in the job Check, on Bun; these tests run on Node.js, and make the database orbel_test.
+      - name: The tests of tests/http on Node.js
+        run: bun run node
+
+      - name: The package in a new project
+        run: bun run consumer
+
+      # These tests make the database orbel_test.
       - name: PostgreSQL
         run: bun run servers
         env:

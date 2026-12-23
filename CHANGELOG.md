@@ -18,12 +18,19 @@ and the project uses [Semantic Versioning](https://semver.org/).
   server waits for a client, and for the requests in flight once it stops.
 - `instance` in every problem: `urn:orbel:request:` and the id of the request, which the log has too.
 - `Idempotent-Replayed: true` on an answer that an `Idempotency-Key` already got.
-- `context.request.signal` aborts once the client has left.
+- `context.request.signal` aborts once the client has left, or once `SHUTDOWN_TIMEOUT` is over.
 - `created(payment, { location: '/v1/payments/9' })`: a new resource that is not under the path of its request.
 - `PreconditionFailed` and `PreconditionRequired`: a project names the `412` and the `428` of Orbel in `app.problems`. A
   `Problem` takes its `instance`, which `extensions` no longer sets.
 - `calls.request(method, path)` of the client of the tests, for `HEAD`, `OPTIONS` and any other method, and
   `answerOf(response, UserResponse)`, the value in `data`, checked and typed.
+- `app.checks(pingQueue)`: what the API needs besides its database. The server does not start without it, and `/ready`
+  answers `503`.
+- `ACCESS_LOG_LEVEL`, `debug` unless it is set: the level of the line that each request writes in the log.
+- `Accept-Patch` on `OPTIONS`, for a path with a `PATCH`.
+- `OPTIONS *`, and a target that is a whole URL, `GET http://api.example.com/v1/users`: its host counts, not the header.
+- The package has its source maps: with `node --enable-source-maps`, a stack names the lines of the TypeScript. It says that its modules have no
+  side effect.
 
 ### Changed
 
@@ -37,6 +44,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
   in a `Reply` of `204`, and `.idempotent()` with a session that has no `account`. `requireSession` comes before
   `idempotent`.
 - **Breaking:** an error that `app.problems` lists twice is refused.
+- **Breaking:** a body whose `Content-Type` names another charset than UTF-8 answers `415`, and is not decoded.
+- Until a first stable version exists, `latest` on npm is the last pre-release.
 - `versioned(schema, (order) => order.version)` needs no type for `order`, even when the schema leaves the version out.
 - **Breaking:** a `DatabaseDriver` of the project gives `columns.longText`, the type of a text beyond 64 KB.
 - **Breaking:** a route with `.precondition()` whose handler never compares the `If-Match` sent answers a logged `500`: call
