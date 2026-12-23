@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 
 import { Problem } from '../problem/index.ts';
-import type { AnyContext, Route } from '../routing/index.ts';
+import { accountNeeded, type AnyContext, type Route } from '../routing/index.ts';
 
 /** A request with its `Idempotency-Key`. */
 export interface Attempt {
@@ -52,9 +52,7 @@ function clientOf({ request, session }: AnyContext): string {
   const { account } = session as { readonly account?: unknown };
 
   if (typeof account !== 'string') {
-    throw new TypeError(
-      'The session of an idempotent route has an account, a text: its keys are not those of another.',
-    );
+    throw new TypeError(accountNeeded);
   }
 
   return `account ${account}`;

@@ -20,7 +20,7 @@ npm). Application code never lives here: it lives in a project started from the 
 `bun audit`. CI runs the same command. `bun install` installs the git hooks: the fast checks before each commit,
 `bun run check` before each push. Bun is the toolchain (pinned in `packageManager`); the code runs on Node.js
 (`engines`). A task is finished only when `bun run check` passes; a step you could not run is reported as not run,
-with its cause, never as passed. A change of `server`, `sessions`, `idempotency`, `store`, `database`, `postgres` or `mysql` also runs
+with its cause, never as passed. A change of `foundation`, `session`, `idempotency`, `data`, `database`, `postgres` or `mysql` also runs
 `bun run servers` on both servers, as the CI job `Database servers` does. The CI job `Duplication` refuses duplicated code
 in `src/`.
 
@@ -43,7 +43,7 @@ in `src/`.
   `describe` around a `test` nests a function literal for nothing, so name the cases instead.
 - A vague word counts as a whole name or a word of one, wherever the name is declared: `userData`, `$data`,
   `RAW_DATA`, `#helper`, `progressBar`; not `database` nor `TEMPLATE`. Object keys and type members are not
-  checked: they spell the wire contract (`data`, `meta`). Destructure under a name of role: `const { data: user }`.
+  checked: they spell the wire contract (`data`, `meta`). `src/data/` has the name of the module in the reference schema. Destructure under a name of role: `const { data: user }`.
 - The tests at the root of `tests/` lint every TypeScript file with the same rules, keep every rule of the presets
   an error, pin the limits above and the settings of `tsconfig.json`, `bunfig.toml`, `.prettierrc.json` and
   `package.json`, and show each limit refusing code. Loosening one fails `bun test`.
@@ -94,34 +94,35 @@ says where each one keeps each concept.
 - Each folder of `src/` is a module; its `index.ts` is its façade. Another module imports only that façade
   (`../http/index.ts`, or `./http/index.ts` from the root of `src/`), never a file behind it, and nothing climbs two
   folders: ESLint refuses it. Modules are flat; a dependency between two modules goes one way only (review).
-- Each module depends only on the ones above it, `domain`, `problem`, `headers` and `files` on none:
+- Each module depends only on the ones above it, `domain`, `problem`, `headers` and `filesystem` on none:
 
   | Module              | Holds                                                                                          |
   | ------------------- | ---------------------------------------------------------------------------------------------- |
   | `domain`            | The refusals of a business rule, that name no status                                           |
   | `problem`           | The errors that a client may read (RFC 9457)                                                   |
   | `headers`           | The headers set on a response, the tags of its encodings                                       |
-  | `files`             | The files that only the user of the process reads, written whole, and those that clients send  |
+  | `filesystem`        | The files that only the user of the process reads, written whole, and those that clients send  |
   | `cache`             | The results of slow work, in files that the processes of a machine share                       |
   | `validation`        | What Zod does not say: the sentences of the errors, the JSON Schema of a route, typed texts    |
   | `config`            | The settings of the environment, the log, the trusted proxies                                  |
   | `database`          | The SQL database: its queries (Kysely), its migrations, SQLite, and what a driver gives        |
   | `postgres`, `mysql` | The drivers of these databases, that a project gives to its `App`                              |
-  | `store`             | The tables of the models, their pages and their rules                                          |
+  | `data`              | The tables of the models, their pages and their rules                                          |
   | `routing`           | The routes and their groups, their typed context, and the tree that finds a route              |
-  | `middleware`        | CORS and the limit of requests                                                                 |
-  | `sessions`          | The sessions, by Bearer token or by cookie, kept in the cache, the database or another store   |
+  | `cors`              | What a browser may ask from another site                                                       |
+  | `throttle`          | The limit of requests of a client                                                              |
+  | `session`           | The sessions, by Bearer token or by cookie, kept in the cache, the database or another store   |
   | `idempotency`       | The answers of the requests with an `Idempotency-Key`, kept in the transaction of their writes |
   | `openapi`           | The OpenAPI 3.1 document of the routes                                                         |
   | `mcp`               | The Model Context Protocol, and the routes as tools for AI agents                              |
   | `docs`              | The page that shows the routes to a developer, and sends requests to them                      |
   | `http`              | `App`: a `Request` goes in, a `Response` comes out; input, `ETag`, gzip, errors and versions   |
-  | `server`            | The application behind `node:http`, until a signal or an error stops it                        |
+  | `foundation`        | The application behind `node:http`, until a signal or an error stops it                        |
   | `testing`           | A client without a server, and the settings of an API under test                               |
   | `eslint`            | The limits of the code, for this repository and for the projects, and the roles of a domain    |
   | `console`           | The command `orbel` of a project: it describes, checks, serves and writes the API              |
 
-- Projects import `@orbel/framework`, `/store`, `/database`, `/postgres`, `/mysql`, `/testing`, `/eslint` and
+- Projects import `@orbel/framework`, `/data`, `/database`, `/postgres`, `/mysql`, `/testing`, `/eslint` and
   `/console` (`exports` of `package.json`). The package
   holds JavaScript, as Node.js does not strip the types of a dependency.
 - `src/docs/client.js` is the only JavaScript of `src`, as a browser runs it unchanged. It has the same checks as the

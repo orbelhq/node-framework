@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 
 import { App } from '../../src/http/index.ts';
-import type { Seeder } from '../../src/store/index.ts';
+import type { Seeder } from '../../src/data/index.ts';
 import { testConfig } from '../../src/testing/index.ts';
 import { seedCommands } from '../../src/console/seed.ts';
 

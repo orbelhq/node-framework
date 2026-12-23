@@ -5,6 +5,7 @@ export { parsePath, type PathParams, pathSchemas, publicPath, type Segment } fro
 export {
   Accepted,
   accepted,
+  accountNeeded,
   type AnyContext,
   type Answer,
   type Authenticator,

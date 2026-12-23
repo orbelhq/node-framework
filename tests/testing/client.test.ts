@@ -1,8 +1,10 @@
 import { expect, test } from 'bun:test';
 
+import { z } from 'zod';
+
 import { createConfig, Logger } from '../../src/config/index.ts';
 import { App } from '../../src/http/index.ts';
-import { client, testClient } from '../../src/testing/client.ts';
+import { answerOf, client, testClient } from '../../src/testing/client.ts';
 
 function echo(): App {
   const app = new App(createConfig({ logger: new Logger('error') }));
@@ -44,6 +46,21 @@ test('a form is sent as it is', async () => {
 
   expect(type).toStartWith('multipart/form-data; boundary=');
   expect(body).toContain('name="a"');
+});
+
+test('any other method has a request, and its body', async () => {
+  const api = client(echo());
+
+  expect((await api.request('OPTIONS', '/a')).status).toBe(200);
+  expect(await (await api.request('HEAD', '/a')).text()).toBe('');
+  expect(await (await api.request('POST', '/a', { body: 1, headers })).json()).toContain('b');
+});
+
+test('an answer is checked and typed by its schema', async () => {
+  const User = z.object({ name: z.string() });
+
+  expect((await answerOf(Response.json({ data: { name: 'Ada' } }), User)).name).toBe('Ada');
+  await expect(answerOf(Response.json({ data: {} }), User)).rejects.toThrow('name');
 });
 
 test('an API under test has its own settings and database', async () => {

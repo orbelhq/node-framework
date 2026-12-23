@@ -48,7 +48,7 @@ test('a row is checked as a GET shows it, without what stays private', () => {
 });
 
 test('a row with a version of its own is checked on it', () => {
-  const output = versioned(User, ({ id }) => id);
+  const output = versioned(User, ({ id }: z.infer<typeof User>) => id);
   const check = read('PUT', { precondition: 'optional' }, '"7"')?.on(output);
 
   expect(() => check?.({ id: 7, name: 'Ada' })).not.toThrow();

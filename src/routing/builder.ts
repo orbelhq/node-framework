@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 
-import type { PageRequest } from '../store/index.ts';
+import type { PageRequest } from '../data/index.ts';
 import type { Output, PageOutput } from './output.ts';
 import {
   type Accepted,
@@ -9,12 +9,20 @@ import {
   checkContract,
   type Contract,
   type Created,
+  type accountNeeded,
   type Handler,
   type Input,
   type Middleware,
   type Precondition,
   type Route,
 } from './route.ts';
+
+/** Refuses, with the reason as a type, a session whose account does not say whose key an `Idempotency-Key` is. */
+type OwnsKeys<Given extends Input> = Given extends { readonly session: infer Session }
+  ? [Session] extends [{ readonly account: string }]
+    ? unknown
+    : typeof accountNeeded
+  : unknown;
 
 /**
  * Says what a route reads and answers, one call for each part. `handle` comes last, since these calls type the handler,
@@ -82,6 +90,12 @@ export class RouteBuilder<Given extends Input, Returned = void> {
 
   /** Answers `401` to a request without a session, and gives the session to the handler. */
   requireSession<T>(session: Authenticator<T>): RouteBuilder<Given & { session: T }, Returned> {
+    if (this.#contract.idempotent) {
+      throw new TypeError(
+        `${this.#address.path}: requireSession comes before idempotent, whose keys are its account's.`,
+      );
+    }
+
     return this.#with({ session });
   }
 
@@ -110,7 +124,7 @@ export class RouteBuilder<Given extends Input, Returned = void> {
    *
    * @experimental It follows a draft of the IETF, and may change in a minor release.
    */
-  idempotent(): RouteBuilder<Given, Returned> {
+  idempotent(this: OwnsKeys<Given> & RouteBuilder<Given, Returned>): RouteBuilder<Given, Returned> {
     return this.#with({ idempotent: true });
   }
 

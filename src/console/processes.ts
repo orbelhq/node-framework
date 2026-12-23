@@ -1,6 +1,6 @@
 import { spawnSync, type StdioOptions } from 'node:child_process';
 
-import { run } from '../server/index.ts';
+import { run } from '../foundation/index.ts';
 import type { Call, Command, Output } from './command.ts';
 
 /** How a process ended. One that could not start says why, with the code 1. */

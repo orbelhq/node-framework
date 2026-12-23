@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import { App } from '../../src/http/app.ts';
 import { route } from '../../src/routing/index.ts';
-import type { Storage, Table } from '../../src/store/index.ts';
+import type { Storage, Table } from '../../src/data/index.ts';
 import { client, testConfig } from '../../src/testing/index.ts';
 
 const User = z.object({ id: z.int(), name: z.string() });

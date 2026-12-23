@@ -1,2 +1,2 @@
 export { testConfig } from './config.ts';
-export { type Client, client, testClient } from './client.ts';
+export { answerOf, type Client, client, type Sent, testClient } from './client.ts';

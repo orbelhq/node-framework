@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { resourceTag } from '../headers/index.ts';
-import { Problem } from '../problem/index.ts';
+import { PreconditionFailed, Problem } from '../problem/index.ts';
 import { type Output, VersionedOutput } from '../routing/index.ts';
 
 /** The strong `ETag` of a body: the first 128 bits of its SHA-256. */
@@ -43,8 +43,10 @@ function matchesStrongly(header: string, tag: string): boolean {
   return listedTags(header).some((listed) => listed === '*' || listed === tag);
 }
 
-function stale(): Problem {
-  return new Problem(412, 'If-Match does not name the current version of the resource: read it again, then retry.');
+function stale(): PreconditionFailed {
+  return new PreconditionFailed(
+    'If-Match does not name the current version of the resource: read it again, then retry.',
+  );
 }
 
 /** The version that `If-Match` names, read from its text. Throws a `412` for a tag that no version has. */
@@ -86,6 +88,6 @@ export function checkTag(headers: Headers, tag: string): void {
 
 function refuseMatch(unexpected: string | null, tag: string): void {
   if (matchesWeakly(unexpected, tag)) {
-    throw new Problem(412, 'If-None-Match names the current version of the resource: it was not changed.');
+    throw new PreconditionFailed('If-None-Match names the current version of the resource: it was not changed.');
   }
 }

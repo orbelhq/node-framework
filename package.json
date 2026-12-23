@@ -16,12 +16,12 @@
   "exports": {
     ".": "./src/index.ts",
     "./console": "./src/console/index.ts",
+    "./data": "./src/data/index.ts",
     "./database": "./src/database/index.ts",
     "./domain": "./src/domain/index.ts",
     "./eslint": "./src/eslint/index.ts",
     "./mysql": "./src/mysql/index.ts",
     "./postgres": "./src/postgres/index.ts",
-    "./store": "./src/store/index.ts",
     "./testing": "./src/testing/index.ts"
   },
   "bin": {

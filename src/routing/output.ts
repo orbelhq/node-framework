@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import type { Page } from '../store/index.ts';
+import type { Page } from '../data/index.ts';
 import { type JsonSchema, jsonSchemaOf } from '../validation/index.ts';
 
 /** Shows a page, each of its rows with its declared fields only. */
@@ -51,10 +51,11 @@ export type Output<T> = z.ZodType<unknown, T> | PageOutput<T> | VersionedOutput<
 
 /**
  * A model that has a version of its own, such as an aggregate, whose `ETag` is this version, `"3"`, and not that of its
- * JSON: `const OrderResponse = versioned(z.object({ ... }), (order: Order) => order.version)`. The schema may leave the
- * version out: only the model needs it.
+ * JSON: `const OrderResponse = versioned(z.object({ ... }), (order) => order.version)`. The schema may leave the
+ * version out: only the model needs it, in its field `version`. Give the type of the model when its version has
+ * another name: `(order: Order) => order.revision`.
  */
-export function versioned<T, V extends T = T>(
+export function versioned<T, V extends T = T & { readonly version: number | string }>(
   shown: z.ZodType<unknown, T>,
   versionOf: (value: V) => number | string,
 ): VersionedOutput<V> {

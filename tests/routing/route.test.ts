@@ -6,8 +6,9 @@ import { created, operationName, type Route, successStatus } from '../../src/rou
 const User = z.object({ id: z.int() });
 
 test('a new resource is named by its id, or by what its path says', () => {
-  expect(created({ id: 7 })).toMatchObject({ value: { id: 7 }, id: 7 });
-  expect(created('Ada', 'ada')).toMatchObject({ value: 'Ada', id: 'ada' });
+  expect(created({ id: 7 })).toMatchObject({ value: { id: 7 }, place: 7 });
+  expect(created('Ada', 'ada')).toMatchObject({ value: 'Ada', place: 'ada' });
+  expect(created('Ada', { location: '/a' })).toMatchObject({ place: { location: '/a' } });
 });
 
 test('a route answers the status of its contract, 204 without a value, or 200', () => {

@@ -116,6 +116,12 @@ test.each([
   expect(() => write.handle(() => undefined)).toThrow(reason);
 });
 
+test('the session comes before the keys that belong to its account', () => {
+  const keyed = builder().idempotent();
+
+  expect(() => keyed.requireSession(guard)).toThrow('/users/{id:int}: requireSession comes before idempotent');
+});
+
 test('a route that accepts work answers 202, and a GET may be kept by its client', () => {
   const accepting = builder()
     .accepts(body)

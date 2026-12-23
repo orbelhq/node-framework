@@ -12,7 +12,7 @@ import { z } from 'zod';
 import { Database } from '@orbel/framework/database';
 import { mysql } from '@orbel/framework/mysql';
 import { postgres } from '@orbel/framework/postgres';
-import { ConflictError, MissingRowError, Storage, TakenError } from '@orbel/framework/store';
+import { ConflictError, MissingRowError, Storage, TakenError } from '@orbel/framework/data';
 
 const Order = z.object({
   id: z.int(),

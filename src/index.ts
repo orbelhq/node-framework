@@ -9,9 +9,10 @@ export {
   type Timeouts,
   TrustedProxies,
 } from './config/index.ts';
+export { cors, type CorsOptions } from './cors/index.ts';
 export { App, type Deprecation, type ProblemRule, type ProblemType, type Routes } from './http/index.ts';
-export { cors, type CorsOptions, type RateCounter, throttle, type ThrottleOptions } from './middleware/index.ts';
-export { Problem, type ProblemOptions } from './problem/index.ts';
+export { type RateCounter, throttle, type ThrottleOptions } from './throttle/index.ts';
+export { PreconditionFailed, PreconditionRequired, Problem, type ProblemOptions } from './problem/index.ts';
 export {
   type Accepted,
   accepted,
@@ -38,5 +39,5 @@ export {
   type RouteList,
   versioned,
 } from './routing/index.ts';
-export { DatabaseSessions, type Session, Sessions } from './sessions/index.ts';
-export { run } from './server/index.ts';
+export { DatabaseSessions, type Session, Sessions } from './session/index.ts';
+export { run } from './foundation/index.ts';

@@ -1,0 +1,58 @@
+import { afterEach, expect, test } from 'bun:test';
+
+import { Logger } from '../../src/config/index.ts';
+import { Stop } from '../../src/foundation/stop.ts';
+
+let stop: Stop | undefined;
+
+function newStop(lines: string[]): Stop {
+  stop = new Stop(new Logger('info', (line) => lines.push(line)));
+
+  return stop;
+}
+
+afterEach(() => {
+  process.emit('SIGTERM');
+  stop?.release();
+});
+
+test('a signal stops the process without an error, and a second one finds no listener', async () => {
+  const lines: string[] = [];
+  const watched = newStop(lines);
+
+  process.emit('SIGINT');
+  await watched.asked();
+  expect([watched.hasFailed, lines]).toEqual([false, []]);
+  expect([process.listenerCount('SIGTERM'), process.listenerCount('SIGINT')]).toEqual([0, 0]);
+});
+
+test.each(['uncaughtException', 'unhandledRejection'] as const)(
+  '%s is logged, then stops the process',
+  async (name) => {
+    const lines: string[] = [];
+    const watched = newStop(lines);
+
+    process.emit(name, new Error('nobody waits'), Promise.resolve() as never);
+    process.emit(name, new Error('a second one'), Promise.resolve() as never);
+
+    await watched.asked();
+    expect(watched.hasFailed).toBe(true);
+    expect(lines).toHaveLength(2);
+    expect(JSON.parse(String(lines[0]))).toMatchObject({ level: 'error', error: { message: 'nobody waits' } });
+  },
+);
+
+test('an error after the signal is a failure too', () => {
+  const watched = newStop([]);
+
+  process.emit('SIGTERM');
+  process.emit('uncaughtException', new Error('while it stops'));
+  expect(watched.hasFailed).toBe(true);
+});
+
+test('once released, the errors are those of the process again', () => {
+  const before = process.listenerCount('uncaughtException');
+
+  newStop([]).release();
+  expect(process.listenerCount('uncaughtException')).toBe(before);
+});

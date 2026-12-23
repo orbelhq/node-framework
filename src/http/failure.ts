@@ -3,7 +3,7 @@ import type { DatabaseDriver, Outage } from '../database/index.ts';
 import { NotFoundError, RefusedError } from '../domain/index.ts';
 import { Problem } from '../problem/index.ts';
 import type { Exchange } from '../routing/index.ts';
-import { TakenError } from '../store/index.ts';
+import { TakenError } from '../data/index.ts';
 import { logIds } from './headers.ts';
 import { problemResponse } from './reply.ts';
 

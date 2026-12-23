@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { type HeaderValues, setHeaders } from '../headers/index.ts';
 import type { Exchange } from '../routing/index.ts';
-import { hasSessionCookie } from '../sessions/index.ts';
+import { hasSessionCookie } from '../session/index.ts';
 import { hasVersion } from './version.ts';
 
 const defaults = {

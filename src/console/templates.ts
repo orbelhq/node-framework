@@ -52,7 +52,7 @@ function writes({{variable}}: {{model}}Controller): RouteList {
   created,
   type Precondition,
 } from '@orbel/framework';
-import type { Page, PageRequest } from '@orbel/framework/store';
+import type { Page, PageRequest } from '@orbel/framework/data';
 
 import type { Create{{model}}Params, List{{models}}Params, Update{{model}}Params } from './params.ts';
 import { {{model}}Response } from './response.ts';
@@ -127,7 +127,7 @@ export const {{model}}Response = z.object({
   PageRequest,
   Storage,
   Table,
-} from '@orbel/framework/store';
+} from '@orbel/framework/data';
 
 import type { Create{{model}}Params, List{{models}}Params, Update{{model}}Params } from './params.ts';
 import { {{model}} } from './{{file}}.ts';

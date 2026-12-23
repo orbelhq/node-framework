@@ -23,7 +23,7 @@ const system = {
   regex: '^(node:)?(child_process|cluster|dgram|dns|fs|os|process|worker_threads)(/|$)',
   message: systemMessage,
 };
-const storage = { group: ['@orbel/framework/store', '@orbel/framework/database', 'kysely'], message: roleMessage };
+const storage = { group: ['@orbel/framework/data', '@orbel/framework/database', 'kysely'], message: roleMessage };
 // A controller names the types of a page, and never opens a table.
 const tables = { group: ['@orbel/framework/*'], importNamePattern: '^(Storage|Table|Database)$', message: roleMessage };
 // Another domain is reached through its use cases, with the params that they take, and its model.
