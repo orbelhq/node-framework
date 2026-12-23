@@ -28,6 +28,10 @@ export class Problems {
       throw new RangeError(`${error.name} is answered with a status from 400 to 499, not ${String(type.status)}.`);
     }
 
+    if (this.#types.has(error.prototype)) {
+      throw new TypeError(`${error.name} is declared twice: app.problems gives one answer to each error.`);
+    }
+
     this.#types.set(error.prototype, type);
   }
 

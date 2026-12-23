@@ -3,7 +3,7 @@ import type { z } from 'zod';
 import { Cache, type SessionStore } from '../cache/index.ts';
 import type { Config } from '../config/index.ts';
 import { Database, type DatabaseDriver } from '../database/index.ts';
-import { Uploads } from '../files/index.ts';
+import { Uploads } from '../filesystem/index.ts';
 import { IdempotencyKeys } from '../idempotency/index.ts';
 import { type McpServer, RouteTools } from '../mcp/index.ts';
 import { openApiDocument } from '../openapi/index.ts';
@@ -19,8 +19,8 @@ import {
   type RouteList,
   RouteTree,
 } from '../routing/index.ts';
-import { Sessions } from '../sessions/index.ts';
-import { type Seed, Seeder, Storage } from '../store/index.ts';
+import { Sessions } from '../session/index.ts';
+import { type Seed, Seeder, Storage } from '../data/index.ts';
 import type { JsonSchema } from '../validation/index.ts';
 import { chain, Link } from './chain.ts';
 import { compress } from './compress.ts';
@@ -161,6 +161,7 @@ export class App {
    * Says how the errors of the domains are answered, so that a domain names neither HTTP nor Orbel:
    * `app.problems([OrderNotFound, 404], [OrderClosed, { status: 409, title: 'The order is closed' }])`. The client
    * reads the message of the error. A class also answers for those that extend it, unless they are listed.
+   * `PreconditionFailed` and `PreconditionRequired` name the `412` and the `428` of Orbel.
    */
   problems(...rules: readonly ProblemRule[]): this {
     this.#problems.add(rules);

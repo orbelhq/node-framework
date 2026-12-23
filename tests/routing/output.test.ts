@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { z } from 'zod';
 
-import { Page } from '../../src/store/index.ts';
+import { Page } from '../../src/data/index.ts';
 import { jsonSchemaOf } from '../../src/validation/index.ts';
 import { outputSchema, pageOf, PageQuery, versioned } from '../../src/routing/output.ts';
 
@@ -26,7 +26,7 @@ test('a page asked without a query is the first one', () => {
 });
 
 test('a versioned value shows its schema, and knows its version', () => {
-  const Order = versioned(User, (order: { readonly id: number; readonly version: number }) => order.version);
+  const Order = versioned(User, (order) => order.version);
   const order = { id: 1, version: 2 };
 
   expect(Order.parse(order)).toEqual({ id: 1 });

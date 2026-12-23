@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 import type { Config } from '../config/index.ts';
 import type { HeaderValues } from '../headers/index.ts';
 import type { App } from '../http/index.ts';
@@ -18,6 +20,12 @@ function encode(body: unknown): Encoded {
   return body instanceof FormData
     ? { body }
     : { type: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+}
+
+/** What a request of a test sends. */
+export interface Sent {
+  readonly body?: unknown;
+  readonly headers?: HeaderValues | undefined;
 }
 
 /** Sends requests to an application without a server: `client(app).post('/v1/users', { name: 'Ada' })`. */
@@ -48,12 +56,25 @@ export class Client {
     return this.#send('DELETE', path, { headers });
   }
 
-  #send(method: string, path: string, sent: { body?: unknown; headers: HeaderValues | undefined }): Promise<Response> {
+  /** Any other method, such as `HEAD` or `OPTIONS`: `calls.request('OPTIONS', '/v1/users')`. */
+  request(method: string, path: string, sent: Sent = {}): Promise<Response> {
+    return this.#send(method, path, sent);
+  }
+
+  #send(method: string, path: string, sent: Sent): Promise<Response> {
     const { type, body } = encode(sent.body);
     const headers = { ...type, ...sent.headers };
 
     return this.#app.fetch(new Request(`http://localhost${path}`, { method, headers, body }));
   }
+}
+
+/**
+ * The value in `data` of a JSON response, checked and typed by a schema: `await answerOf(response, UserResponse)`. A
+ * list takes `z.array(UserResponse)`.
+ */
+export async function answerOf<T>(response: Response, schema: z.ZodType<T>): Promise<T> {
+  return z.object({ data: schema }).parse(await response.json()).data;
 }
 
 /** A client of the application, for its tests. */

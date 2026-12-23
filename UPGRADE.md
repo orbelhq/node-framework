@@ -4,12 +4,17 @@ The versions `0.x` may break: each release says here what a project changes. `CH
 
 ## From 0.1.0-alpha.5 to the next version
 
-| Before                                                            | After                                                                                      |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `If-None-Match` on a write without `.precondition()`              | It answers `412`: declare `.precondition()`, and check it in the handler                   |
-| `./../http/response.ts`, or `globalThis` in a service or a domain | `bunx orbel check` refuses it: write the path without a detour, and name the global itself |
-| The table `idempotency_keys` written by hand                      | It still works; `bunx orbel make migration idempotency` writes it for a new project        |
-| A driver of the project without `columns.longText`                | The type of a text beyond 64 KB, such as `TEXT` or `MEDIUMTEXT`                            |
+| Before                                                                  | After                                                                                      |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `If-None-Match` on a write without `.precondition()`                    | It answers `412`: declare `.precondition()`, and check it in the handler                   |
+| `./../http/response.ts`, or `globalThis` in a service or a domain       | `bunx orbel check` refuses it: write the path without a detour, and name the global itself |
+| The table `idempotency_keys` written by hand                            | It still works; `bunx orbel make migration idempotency` writes it for a new project        |
+| `@orbel/framework/store`                                                | `@orbel/framework/data`                                                                    |
+| `new Reply(created(user), ...)`, or a `Reply` in a route that `creates` | `created(user, { location })`, or `Response`                                               |
+| `.idempotent().requireSession(sessions)`                                | `.requireSession(sessions).idempotent()`                                                   |
+| `versioned(schema, (order) => order.revision)`                          | `(order: Order) => order.revision`: without a type, the version is the field `version`     |
+| `new Problem(409, detail, { extensions: { instance } })`                | `new Problem(409, detail, { instance })`                                                   |
+| A driver of the project without `columns.longText`                      | The type of a text beyond 64 KB, such as `TEXT` or `MEDIUMTEXT`                            |
 
 - An API with an idempotent route needs its table before it starts: `bunx orbel make migration idempotency`, then
   `bunx orbel migrate`. A project that has written the migration keeps it.

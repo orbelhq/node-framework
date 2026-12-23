@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { z } from 'zod';
 
-import { Page } from '../../src/store/index.ts';
+import { Page } from '../../src/data/index.ts';
 import { Problem } from '../../src/problem/index.ts';
 import {
   accepted,
@@ -113,8 +113,26 @@ test('a write that shows another value than the GET has no tag', () => {
   expect(toResponse({ ...show, method: 'PUT', contract }, contextWith(), { id: 1 }).headers.get('ETag')).toBeNull();
 });
 
+test('a creation is under the path of its request, or where the handler says', () => {
+  const create: Route = { ...show, method: 'POST' };
+  const locationOf = (answer: unknown): string | null =>
+    toResponse(create, contextWith({}, '/orders/7/payments'), answer).headers.get('Location');
+
+  expect(locationOf(created({ id: 9 }))).toBe('/orders/7/payments/9');
+  expect(locationOf(created({ id: 9 }, { location: '/payments/9' }))).toBe('/payments/9');
+  expect(toResponse(create, contextWith(), created({ id: 1 }, { location: '/users/1' })).headers.get('ETag')).toBe(
+    tagOfAda,
+  );
+});
+
+test.each(['https://other.example/users/1', 'http://[no'])('a creation at %s has no tag of this API', (location) => {
+  const answer = toResponse({ ...show, method: 'POST' }, contextWith(), created({ id: 1 }, { location }));
+
+  expect([answer.status, answer.headers.get('Location'), answer.headers.get('ETag')]).toEqual([201, location, null]);
+});
+
 test('the tag of a versioned value is its version', () => {
-  const returns = versioned(User, ({ id }) => `v${String(id)}`);
+  const returns = versioned(User, ({ id }: z.infer<typeof User>) => `v${String(id)}`);
   const route: Route = { ...show, contract: { returns: returns as never } };
 
   expect(toResponse(route, contextWith(), { id: 4 }).headers.get('ETag')).toBe('"v4"');
@@ -170,7 +188,7 @@ test('work that goes on answers where to follow it, and when', () => {
 });
 
 test('a problem names its request, unless it has an instance of its own', async () => {
-  const own = new Problem(409, '', { extensions: { instance: '/orders/7' } });
+  const own = new Problem(409, '', { instance: '/orders/7' });
   const documents = [problemResponse(new Problem(409), 'abc'), problemResponse(own, 'abc'), problemResponse(own)];
 
   expect(await Promise.all(documents.map((response) => response.json()))).toMatchObject([

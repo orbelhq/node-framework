@@ -1,4 +1,4 @@
-import { Problem } from '../problem/index.ts';
+import { PreconditionFailed, PreconditionRequired } from '../problem/index.ts';
 import type { Precondition, Route } from '../routing/index.ts';
 import { checkTag, expectedVersion, shownTag, versionTag } from './etag.ts';
 import { envelope } from './reply.ts';
@@ -45,13 +45,13 @@ function refuseUnchecked({ headers }: Request): void {
   const sent = ['If-Match', 'If-None-Match'].find((name) => headers.has(name));
 
   if (sent !== undefined) {
-    throw new Problem(412, `This route does not check ${sent}: send the request without it.`);
+    throw new PreconditionFailed(`This route does not check ${sent}: send the request without it.`);
   }
 }
 
 function refuseWithoutVersion({ headers }: Request): void {
   if (!headers.has('If-Match')) {
-    throw new Problem(428, 'Send If-Match with the ETag that a GET of the resource gives.');
+    throw new PreconditionRequired('Send If-Match with the ETag that a GET of the resource gives.');
   }
 }
 

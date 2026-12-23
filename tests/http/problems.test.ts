@@ -50,6 +50,12 @@ test('any other error, or what is not one, stays as it is', () => {
   expect([problems.of(error), problems.of('text')]).toEqual([error, 'text']);
 });
 
+test('an error that is declared twice is refused', () => {
+  expect(() => problemsOf([OrderClosed, 409], [OrderError, 404], [OrderClosed, 410])).toThrow(
+    'OrderClosed is declared twice',
+  );
+});
+
 test.each([200, 399, 500, 404.5])('the status %d is no refusal', (status) => {
   expect(() => problemsOf([OrderClosed, status])).toThrow('OrderClosed is answered with a status from 400 to 499');
 });

@@ -1,4 +1,4 @@
-import { withTrueType } from '../files/index.ts';
+import { withTrueType } from '../filesystem/index.ts';
 import type { FieldsReader } from '../validation/index.ts';
 import { mediaType, readBody, unsupportedMedia } from './body.ts';
 

@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { z } from 'zod';
 
 import { createConfig, Logger } from '../../src/config/index.ts';
+import { PreconditionFailed, PreconditionRequired } from '../../src/problem/index.ts';
 import { type Context, type Precondition, route, type RouteList } from '../../src/routing/index.ts';
 import { App } from '../../src/http/app.ts';
 
@@ -39,7 +40,7 @@ function seats(): RouteList {
       .get('/seats/{id:int}')
       .returns(User)
       .handle(() => seat),
-    route.put('/seats/{id:int}').returns(User).precondition().handle(replace),
+    route.put('/seats/{id:int}').returns(User).requirePrecondition().handle(replace),
     route.post('/seats/{id:int}/book').handle(book),
     route.put('/seats/{id:int}/name').handle(() => {
       writes += 1;
@@ -69,6 +70,19 @@ test('a PUT that must not write over a resource never runs on a route that does 
   const response = await send(newApp(), '/v4/seats/7/name', { method: 'PUT', headers: { 'If-None-Match': '*' } });
 
   expect([response.status, writes]).toEqual([412, 0]);
+});
+
+test('a project names the 412 and the 428 of Orbel', async () => {
+  const type = 'https://example.com/problems/stale';
+  const app = newApp().problems(
+    [PreconditionFailed, { status: 412, type, title: 'Read it again' }],
+    [PreconditionRequired, { status: 428, type, title: 'Read it first' }],
+  );
+  const put = async (headers: Record<string, string>): Promise<unknown> =>
+    (await send(app, '/v4/seats/7', { method: 'PUT', headers })).json();
+
+  expect(await put({ 'If-Match': '"old"' })).toMatchObject({ status: 412, type, title: 'Read it again' });
+  expect(await put({})).toMatchObject({ status: 428, type, title: 'Read it first' });
 });
 
 test('an error of a domain has the status that the project gives it', async () => {

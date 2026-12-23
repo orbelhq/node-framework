@@ -19,6 +19,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - `instance` in every problem: `urn:orbel:request:` and the id of the request, which the log has too.
 - `Idempotent-Replayed: true` on an answer that an `Idempotency-Key` already got.
 - `context.request.signal` aborts once the client has left.
+- `created(payment, { location: '/v1/payments/9' })`: a new resource that is not under the path of its request.
+- `PreconditionFailed` and `PreconditionRequired`: a project names the `412` and the `428` of Orbel in `app.problems`. A
+  `Problem` takes its `instance`, which `extensions` no longer sets.
+- `calls.request(method, path)` of the client of the tests, for `HEAD`, `OPTIONS` and any other method, and
+  `answerOf(response, UserResponse)`, the value in `data`, checked and typed.
 
 ### Changed
 
@@ -27,6 +32,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - **Breaking:** `project()` of `@orbel/framework/eslint` refuses a path with a detour, such as `./../http/response.ts`, or
   that leaves the project, which passed the rules of the layers. It refuses `globalThis` in the files that
   may not use every global, such as a service or a pure domain.
+- **Breaking:** `@orbel/framework/store` is `@orbel/framework/data`, the name of the module in the reference schema.
+- **Breaking:** the types refuse what failed at the first request: a `Reply` on a route that `creates` or `accepts`, a value
+  in a `Reply` of `204`, and `.idempotent()` with a session that has no `account`. `requireSession` comes before
+  `idempotent`.
+- **Breaking:** an error that `app.problems` lists twice is refused.
+- `versioned(schema, (order) => order.version)` needs no type for `order`, even when the schema leaves the version out.
 - **Breaking:** a `DatabaseDriver` of the project gives `columns.longText`, the type of a text beyond 64 KB.
 - **Breaking:** a route with `.precondition()` whose handler never compares the `If-Match` sent answers a logged `500`: call
   `precondition.on`, `precondition.version` or `precondition.expected`.

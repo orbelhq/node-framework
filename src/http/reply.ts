@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 
-import { Page } from '../store/index.ts';
+import { Page } from '../data/index.ts';
 import { type HeaderValues, setHeaders } from '../headers/index.ts';
 import { Problem } from '../problem/index.ts';
 import {
@@ -53,9 +53,9 @@ export function jsonResponse(body: string, { status, headers }: Reply<unknown>['
   return new Response(body, { status, headers: [...jsonHeaders('application/json', body, headers)] });
 }
 
-// The path of a resource that a request of `/v1/users` created: `/v1/users/7`.
-function locationOf(url: URL, id: number | string): string {
-  return `${url.pathname.replace(/\/$/, '')}/${encodeURIComponent(id)}`;
+// The path of a resource that a request of `/v1/users` created: `/v1/users/7`, unless the handler gives another one.
+function locationOf(url: URL, place: Created<unknown>['place']): string {
+  return typeof place === 'object' ? place.location : `${url.pathname.replace(/\/$/, '')}/${encodeURIComponent(place)}`;
 }
 
 function progressHeaders({ location, retryAfter }: Progress): HeaderValues {
@@ -67,7 +67,7 @@ function progressHeaders({ location, retryAfter }: Progress): HeaderValues {
 
 function toReply(route: Route, { url }: AnyContext, answer: unknown): Reply<unknown> {
   if (answer instanceof Created) {
-    return new Reply(answer.value, { status: 201, headers: { Location: locationOf(url, answer.id) } });
+    return new Reply(answer.value, { status: 201, headers: { Location: locationOf(url, answer.place) } });
   }
 
   if (answer instanceof Accepted) {
@@ -95,8 +95,15 @@ function notModified({ headers: shown }: Response): Response {
 // The writes whose success shows the resource of their path.
 const changes: ReadonlySet<string> = new Set(['PUT', 'PATCH']);
 
+// A resource of another site has no tag here.
+function onThisSite(location: string, url: URL): URL | undefined {
+  const place = URL.parse(location, url.href);
+
+  return place?.origin === url.origin ? place : undefined;
+}
+
 function urlCreated(url: URL, { status, headers }: Reply<unknown>['init']): URL | undefined {
-  return status === 201 ? new URL(headers?.['Location'] ?? '', url) : undefined;
+  return status === 201 ? onThisSite(headers?.['Location'] ?? '', url) : undefined;
 }
 
 /** Finds the `GET` route that a request would reach at a URL. */

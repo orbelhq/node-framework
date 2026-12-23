@@ -26,7 +26,8 @@ configs=$(printf '%s\n' "$files" |
 	grep -vxE 'eslint\.config\.ts|tsconfig\.json|bunfig\.toml|\.prettierrc\.json')
 [ -z "$configs" ] || refuse 'One configuration of each tool, at the root, and no ignore file: remove these.' "$configs"
 
-vague=$(printf '%s\n' "$files" | grep -iE '(^|[/._-])(data|items?|temp|tmp|helpers?|managers?|utils?|foo|bar|baz)([/._-]|$)')
+# `Data` is the name of a module in the reference schema (REFERENCE-SCHEMA.md, The tree of a core): what is in it still has a role.
+vague=$(printf '%s\n' "$files" | sed -E 's#^(src|tests)/data/#\1/#' | grep -iE '(^|[/._-])(data|items?|temp|tmp|helpers?|managers?|utils?|foo|bar|baz)([/._-]|$)')
 [ -z "$vague" ] || refuse 'A file or folder has a vague name: say its role.' "$vague"
 
 misplaced=$(printf '%s\n' "$tests" | grep -vE '^tests/')

@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test';
 import { createConfig, Logger } from '../../src/config/index.ts';
 import { sqlite } from '../../src/database/sqlite.ts';
 import { NotFoundError, RefusedError } from '../../src/domain/index.ts';
-import { ConflictError, MissingRowError, TakenError } from '../../src/store/index.ts';
+import { ConflictError, MissingRowError, TakenError } from '../../src/data/index.ts';
 import { Problem } from '../../src/problem/index.ts';
 import { answerError, invalid, outageProblem } from '../../src/http/failure.ts';
 

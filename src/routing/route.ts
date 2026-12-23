@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 
-import type { Check, PageRequest } from '../store/index.ts';
+import type { Check, PageRequest } from '../data/index.ts';
 import type { Output } from './output.ts';
 import { publicPath } from './path.ts';
 
@@ -109,34 +109,60 @@ export interface Contract {
   readonly use?: readonly Middleware[];
 }
 
-/** The status and headers that a handler gives with its value. */
-export class Reply<T> {
-  readonly value: T;
-  readonly init: { readonly status: number; readonly headers?: Readonly<Record<string, string>> };
+interface ReplyInit<Status extends number = number> {
+  readonly status: Status;
+  readonly headers?: Readonly<Record<string, string>>;
+}
 
-  constructor(value: T, init: Reply<T>['init']) {
+class StatedReply<T> {
+  readonly value: T;
+  readonly init: ReplyInit;
+
+  constructor(value: T, init: ReplyInit) {
     this.value = value;
     this.init = init;
   }
 }
 
-/** The answer of a route that creates a resource: `201`, with its `Location` under the path of the request. */
+/** The status and headers that a handler gives with its value: `new Reply(user, { status: 200, headers })`. */
+export type Reply<T> = StatedReply<T>;
+
+/** The value of a reply, `undefined` for a status that HTTP sends without a body. */
+type ValueOf<T, Status extends number> = [Extract<Status, 204 | 205 | 304>] extends [never] ? T : undefined;
+
+/** Makes a `Reply`. The type of its class would hide the status that a handler writes from the check of its value. */
+export const Reply = StatedReply as new <T, Status extends number = number>(
+  value: ValueOf<T, Status>,
+  init: ReplyInit<Status>,
+) => Reply<T>;
+
+/** Why an idempotent route refuses a session, for the compiler and for a project without types. */
+export const accountNeeded =
+  'The session of an idempotent route has an account, a text: its keys are not those of another.';
+
+/** Where a new resource is: its id under the path of the request, or a path of its own. */
+type Place = number | string | { readonly location: string };
+
+/** The answer of a route that creates a resource: `201`, with its `Location`. */
 export class Created<T> {
   readonly value: T;
-  readonly id: number | string;
+  readonly place: Place;
 
-  constructor(value: T, id: number | string) {
+  constructor(value: T, place: Place) {
     this.value = value;
-    this.id = id;
+    this.place = place;
   }
 }
 
 /** Answers `201` with a new resource, on a route that `creates` it: `created(await users.create(body))`. */
 export function created<T extends { readonly id: number | string }>(value: T): Created<T>;
-/** Answers `201` with a new resource that its path names in another way: `created(post, post.slug)`. */
-export function created<T>(value: T, id: number | string): Created<T>;
-export function created<T extends { readonly id: number | string }>(value: T, id = value.id): Created<T> {
-  return new Created(value, id);
+/**
+ * Answers `201` with a new resource that its path names in another way, `created(post, post.slug)`, or that is
+ * not under the path of the request, `created(payment, { location: '/v1/payments/9' })`.
+ */
+export function created<T>(value: T, place: Place): Created<T>;
+export function created<T extends { readonly id: number | string }>(value: T, place: Place = value.id): Created<T> {
+  return new Created(value, place);
 }
 
 /** The answer of a route that started work which ends later: `202`. */
@@ -166,8 +192,11 @@ export function accepted<T>(value: T, progress: Progress = {}): Accepted<T> {
   return new Accepted(value, progress);
 }
 
-/** What a handler returns: the value of the route, a `Reply` with it, or a `Response` sent as it is. */
-export type Answer<T> = T | Reply<T> | Response;
+/**
+ * What a handler returns: the value of the route, a `Reply` with it, or a `Response` sent as it is. A route that
+ * `creates` or `accepts` has its status already: its handler returns `created(...)` or `accepted(...)`, and no `Reply`.
+ */
+export type Answer<T> = [T] extends [Created<unknown> | Accepted<unknown>] ? T | Response : T | Reply<T> | Response;
 
 /** Answers the requests of a route. */
 export type Handler<Given extends Input, Returned> = (

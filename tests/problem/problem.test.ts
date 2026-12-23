@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { Problem } from '../../src/problem/problem.ts';
+import { PreconditionFailed, PreconditionRequired, Problem } from '../../src/problem/problem.ts';
 
 test('a problem is the document of RFC 9457', () => {
   expect(JSON.stringify(new Problem(409, 'Already paid.').document())).toBe(
@@ -33,6 +33,13 @@ test('a problem keeps its headers and its cause out of the document', () => {
   expect([problem.headers, problem.cause]).toEqual([{ 'Retry-After': '60' }, cause]);
   expect(JSON.stringify(problem.document())).not.toContain('secret');
   expect(new Problem(500).headers).toEqual({});
+});
+
+test('a problem may name its occurrence, and a precondition has a class of its own', () => {
+  expect(new Problem(409, '', { instance: '/orders/7' }).document()['instance']).toBe('/orders/7');
+  expect([new PreconditionFailed('Old.'), new PreconditionRequired('None.')].map(({ status }) => status)).toEqual([
+    412, 428,
+  ]);
 });
 
 test('a problem may have a type and a title of its own', () => {

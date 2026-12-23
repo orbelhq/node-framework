@@ -13,14 +13,14 @@ query, the body and the session give its handler their types.
 ## Request flow
 
 ```text
-node:http → createListener (server/listener.ts, server/request.ts): a Request, the hosts of APP_HOSTS (421)
+node:http → createListener (foundation/listener.ts, foundation/request.ts): a Request, the hosts of APP_HOSTS (421)
   → App.fetch (http/app.ts): X-Request-Id, one line of log at the debug level, gzip (http/compress.ts), default headers
                              (http/headers.ts): Cache-Control, nosniff, CSP, Referrer-Policy, Vary
   1. GET /health, GET /ready        → 200, or 503 while the database does not answer (http/probes.ts)
      GET /openapi.json, GET /docs   → the document and its page, in debug only (openapi/, docs/); the entry points are one
                                       table by path (http/entry.ts), and another method gets a 405 at step 4, unless a
                                       route of the project takes it
-  2. middlewares of app.use         → the first one outermost: CORS, throttle (middleware/)
+  2. middlewares of app.use         → the first one outermost: cors(...), throttle(...) (cors/, throttle/)
      POST /mcp                      → the routes marked .mcp() as tools (http/mcp.ts, mcp/): no foreign Origin (403), the
                                       version of the protocol in the headers and in the body, one answer for each message;
                                       a call goes to its route with the credentials of the message
@@ -28,7 +28,7 @@ node:http → createListener (server/listener.ts, server/request.ts): a Request,
   4. find the path (routing/tree.ts)→ 404, 405 with Allow, OPTIONS 204, HEAD runs GET; a tree walked in O(segments):
                                       fixed text, then {id:int}, then {key:uuid}, then a text
   5. the middlewares of the route   → Deprecation and Sunset of its version, those of its groups, then its own
-  6. requireSession                 → 401 without a valid token, 403 for the cookie without X-CSRF-Token (sessions/)
+  6. requireSession                 → 401 without a valid token, 403 for the cookie without X-CSRF-Token (session/)
   7. If-Match, If-None-Match        → of a write: 412 when the route does not check them, 428 when it requires If-Match
                                       (http/precondition.ts)
      Idempotency-Key of .idempotent()→ 400 without one; a key that got its answer gives it after 8 (idempotency/)
@@ -44,8 +44,8 @@ Any error (http/failure.ts)         → application/problem+json: a Problem as i
                                       instance is the id of the request; once the client left, a failure is a line of debug
 ```
 
-`run` (`server/run.ts`) opens the application first: the database answers, and the table of the idempotent routes exists. A
-SIGINT, a SIGTERM or an error that nobody caught (`server/stop.ts`) then ends it: no new connection, up to
+`run` (`foundation/run.ts`) opens the application first: the database answers, and the table of the idempotent routes exists. A
+SIGINT, a SIGTERM or an error that nobody caught (`foundation/stop.ts`) then ends it: no new connection, up to
 `SHUTDOWN_TIMEOUT` seconds for the requests in flight, and the code 1 after an error, whose line is in the log.
 
 ## A request sent twice
