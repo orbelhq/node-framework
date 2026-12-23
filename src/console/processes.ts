@@ -18,30 +18,6 @@ export function runProcess(root: string, words: readonly [string, ...string[]], 
   return { code: status ?? 1, output: said };
 }
 
-const steps = ['format', 'types', 'lint', 'guard', 'test', 'audit'];
-
-interface Checked {
-  readonly name: string;
-  readonly passed: boolean;
-  readonly output: string;
-}
-
-function checkStep({ root, print }: Call, name: string): Checked {
-  const { code, output } = runProcess(root, ['node', '--run', name], 'pipe');
-
-  print(code === 0 ? `✓ ${name}` : `✗ ${name}\n${output.trimEnd()}`);
-
-  return { name, passed: code === 0, output };
-}
-
-// Every step runs, even after a failure: one call shows all there is to fix.
-function check(call: Call): Output {
-  const checked = steps.map((name) => checkStep(call, name));
-  const passed = checked.every((step) => step.passed);
-
-  return { value: { passed, steps: checked }, text: '', code: passed ? 0 : 1 };
-}
-
 function compose(...words: readonly string[]): Command['run'] {
   return ({ root }) => {
     const { code, output } = runProcess(root, ['docker', 'compose', ...words], 'inherit');
@@ -56,14 +32,8 @@ async function serve({ build }: Call): Promise<Output> {
   return { value: { stopped: true }, text: '' };
 }
 
-/** The commands that run the project, its checks and its containers. */
+/** The commands that run the project and its containers. */
 export const processCommands: readonly Command[] = [
-  {
-    name: 'check',
-    description: 'Run every check of the project; the work is done when this passes',
-    tool: true,
-    run: check,
-  },
   { name: 'serve', description: 'Serve the API on http://127.0.0.1:8000 (HOST, PORT)', run: serve },
   {
     name: 'up',

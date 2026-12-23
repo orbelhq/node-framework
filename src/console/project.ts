@@ -1,14 +1,30 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { runLine, terminalOfProcess } from './console.ts';
 import { type Ended, runProcess } from './processes.ts';
 
 const entry = 'src/orbel.ts';
 
-/** Runs a command in the project of the folder, with the version of the framework that the project uses. */
-export function runInProject(root: string, words: readonly string[]): Ended {
+/** The API of a command that only reads the files of the project: there is none. */
+export function withoutApi(): never {
+  throw new Error('This command does not load the API.');
+}
+
+/**
+ * Runs a command in the project of the folder, with the version of the framework that the project uses. The command
+ * `check` runs here: code that does not load is what it reports, and the settings of `.env` never reach the tests.
+ */
+export async function runInProject(root: string, words: readonly string[]): Promise<Ended> {
   if (!existsSync(join(root, entry))) {
     return { code: 1, output: `There is no ${entry} here: run the command at the root of the project.\n` };
+  }
+
+  if (words[0] === 'check') {
+    return {
+      code: await runLine({ root, input: process.stdin, build: withoutApi }, words, terminalOfProcess),
+      output: '',
+    };
   }
 
   return runProcess(root, [process.execPath, '--env-file-if-exists=.env', entry, ...words], 'inherit');
