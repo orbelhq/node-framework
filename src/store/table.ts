@@ -51,20 +51,6 @@ async function checkFree(rows: Rows, where: Fields, id: number | undefined): Pro
   }
 }
 
-// Two requests that take a unique value at once both pass the check, and the database refuses the second, which stored
-// nothing. Run again, its check finds the value and names the field; another conflict is refused again.
-async function retried<R>(write: () => Promise<R>): Promise<R> {
-  try {
-    return await write();
-  } catch (error) {
-    if (error instanceof ConflictError) {
-      return write();
-    }
-
-    throw error;
-  }
-}
-
 /**
  * The rows of one model, read and written through its schema. A model whose fields have defaults names both of its
  * types: `Table<User, z.input<typeof User>>`.
@@ -116,7 +102,7 @@ export class Table<T extends Model, Input = T> {
   create(values: NewRow<Input>): Promise<T> {
     const sent = this.#sentOf(values);
 
-    return retried(() => this.#rows.write(() => this.#insert(sent)));
+    return this.#retried(() => this.#rows.write(() => this.#insert(sent)));
   }
 
   /** Changes the fields given and keeps the others, once `check` accepts the row. Throws as `find` and `create` do. */
@@ -133,7 +119,7 @@ export class Table<T extends Model, Input = T> {
    * refuse. Of two requests at once, the second gets what the first stored. The rule may run no query.
    */
   change(id: number, rule: (stored: T) => Changes<Input>): Promise<T> {
-    return retried(() => this.#rows.locked(id, (rows) => this.#change(rows, id, rule)));
+    return this.#retried(() => this.#rows.locked(id, (rows) => this.#change(rows, id, rule)));
   }
 
   /** Removes the row of the id, once `check` accepts it. Throws a `MissingRowError` when there is none. */
@@ -145,6 +131,21 @@ export class Table<T extends Model, Input = T> {
       check?.(stored);
       await rows.delete(id);
     });
+  }
+
+  // Two requests that take a unique value at once both pass the check, and the database refuses the second, which
+  // stored nothing. Run again, its check finds the value and names the field; another conflict is refused again. A
+  // transaction that several changes share cannot go on after a refusal in PostgreSQL: its caller runs it again.
+  async #retried(write: () => Promise<T>): Promise<T> {
+    try {
+      return await write();
+    } catch (error) {
+      if (error instanceof ConflictError && !this.#rows.isShared) {
+        return write();
+      }
+
+      throw error;
+    }
   }
 
   async #insert(values: Fields): Promise<T> {

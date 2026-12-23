@@ -26,14 +26,14 @@ class MemoryStore implements SessionStore {
     return Promise.resolve(void this.entries.set(key, value));
   }
 
-  delete(key: string): Promise<void> {
+  delete(key: string): Promise<boolean> {
     if (this.failures > 0) {
       this.failures -= 1;
 
       return Promise.reject(new Error('no disk'));
     }
 
-    return Promise.resolve(void this.entries.delete(key));
+    return Promise.resolve(this.entries.delete(key));
   }
 }
 
@@ -72,6 +72,17 @@ test('a session ended or rotated opens no more with its old token', async () => 
   await sessions.end(session);
   await sessions.end(session);
   expect(await sessions.find(session.token)).toBeUndefined();
+});
+
+test('of two rotations at once, one alone gives a new token', async () => {
+  const store = new MemoryStore();
+  const sessions = open(store);
+  const session = await sessions.start(ada);
+  const outcomes = await Promise.allSettled([sessions.rotate(session), sessions.rotate(session)]);
+
+  expect(outcomes.map(({ status }) => status)).toEqual(['fulfilled', 'rejected']);
+  expect(outcomes[1]).toMatchObject({ reason: { status: 401 } });
+  expect(store.entries.size).toBe(1);
 });
 
 test('a rotation that fails leaves the old session alone', async () => {
@@ -140,7 +151,10 @@ test('a protected route answers 401 before it reads its input, and gives the ses
   const answer = await post({ account: 1 }, { Authorization: `Bearer ${session.token}` });
 
   expect([refused.status, refused.headers.get('WWW-Authenticate')]).toEqual([401, 'Bearer']);
-  expect([wrong.status, wrong.headers.get('WWW-Authenticate')]).toEqual([401, 'Bearer error="invalid_token"']);
+  expect([wrong.status, wrong.headers.get('WWW-Authenticate')]).toEqual([
+    401,
+    'Bearer error="invalid_token", error_description="The token is invalid or expired."',
+  ]);
   expect(await answer.json()).toEqual({ data: ada });
 });
 
@@ -161,9 +175,11 @@ test('by cookie, a request that changes something needs the CSRF token of the se
 
   expect((await client(app).get('/v1/me', { Cookie })).status).toBe(200);
   expect((await client(app).post('/v1/me', ada, { Cookie })).status).toBe(403);
-  expect([await statusWith('0'.repeat(64)), await statusWith('é'), await statusWith(session.csrfToken)]).toEqual([
-    403, 403, 200,
-  ]);
+
+  const refused = ['0'.repeat(64), 'é', 'é'.repeat(session.csrfToken.length)];
+
+  expect(await Promise.all(refused.map(statusWith))).toEqual([403, 403, 403]);
+  expect(await statusWith(session.csrfToken)).toBe(200);
 });
 
 test('an API that does not accept the cookie ignores it', async () => {

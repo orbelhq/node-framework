@@ -5,6 +5,36 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `app.storage.transaction(async (stored) => { ... })`: several changes, stored together or not at all, with the queries
+  of the project in `stored.queries`. `app.storage.queries` gives those of Kysely outside of a transaction.
+- `app.routes(webhooksRoutes)`: routes without a version, such as `/webhooks/stripe`.
+- `route.post('/users').maxBody(1 << 20)`: the size of the body of one route.
+- `throttle({ requests, seconds, counter })`: a `RateCounter` that several instances of the API share, such as Redis.
+- `DATABASE_MAX_CONNECTIONS`, 25 by default, for PostgreSQL and MySQL.
+
+### Changed
+
+- **Breaking:** `app.routes`, the list of the routes, is `app.endpoints`.
+- **Breaking:** a JSON body has 128 KiB at most instead of 1 MB, unless the route says `maxBody`, and 32 levels.
+- **Breaking:** the `delete` of a `SessionStore` tells whether the key was there, so that of two rotations of a session at
+  once, one alone gives a token.
+- **Breaking:** a driver of the project gives `outageOf`, and `open` receives the most connections to keep.
+- A database that is busy or down answers `503`, with `Retry-After` when nothing was changed, no longer `500`.
+- The seeds run in one transaction: when a row is refused, none is stored.
+- `orbel routes --json` gives `tool` and one `input` for the path, the query and the body; `version` is `null` for a route
+  without one.
+- `orbel version deprecate` keeps the day of an earlier announcement, and refuses an end that has passed. `app.deprecate`
+  refuses an end before its start.
+- The `401` of a wrong token says why in `error_description`.
+- A list out of its limits says `items`: `The tags field must be at least 1 items.`
+
+### Fixed
+
+- An `X-CSRF-Token` with letters out of ASCII answered `500` instead of `403`.
+- With the session cookie, `OPTIONS` needs no `X-CSRF-Token`, as `GET` and `HEAD`.
+
 ## [0.1.0-alpha.3] - 2026-12-23
 
 ### Added

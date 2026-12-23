@@ -22,7 +22,7 @@ const refusals: readonly (readonly [schema: z.ZodType, value: unknown, reason: s
   [z.string().min(2), 'a', 'must be at least 2 characters'],
   [z.string().max(2), 'abc', 'must be at most 2 characters'],
   [z.string().length(2), 'abc', 'must be exactly 2 characters'],
-  [z.array(z.string()).min(1), [], 'must be at least 1 values'],
+  [z.array(z.string()).min(1), [], 'must be at least 1 items'],
   [z.int().min(1), 0, 'must be at least 1'],
   [z.number().positive(), 0, 'must be more than 0'],
   [z.number().lt(5), 5, 'must be less than 5'],

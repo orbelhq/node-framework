@@ -20,7 +20,7 @@ export class ContextReader {
   constructor({ contract }: Route) {
     this.#contract = contract;
     this.#query = contract.query && new QueryReader(contract.query);
-    this.#body = contract.body && new BodyReader(contract.body);
+    this.#body = contract.body && new BodyReader(contract.body, contract.maxBody);
   }
 
   /** What the handler receives. Throws the problem of an input that the contract refuses. */

@@ -87,3 +87,22 @@ test.each([
 
   expect(create).toThrow('whole numbers from 1');
 });
+
+test('several instances share the counter that they are given', async () => {
+  const counts: string[] = [];
+  const counter = {
+    hit: (client: string, until: number): Promise<number> => {
+      return Promise.resolve(counts.push(`${client} ${String(until)}`));
+    },
+  };
+  const until = `192.0.2.1 ${String(start.getTime() / 1000 + 60)}`;
+  const instances = [throttle({ requests: 1, seconds: 60, counter }), throttle({ requests: 1, seconds: 60, counter })];
+
+  setSystemTime(new Date(start.getTime() + 10_000));
+
+  const answers = await Promise.all(instances.map((limit) => hit(limit, '192.0.2.1')));
+
+  expect(answers).toEqual(['1 0 50', '429']);
+  expect(counts).toEqual([until, until]);
+  setSystemTime();
+});

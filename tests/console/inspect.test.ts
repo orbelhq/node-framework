@@ -75,8 +75,14 @@ test('routes shows each route, with its input for a program', async () => {
   ]);
   expect(value).toMatchObject({
     routes: [
-      { method: 'GET', version: 2, handler: 'show', query: { type: 'object' }, body: undefined },
-      { method: 'POST', summary: '', body: { type: 'object' } },
+      {
+        method: 'GET',
+        version: 2,
+        handler: 'show',
+        tool: false,
+        input: { type: 'object', required: ['id', 'sort'] },
+      },
+      { method: 'POST', summary: '', input: { type: 'object' } },
     ],
   });
 });

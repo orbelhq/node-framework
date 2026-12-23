@@ -25,7 +25,7 @@ import type { JsonSchema } from '../validation/index.ts';
 import { chain, Link } from './chain.ts';
 import { compress } from './compress.ts';
 import { ContextReader } from './context.ts';
-import { answerError } from './failure.ts';
+import { answerError, outageProblem } from './failure.ts';
 import { addDefaultHeaders, requestId } from './headers.ts';
 import { answerMcp } from './mcp.ts';
 import { healthy, readiness } from './probes.ts';
@@ -70,7 +70,7 @@ export class App {
   /** Builds an API with its settings, and the drivers of the databases it uses besides SQLite. */
   constructor(config: Config, drivers: readonly DatabaseDriver[] = []) {
     this.config = config;
-    this.database = new Database(config.databaseUrl, drivers);
+    this.database = new Database(config.databaseUrl, drivers, config.databaseMaxConnections);
     this.storage = new Storage(this.database);
     this.cache = new Cache(config.cachePath);
     this.uploads = new Uploads(config.uploadPath);
@@ -101,7 +101,7 @@ export class App {
   }
 
   /** Every route, in the order of declaration. */
-  get routes(): readonly Route[] {
+  get endpoints(): readonly Route[] {
     return this.#routes;
   }
 
@@ -129,6 +129,15 @@ export class App {
     return this;
   }
 
+  /** Serves routes without a version, such as `/webhooks/stripe`: `app.routes(webhooksRoutes)`. */
+  routes(...modules: readonly Routes[]): this {
+    const routes = modules.map((routesOf) => routesOf(this));
+
+    flatten(routes, '', []).forEach(this.#add.bind(this));
+
+    return this;
+  }
+
   /** Announces the end of a version on its responses: `app.deprecate(1, { since: new Date('2026-12-20') })`. */
   deprecate(number: number, deprecation: Deprecation): this {
     const version = this.#versions.get(number);
@@ -149,15 +158,17 @@ export class App {
     return this;
   }
 
-  /** Runs the seeds, and gives how many rows each table received. It stops at the first row refused. */
-  async seed(): Promise<Readonly<Record<string, number>>> {
-    const seeder = new Seeder(this.storage);
+  /** Runs the seeds, and gives how many rows each table received. When a row is refused, none is stored. */
+  seed(): Promise<Readonly<Record<string, number>>> {
+    return this.storage.transaction(async (storage) => {
+      const seeder = new Seeder(storage);
 
-    for (const fill of this.#seeds) {
-      await fill(seeder);
-    }
+      for (const fill of this.#seeds) {
+        await fill(seeder);
+      }
 
-    return seeder.counts;
+      return seeder.counts;
+    });
   }
 
   #add(route: Route): void {
@@ -172,7 +183,9 @@ export class App {
   }
 
   #link<E extends Exchange>(run: (exchange: E) => Response | Promise<Response>): Link<E> {
-    return new Link(run, (exchange, error) => answerError(this.config, exchange, error));
+    return new Link(run, (exchange, error) =>
+      answerError(this.config, exchange, outageProblem(this.database.driver, error)),
+    );
   }
 
   /** The OpenAPI 3.1 document of the routes. */

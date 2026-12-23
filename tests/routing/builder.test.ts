@@ -18,14 +18,19 @@ function builder(): RouteBuilder<{ params: { id: number } }> {
 test('each call adds a part of the contract', () => {
   const declared = builder().summary('Change').query(query).body(body).returns(body).requireSession(guard);
 
-  expect(
-    declared
-      .use(second)
-      .mcp()
-      .handle((context) => context.body),
-  ).toMatchObject({
+  const route = declared.use(second).mcp();
+
+  expect(route.handle((context) => context.body)).toMatchObject({
     ...address,
-    contract: { summary: 'Change', query, body, returns: body, session: guard, mcp: true, use: [first, second] },
+    contract: {
+      summary: 'Change',
+      query,
+      body,
+      returns: body,
+      session: guard,
+      mcp: true,
+      use: [first, second],
+    },
   });
 });
 
@@ -61,4 +66,13 @@ test('a contract that several routes share stays as it is', () => {
   const routes = [shared.mcp().handle(() => undefined), shared.handle(() => undefined)];
 
   expect(routes.map(({ contract }) => contract.mcp)).toEqual([true, undefined]);
+});
+
+test('a route may take a larger body', () => {
+  const { contract } = builder()
+    .body(body)
+    .maxBody(1 << 20)
+    .handle(() => undefined);
+
+  expect(contract.maxBody).toBe(1 << 20);
 });

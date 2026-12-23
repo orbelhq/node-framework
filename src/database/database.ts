@@ -31,11 +31,11 @@ export class Database {
   readonly #url: string;
   readonly #connection: Connection;
 
-  /** Opens a URL with SQLite, included, or with one of the drivers given. */
-  constructor(url: string, drivers: readonly DatabaseDriver[] = []) {
+  /** Opens a URL with SQLite, included and which has one connection, or with one of the drivers given. */
+  constructor(url: string, drivers: readonly DatabaseDriver[] = [], maxConnections?: number) {
     this.#url = url;
     this.driver = driverOf(url, drivers);
-    this.#connection = this.driver.open(url);
+    this.#connection = this.driver.open(url, maxConnections);
     this.queries = new Kysely({ dialect: this.#connection.dialect });
   }
 

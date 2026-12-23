@@ -152,6 +152,25 @@ await test('of two rules at once, the second gets what the first stored', async 
   assert.equal((await orders.find(1)).rank, 5);
 });
 
+await test('a transaction stores its changes together, or none of them', async () => {
+  const sell = async (stored: Storage): Promise<void> => {
+    await stored.table('orders', Order).create(jazz);
+    await stored.table('orders', Order).change(1, ({ rank: current }) => ({ rank: current + 1 }));
+  };
+
+  await new Storage(database).transaction(sell);
+  assert.equal((await orders.find(1)).rank, 2);
+
+  // The name is taken: the change before it goes too.
+  const twice = new Storage(database).transaction(async (stored) => {
+    await stored.table('orders', Order).change(1, () => ({ rank: 9 }));
+    await stored.table('orders', Order).create(jazz);
+  });
+
+  await assert.rejects(twice, ConflictError);
+  assert.equal((await orders.find(1)).rank, 2);
+});
+
 await test('the pages of a sorted list never overlap', async () => {
   for (const name of ['a', 'b', 'c', 'd', 'e']) {
     await orders.create({ ...jazz, name });

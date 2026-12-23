@@ -68,6 +68,8 @@ export interface Contract {
   readonly query?: z.ZodType;
   /** The JSON body. One with a `z.file()` in its fields is a form, `multipart/form-data`, up to 10 MB. */
   readonly body?: z.ZodType;
+  /** The most bytes of the body: 128 KiB of JSON or 10 MB of a form by default. */
+  readonly maxBody?: number;
   /** The value in `data`; without it the route answers `204`. */
   readonly returns?: Output<unknown>;
   /** The status of a success, `200` or `204` by default. */

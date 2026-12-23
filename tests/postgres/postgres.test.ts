@@ -111,3 +111,9 @@ test('a row is held until the transaction ends', async () => {
 
   expect(texts).toEqual(['select "id" from "users" where "id" = cast($1 as bigint) for update']);
 });
+
+test('a server that is busy, or that broke the connection, is an outage', () => {
+  const codes = ['ECONNREFUSED', '40P01', '57P01', '42703'];
+
+  expect(codes.map((code) => postgres.outageOf({ code }))).toEqual(['busy', 'busy', 'lost', undefined]);
+});

@@ -24,6 +24,8 @@ export interface Config {
   readonly hosts: readonly string[];
   /** The database of the tables: `sqlite:storage/database.sqlite`, a file, unless `DATABASE_URL` says otherwise. */
   readonly databaseUrl: string;
+  /** The most connections to the database that the process keeps open, `DATABASE_MAX_CONNECTIONS`. */
+  readonly databaseMaxConnections: number;
   /** The folder of the cache, that holds the sessions too. */
   readonly cachePath: string;
   /** The folder of the files that the clients send. */
@@ -54,6 +56,7 @@ const Environment = z.object({
   APP_HOSTS: z.string().regex(hostList).optional(),
   LOG_LEVEL: z.enum(levels).default('info'),
   DATABASE_URL: z.string().default('sqlite:storage/database.sqlite'),
+  DATABASE_MAX_CONNECTIONS: z.int().min(1).default(25),
   CACHE_PATH: z.string().default('storage/cache'),
   UPLOAD_PATH: z.string().default('storage/uploads'),
   SESSION_LIFETIME: z.int().min(1).default(7200),
@@ -99,6 +102,7 @@ function toConfig(values: z.infer<typeof Environment>): Config {
     port: values.PORT,
     hosts: splitList(values.APP_HOSTS),
     databaseUrl: values.DATABASE_URL,
+    databaseMaxConnections: values.DATABASE_MAX_CONNECTIONS,
     cachePath: values.CACHE_PATH,
     uploadPath: values.UPLOAD_PATH,
     sessionLifetime: values.SESSION_LIFETIME,
