@@ -24,8 +24,6 @@ follows the same design in PHP, Go, Node.js and Rust, and keeps the idioms of ea
 
 The validation is [Zod](https://zod.dev) and the SQL is [Kysely](https://kysely.dev).
 
-> **Warning:** Version 0.x is an alpha: its API may still change. It is not ready for production.
-
 ## Getting Started
 
 You need Node.js 26 or later, and nothing else:
@@ -112,7 +110,7 @@ Every change is listed in [CHANGELOG.md](CHANGELOG.md).
 - [ARCHITECTURE.md](ARCHITECTURE.md) says how a request goes through the core, and what Orbel does not do, and why;
 - the [README of the skeleton](https://github.com/orbelhq/node#readme) shows how to add a resource, use a database and run
   the API in a container;
-- its [skills](https://github.com/orbelhq/node/tree/0.x/.ai/skills) explain each task, step by step, for you and your
+- its [skills](https://github.com/orbelhq/node/tree/1.x/.ai/skills) explain each task, step by step, for you and your
   coding agent.
 
 ## Requirements
@@ -121,8 +119,9 @@ Node.js 26 or later.
 
 ## Versions and Support
 
-Orbel follows [Semantic Versioning](https://semver.org); before 1.0, a minor version may break the API. The default
-branch is `0.x`. How a version is released is in [RELEASES.md](RELEASES.md).
+Orbel follows [Semantic Versioning](https://semver.org): no version 1.x breaks the API of an earlier one. The default
+branch `1.x` holds the current version and `main` the next major one. The support policy is in
+[RELEASES.md](RELEASES.md), and the upgrade notes are in [UPGRADE.md](UPGRADE.md).
 
 ## Contributing
 

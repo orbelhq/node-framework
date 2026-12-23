@@ -1,6 +1,10 @@
 # Upgrade guide
 
-The versions `0.x` may break: each release says here what a project changes. `CHANGELOG.md` lists everything else.
+Each version that requires a change in your code has a section here, newest first. `CHANGELOG.md` lists everything else.
+
+## From 0.1.0-alpha.9 to 1.0.0
+
+Nothing to change in the code.
 
 ## From 0.1.0-alpha.8 to 0.1.0-alpha.9
 
@@ -40,7 +44,7 @@ Nothing to change. A test that checks that the `200` of an action has no `ETag` 
 - A source file in another folder than `src/`, `bootstrap/`, `bootstrap/middleware/`, `database/` and `tests/` moves into
   one of them.
 - `orbel check` runs the scripts of `package.json` with `node --run`: they need no Bun, and one that calls `bun` still works where Bun is installed. A script `pretest` or `posttest` does not run. With `--json`, a step has no `exit_code` any more: `passed` says it.
-- The new tests of `orbel make resource` are for `node:test`. To run them, take the scripts of [the skeleton](https://github.com/orbelhq/node/blob/0.x/package.json), and write the tests of `bun:test` again with `node:test` and `node:assert/strict`: `expect(status).toBe(200)` is `assert.equal(status, 200)`.
+- The new tests of `orbel make resource` are for `node:test`. To run them, take the scripts of [the skeleton](https://github.com/orbelhq/node/blob/1.x/package.json), and write the tests of `bun:test` again with `node:test` and `node:assert/strict`: `expect(status).toBe(200)` is `assert.equal(status, 200)`.
 - The compiler refuses a value in a `Reply` of `204`, and `.idempotent()` behind an authenticator of the project whose
   session has no `account`: remove the value, and give this session an `account`. Those of `app.sessions` have one.
 - `app.problems` takes each error once, and a version of an aggregate does not end with `-gzip`: the API does not start, or

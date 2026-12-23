@@ -1,7 +1,7 @@
 # Guide of Orbel for Node.js and TypeScript
 
-How to build an API with `@orbel/framework`, from an empty project to a server. [AGENTS.md of the skeleton](https://github.com/orbelhq/node/blob/0.x/AGENTS.md)
-has the rules that `npm run check` keeps, and its [skills](https://github.com/orbelhq/node/tree/0.x/.ai/skills) the steps
+How to build an API with `@orbel/framework`, from an empty project to a server. [AGENTS.md of the skeleton](https://github.com/orbelhq/node/blob/1.x/AGENTS.md)
+has the rules that `npm run check` keeps, and its [skills](https://github.com/orbelhq/node/tree/1.x/.ai/skills) the steps
 of each task.
 
 - [Start](#start)
@@ -144,7 +144,7 @@ itself. An unknown id answers `404`, a taken unique value and a wrong field `422
 ## Two forms of a domain
 
 Each folder of `src/` is a domain. Both forms are complete projects in
-[`examples/`](https://github.com/orbelhq/node/tree/0.x/examples), with their tests.
+[`examples/`](https://github.com/orbelhq/node/tree/1.x/examples), with their tests.
 
 **Flat**, the form that `orbel make resource` writes, for a domain that mostly reads and stores:
 
