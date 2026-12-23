@@ -1,0 +1,307 @@
+# Guide of Orbel for Node.js and TypeScript
+
+How to build an API with `@orbel/framework`, from an empty project to a server. [AGENTS.md of the skeleton](https://github.com/orbelhq/node/blob/0.x/AGENTS.md)
+has the rules that `npm run check` keeps, and its [skills](https://github.com/orbelhq/node/tree/0.x/.ai/skills) the steps
+of each task.
+
+- [Start](#start)
+- [TypeScript](#typescript)
+- [A route](#a-route)
+- [Answers](#answers)
+- [Errors](#errors)
+- [Two forms of a domain](#two-forms-of-a-domain)
+- [The database](#the-database)
+- [Two clients at once](#two-clients-at-once)
+- [A request sent twice](#a-request-sent-twice)
+- [Sessions](#sessions)
+- [Work that ends later, and clients that leave](#work-that-ends-later-and-clients-that-leave)
+- [Tests](#tests)
+- [Going online](#going-online)
+
+## Start
+
+You need Node.js 26 or later. It runs the TypeScript of your project as it is: there is nothing to compile, and no other
+runtime.
+
+```bash
+git clone https://github.com/orbelhq/node my-api
+cd my-api
+npm install
+cp .env.example .env
+npx orbel make resource Product name:string price:number
+npm run dev
+```
+
+http://localhost:8000/docs shows the routes, and sends requests to them.
+
+| Command         | What it does                                                                         |
+| --------------- | ------------------------------------------------------------------------------------ |
+| `npm run dev`   | Applies the migrations, serves, and starts again at each change                      |
+| `npm test`      | Runs the tests with the runner of Node.js: every line and function is covered        |
+| `npm run check` | Format, types, lint and layers, guard, tests, audit: the work is done when it passes |
+| `npm start`     | Serves the TypeScript, as the container does                                         |
+| `npm run build` | Writes JavaScript in `dist/`, for a host that wants it: `node dist/src/main.js`      |
+
+## TypeScript
+
+Node.js removes the types and runs the rest, so a project uses only the TypeScript that has nothing to generate:
+`erasableSyntaxOnly` refuses an `enum`, a `namespace` and a parameter property. An import names its file with its
+extension, `./service.ts`, and a type is imported with `type`.
+
+There is no decorator and nothing to register: a route is a value, and its types come from what you write once.
+
+```ts
+import { z } from 'zod';
+
+import { type App, created, route, type RouteList } from '@orbel/framework';
+
+const Product = z.object({ id: z.int(), name: z.string(), price: z.number() });
+const CreateProductParams = Product.omit({ id: true });
+
+export function productsRoutes(app: App): RouteList {
+  const products = app.storage.table('products', Product);
+
+  return [
+    route
+      .get('/products/{id:int}')
+      .returns(Product)
+      .handle(({ params }) => products.find(params.id)), // params.id is a number
+    route
+      .post('/products')
+      .body(CreateProductParams)
+      .creates(Product)
+      .handle(async ({ body }) => created(await products.create(body))), // body is { name, price }
+  ];
+}
+```
+
+The package has its declarations, which compile with `moduleResolution` at `nodenext` or `bundler`, and
+`skipLibCheck: false`. What would fail at the first request does not compile: a value that is not the one of `returns`, a
+`Reply` of `204` with a body, or `.idempotent()` on a session that has no `account`.
+
+A method of a controller names what it reads:
+
+```ts
+readonly show = ({ params }: Context<{ params: ById }>): Promise<Product> => this.#service.find(params.id);
+```
+
+## A route
+
+| Call                                                       | What it says                                                                 |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `route.get('/users/{id:int}')`                             | The method and the path: `{id:int}`, `{key:uuid}`, or `{slug}` for a text    |
+| `.query(schema)`, `.body(schema)`                          | What the client sends, checked before the handler. A `z.file()` makes a form |
+| `.returns(schema)`, `.creates(schema)`, `.accepts(schema)` | What it answers: `200`, `201` or `202`. Without one, `204`                   |
+| `.precondition()`, `.requirePrecondition()`                | Reads `If-Match`; `428` without it for the second                            |
+| `.idempotent()`                                            | One write per `Idempotency-Key`                                              |
+| `.requireSession(sessions)`                                | `401` without a session, and types `session`                                 |
+| `.cache(3600)`                                             | The seconds that a client keeps the answer without asking again              |
+| `.use(middleware)`, `.mcp()`, `.summary(text)`             | A middleware, a tool for the AI agents, and the text of the OpenAPI document |
+
+`route.group('/admin').requireSession(sessions).routes((admin) => [...])` shares them. `bootstrap/routes.ts` lists the
+domains of each version, and `/v1/users` is also `/users` with `Accept-Version: 1`.
+
+## Answers
+
+A handler returns a value, and the route gives it its shape: `{"data": ...}`, and only the fields of the schema.
+
+```ts
+created(product); // 201, Location: the path of the request, then the id
+created(post, post.slug); // 201, with another name than its id
+created(payment, { location: `/v1/payments/${payment.id}` }); // 201, out of the path of the request
+accepted(job, { location: `/v1/jobs/${job.id}`, retryAfter: 5 }); // 202
+new Reply(report, { status: 200, headers: { 'Cache-Control': 'public, max-age=60' } });
+```
+
+A `GET` has an `ETag`, and answers `304` to the client that already has it. For a model with a version of its own, the
+`ETag` is this version:
+
+```ts
+const OrderResponse = versioned(z.object({ id: z.uuid(), total: z.int() }), (order) => order.version);
+```
+
+This tag says nothing of the fields: when a release shows other ones for the same version, a client keeps the old answer
+until the version changes.
+
+## Errors
+
+Every error is a problem of RFC 9457, `application/problem+json`, whose `instance` is the id of the request in the log. A
+domain names no status: it throws, and `module.ts` or `bootstrap/routes.ts` says what the client gets.
+
+```ts
+app.problems(
+  [OrderClosed, { status: 409, title: 'The order is closed' }],
+  [PreconditionFailed, { status: 412, type: 'https://example.com/problems/changed' }],
+);
+```
+
+In a flat domain, `new RefusedError('The user is already deactivated.')` of `@orbel/framework/domain` answers `409` by
+itself. An unknown id answers `404`, a taken unique value and a wrong field `422`, and any other error a `500`, which tells the client nothing of its cause unless `APP_DEBUG` is on.
+
+## Two forms of a domain
+
+Each folder of `src/` is a domain. Both forms are complete projects in
+[`examples/`](https://github.com/orbelhq/node/tree/0.x/examples), with their tests.
+
+**Flat**, the form that `orbel make resource` writes, for a domain that mostly reads and stores:
+
+```text
+src/users/
+  routes.ts       the endpoints
+  controller.ts   what answers each of them
+  params.ts       what a client may send
+  response.ts     the public JSON
+  service.ts      the use cases, on the table
+  user.ts         the model and its rules
+```
+
+**In layers**, for a domain whose rules weigh more than its storage, such as `Orders`:
+
+```text
+src/orders/
+  domain/          Order, its errors, and the port Orders: pure TypeScript
+  application/     PlaceOrder, PayOrder: a class for each use case
+  infrastructure/  SqlOrders, the adapter of the port
+  http/            the routes, the controller, the params and the response
+  module.ts        binds the port to its adapter, and gives the errors a status
+```
+
+`npm run lint` holds each file to its role. In `domain/`, an import that leaves the folder, `fetch`, `process` and
+`Request` are refused, so that the rules of an order run without a database and without HTTP:
+
+```ts
+test('a closed order changes no more', () => {
+  assert.throws(() => order.pay().cancel(), /already paid/);
+});
+```
+
+Start flat. Move to the layers when the rules ask for it, and never mix both in one domain.
+
+## The database
+
+`storage.table('users', User, { unique: ['email'] })` reads and writes the rows of a model: `find`, `paginate`, `create`,
+`update`, `change` and `delete`. The tables come from the `.sql` files of `database/migrations/`.
+
+For a query that a table does not write, `storage.queries` is [Kysely](https://kysely.dev). `$extendTables` types it with
+your models:
+
+```ts
+const waiting = await storage.queries
+  .$extendTables<{ orders: StoredOrder; customers: Customer }>()
+  .selectFrom('orders')
+  .innerJoin('customers', 'customers.id', 'orders.customer_id')
+  .select(['orders.id', 'customers.name'])
+  .where('orders.status', '=', 'placed')
+  .limit(50)
+  .execute();
+```
+
+`storage.transaction(async () => { ... })` keeps several writes, or none. The queries and the tables awaited inside are
+part of it, without a parameter to pass along.
+
+| `DATABASE_URL`                                | For                                                              |
+| --------------------------------------------- | ---------------------------------------------------------------- |
+| `sqlite:storage/database.sqlite`, the default | Development, tests, and an API on one machine that writes little |
+| `postgres://user:password@host:5432/name`     | Production: `npm install pg`, and `new App(config, [postgres])`  |
+| `mysql://user:password@host:3306/name`        | Production: `npm install mysql2`, and `new App(config, [mysql])` |
+
+## Two clients at once
+
+`table.change(id, rule)` holds the row, applies the rule, and writes: of two requests, the second reads what the first
+stored. `If-Match` says which version the client read, and a write that does not check it refuses it with a `412`:
+
+```ts
+// A flat domain: the tag of a row is the one of its GET.
+this.#service.update(params.id, body, precondition.on(UserResponse));
+
+// A domain in layers: the version is a value, and the domain refuses another one with an error of its own.
+this.#orders.pay.run(params.id, precondition.expected(Number));
+```
+
+`expected` gives `undefined` without `If-Match`, and for `If-Match: *`, which any version matches.
+
+## A request sent twice
+
+A client that got no answer sends its request again. With `.idempotent()`, the same `Idempotency-Key` gets the same answer,
+and the write happens once, even after a crash: the answer is kept in the transaction of the write.
+
+```bash
+npx orbel make migration idempotency
+npx orbel migrate
+```
+
+- Without this table, the API does not start, and says so.
+- A key belongs to the `account` of the session, or else to the `Authorization` of the request. **Without either, all the
+  clients share the keys**: a client that guesses the key of another one, and sends the same request, reads its answer. Require a session, or have the
+  clients send random keys, such as UUIDs.
+- The handler runs in a transaction: call no slow service in it.
+- **Prefer PostgreSQL.** SQLite has one connection for the process: while an idempotent handler runs, every other query
+  waits. That is right for the tests and for a small API, and too slow for one that takes payments.
+
+## Sessions
+
+```ts
+const Account = z.object({ name: z.string() });
+const sessions = app.sessions(Account);
+
+route
+  .get('/me')
+  .requireSession(sessions)
+  .returns(Account)
+  .handle(({ session }) => session.values);
+```
+
+`await sessions.start(String(user.id), { name: user.name })` signs a client in and gives its `token`, for
+`Authorization: Bearer`. The first argument is the `account`, that names the user for ever. `SESSION_COOKIE=true` also
+takes the cookie of a browser, with `X-CSRF-Token` on a write.
+
+## Work that ends later, and clients that leave
+
+`accepted(job, { location, retryAfter })` answers `202` for work that goes on. For work inside the request, give
+`request.signal` to what takes time: it aborts once the client has left, and once `SHUTDOWN_TIMEOUT` is over.
+
+```ts
+.handle(async ({ request }) => ratesOf(await fetch(url, { signal: request.signal })))
+```
+
+On `SIGTERM`, the server takes no new connection and lets the requests in flight finish, for up to `SHUTDOWN_TIMEOUT`
+seconds. It does the same for an error that nobody caught, which it logs, then exits with the code 1.
+
+## Tests
+
+```ts
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { answerOf, testClient } from '@orbel/framework/testing';
+
+test('a product is created', async () => {
+  const calls = await testClient(api);
+  const response = await calls.post('/v1/products', { name: 'Lamp', price: 35.5 });
+
+  assert.equal(response.headers.get('Location'), '/v1/products/1');
+  assert.equal((await answerOf(response, ProductResponse)).name, 'Lamp');
+});
+```
+
+`testClient` gives each test an API of its own, without a server: a database in memory with its migrations, an empty cache
+and empty uploads. With `DATABASE_URL` on PostgreSQL or MySQL, create once a second database, such as `shop_test` beside `shop`: each test erases its tables and applies the migrations again. A name without `_test` at its end is refused. `calls.request('OPTIONS', '/v1/products')` sends any method.
+
+## Going online
+
+- `APP_ENV=production`, `APP_HOSTS` with the names of the API, and `TRUSTED_PROXIES` when a proxy is in front of it.
+- `GET /health` says that the process answers, and `GET /ready` that its database does. Add what else the API needs:
+
+  ```ts
+  app.checks(async () => {
+    await queue.ping();
+  });
+  ```
+
+- The log is JSON, a line for each record, on the standard error. `ACCESS_LOG_LEVEL=info` shows a line for each request
+  when `LOG_LEVEL` is `info`.
+- `throttle` counts in the memory of the process: with several instances, give it a `counter` that they share. The sessions are files of `CACHE_PATH`, on one machine: with several, `app.sessionStore(new DatabaseSessions(app.database))`, before `app.version`, keeps them in the table `sessions`, which a migration creates.
+- `READ_HEADER_TIMEOUT`, `READ_TIMEOUT`, `WRITE_TIMEOUT` and `IDLE_TIMEOUT` cut the slow clients.
+- `node --enable-source-maps` shows the TypeScript of Orbel in a stack.
+
+What Orbel leaves out, and why, is in [ARCHITECTURE.md](../ARCHITECTURE.md#what-orbel-does-not-do-and-why).

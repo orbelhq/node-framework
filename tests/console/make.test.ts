@@ -40,7 +40,7 @@ test('a resource is written, formatted and served by version 1', async () => {
   const [code, said] = await runIn(root, words);
 
   expect([code, said.split('\n').length]).toEqual([0, 10]);
-  expect(said).toEndWith('bunx orbel migrate');
+  expect(said).toEndWith('npx orbel migrate');
   expect(readFileSync(join(root, 'bootstrap/routes.ts'), 'utf8')).toContain('const v1 = [a, productsRoutes];');
   expect(readFileSync(join(root, 'src/products/routes.ts'), 'utf8')).toContain('.get("/products")');
   expect(readFileSync(join(root, 'database/migrations/0001_create_products.sql'), 'utf8')).toContain(
@@ -76,7 +76,7 @@ test('nothing is written for an API whose versions are written in another way', 
 test('a project without Prettier is told to format the files', async () => {
   expect(await runIn(projectWith(version, false), words)).toEqual([
     1,
-    expect.stringContaining('bunx prettier --write .'),
+    expect.stringContaining('npx prettier --write .'),
   ]);
 });
 

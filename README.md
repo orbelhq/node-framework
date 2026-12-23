@@ -28,14 +28,14 @@ The validation is [Zod](https://zod.dev) and the SQL is [Kysely](https://kysely.
 
 ## Getting Started
 
-You need Node.js 26 or later, and [Bun](https://bun.sh) 1.5 to install and test the project:
+You need Node.js 26 or later, and nothing else:
 
 ```bash
 git clone https://github.com/orbelhq/node my-api
 cd my-api
-bun install
+npm install
 cp .env.example .env
-bun run dev
+npm run dev
 ```
 
 Your API answers on http://localhost:8000.
@@ -72,7 +72,7 @@ app.version(1, () => [
 await run(app);
 ```
 
-The table `users` comes from a migration, `database/migrations/0001_create_users.sql`, that `bunx orbel migrate` applies.
+The table `users` comes from a migration, `database/migrations/0001_create_users.sql`, that `npx orbel migrate` applies.
 
 What a route reads and answers is written once: it validates the input, types the handler (`params.id` is a number, `body` a
 `{ email, name }`), limits the response to the declared fields and documents the route.
@@ -97,7 +97,7 @@ What a route reads and answers is written once: it validates the input, types th
 | OpenAPI     | The 3.1 document, on `/openapi.json`, and a page to try the routes on `/docs`, with `APP_DEBUG=true`                                                                                               |
 | AI agents   | `.mcp()` makes a route a tool of `POST /mcp` (MCP), with its session and its validation                                                                                                            |
 | Probes      | `/health` and `/ready`, with what the project adds: `app.checks(pingQueue)`; `ACCESS_LOG_LEVEL` for the line of each request                                                                       |
-| Commands    | `bunx orbel list`: `make resource`, `make api`, `routes`, `openapi`, `check`, `migrate`, and `--json` for all                                                                                      |
+| Commands    | `npx orbel list`: `make resource`, `make api`, `routes`, `openapi`, `check`, `migrate`, and `--json` for all                                                                                       |
 | Tests       | `(await testClient(api)).get('/v1/users')`, without a server, on a database of its own                                                                                                             |
 
 `orbel check` holds each file of a project to its role: a flat domain, `routes`, `controller`, `params`, `response`,
@@ -107,9 +107,9 @@ Every change is listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Documentation
 
-The guide on [orbelhq.com](https://orbelhq.com) covers PHP and Go today; the one for Node.js is not written yet. Until
-then:
-
+- The [guide](docs/guide.md) goes from an empty project to a server: TypeScript, the two forms of a domain, the database,
+  concurrent writes, sessions and tests;
+- [ARCHITECTURE.md](ARCHITECTURE.md) says how a request goes through the core, and what Orbel does not do, and why;
 - the [README of the skeleton](https://github.com/orbelhq/node#readme) shows how to add a resource, use a database and run
   the API in a container;
 - its [skills](https://github.com/orbelhq/node/tree/0.x/.ai/skills) explain each task, step by step, for you and your

@@ -25,6 +25,6 @@ export function writeSources(root: string, files: ReadonlyMap<string, string>): 
   );
 
   if (code !== 0) {
-    throw new Error('The files are written, but Prettier did not format them. Run: bunx prettier --write .');
+    throw new Error('The files are written, but Prettier did not format them. Run: npx prettier --write .');
   }
 }

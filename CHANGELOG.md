@@ -31,9 +31,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - `OPTIONS *`, and a target that is a whole URL, `GET http://api.example.com/v1/users`: its host counts, not the header.
 - The package has its source maps: with `node --enable-source-maps`, a stack names the lines of the TypeScript. It says that its modules have no
   side effect.
+- The [guide](docs/guide.md) of Orbel for Node.js, and in `ARCHITECTURE.md` what Orbel does not do, and why.
+- The rules of `@orbel/framework/eslint` know the tests of Node.js: they need no `await`, and `{ skip: true }`, `todo` or `only` of `node:test` is refused. `project()` leaves out `dist/`, which `npm run build` writes.
 
 ### Changed
 
+- **Breaking:** a project runs on Node.js alone, without Bun: `orbel check` runs its scripts with `node --run`, without `exit_code` in its `--json`, and `orbel make resource` writes its tests for `node:test`.
 - **Breaking:** a write without `.precondition()` answers `412` to an `If-None-Match` too: a `PUT` with
   `If-None-Match: *` wrote over the resource that it asked to leave alone.
 - **Breaking:** `project()` of `@orbel/framework/eslint` refuses a path with a detour, such as `./../http/response.ts`, or

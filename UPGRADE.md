@@ -4,20 +4,20 @@ The versions `0.x` may break: each release says here what a project changes. `CH
 
 ## From 0.1.0-alpha.5 to the next version
 
-| Before                                                                  | After                                                                                      |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `If-None-Match` on a write without `.precondition()`                    | It answers `412`: declare `.precondition()`, and check it in the handler                   |
-| `./../http/response.ts`, or `globalThis` in a service or a domain       | `bunx orbel check` refuses it: write the path without a detour, and name the global itself |
-| The table `idempotency_keys` written by hand                            | It still works; `bunx orbel make migration idempotency` writes it for a new project        |
-| `@orbel/framework/store`                                                | `@orbel/framework/data`                                                                    |
-| `new Reply(created(user), ...)`, or a `Reply` in a route that `creates` | `created(user, { location })`, or `Response`                                               |
-| `.idempotent().requireSession(sessions)`                                | `.requireSession(sessions).idempotent()`                                                   |
-| `versioned(schema, (order) => order.revision)`                          | `(order: Order) => order.revision`: without a type, the version is the field `version`     |
-| `new Problem(409, detail, { extensions: { instance } })`                | `new Problem(409, detail, { instance })`                                                   |
-| A driver of the project without `columns.longText`                      | The type of a text beyond 64 KB, such as `TEXT` or `MEDIUMTEXT`                            |
+| Before                                                                  | After                                                                                     |
+| ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `If-None-Match` on a write without `.precondition()`                    | It answers `412`: declare `.precondition()`, and check it in the handler                  |
+| `./../http/response.ts`, or `globalThis` in a service or a domain       | `npx orbel check` refuses it: write the path without a detour, and name the global itself |
+| The table `idempotency_keys` written by hand                            | It still works; `npx orbel make migration idempotency` writes it for a new project        |
+| `@orbel/framework/store`                                                | `@orbel/framework/data`                                                                   |
+| `new Reply(created(user), ...)`, or a `Reply` in a route that `creates` | `created(user, { location })`, or `Response`                                              |
+| `.idempotent().requireSession(sessions)`                                | `.requireSession(sessions).idempotent()`                                                  |
+| `versioned(schema, (order) => order.revision)`                          | `(order: Order) => order.revision`: without a type, the version is the field `version`    |
+| `new Problem(409, detail, { extensions: { instance } })`                | `new Problem(409, detail, { instance })`                                                  |
+| A driver of the project without `columns.longText`                      | The type of a text beyond 64 KB, such as `TEXT` or `MEDIUMTEXT`                           |
 
-- An API with an idempotent route needs its table before it starts: `bunx orbel make migration idempotency`, then
-  `bunx orbel migrate`. A project that has written the migration keeps it.
+- An API with an idempotent route needs its table before it starts: `npx orbel make migration idempotency`, then
+  `npx orbel migrate`. A project that has written the migration keeps it.
 - A handler of a route with `.precondition()` compares it: `precondition.on`, `precondition.version`, or
   `precondition.expected` when the use case does it. To ignore `If-Match`, remove `.precondition()`: the route then
   answers `412` to it.
@@ -25,6 +25,8 @@ The versions `0.x` may break: each release says here what a project changes. `CH
   `infrastructure`.
 - A source file in another folder than `src/`, `bootstrap/`, `bootstrap/middleware/`, `database/` and `tests/` moves into
   one of them.
+- `orbel check` runs the scripts of `package.json` with `node --run`: they need no Bun, and one that calls `bun` still works where Bun is installed. A script `pretest` or `posttest` does not run. With `--json`, a step has no `exit_code` any more: `passed` says it.
+- The new tests of `orbel make resource` are for `node:test`. To run them, take the scripts of [the skeleton](https://github.com/orbelhq/node/blob/0.x/package.json), and write the tests of `bun:test` again with `node:test` and `node:assert/strict`: `expect(status).toBe(200)` is `assert.equal(status, 200)`.
 - A test that compares a whole problem document has one member more, `instance`.
 
 ## From 0.1.0-alpha.4 to 0.1.0-alpha.5

@@ -201,7 +201,7 @@ export class IdempotencyKeys {
     } catch (cause) {
       const reason = `${route} is idempotent and needs the table idempotency_keys`;
 
-      throw new Error(`${reason}: bunx orbel make migration idempotency, then bunx orbel migrate.`, { cause });
+      throw new Error(`${reason}: npx orbel make migration idempotency, then npx orbel migrate.`, { cause });
     }
   }
 

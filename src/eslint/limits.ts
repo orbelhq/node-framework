@@ -56,6 +56,23 @@ const deepPaths = [
   [blocks, blocks, closures],
 ];
 
+const skippedMessage =
+  'Every test runs and passes: no only, skip, todo or failing, and options written in the call (AGENTS.md, Never).';
+const testNames = '/^(describe|it|suite|test)$/';
+const skippedNames = '/^(expectFailure|only|skip|todo)$/';
+const nodeTest = 'ImportDeclaration[source.value="node:test"]';
+const testCall = `CallExpression:matches([callee.name=${testNames}], [callee.property.name=${testNames}])`;
+// The runner of Node.js also takes them as an option, `{ skip: true }`, or gives them as functions. Options in a
+// variable, or a test under another name, would hide them.
+const skippedOptions = [
+  `${testCall} > ObjectExpression > Property:matches([key.name=${skippedNames}], [key.value=${skippedNames}])`,
+  `${testCall} > ObjectExpression > SpreadElement`,
+  `${testCall}[arguments.length=3][arguments.1.type=/^(Identifier|MemberExpression|CallExpression)$/]`,
+  `${nodeTest} > ImportSpecifier[imported.name=${skippedNames}]`,
+  `${nodeTest} > ImportSpecifier[imported.name=${testNames}][local.name!=${testNames}]`,
+  `${nodeTest} > :not(ImportSpecifier, Literal)[local.name!=${testNames}]`,
+];
+
 /** The names and the shapes that no file has, for a rule that adds its own. */
 export const strictSyntax = [
   {
@@ -66,17 +83,18 @@ export const strictSyntax = [
     selector: ':matches(ImportExpression, TSImportType)',
     message: 'Import statically, at the top of the file: the imports show what a module depends on.',
   },
+  ...skippedOptions.map((selector) => ({ selector, message: skippedMessage })),
   ...deepPaths.map((path) => ({
     selector: `:function ${path.join(' ')}`,
     message: 'Nesting deeper than 2: a function literal counts as a block (AGENTS.md, Limits).',
   })),
 ];
 
-const skippedTests = ['describe', 'it', 'test'].flatMap((object) =>
-  ['only', 'skip', 'skipIf', 'todo', 'todoIf', 'if', 'failing'].map((property) => ({
+const skippedTests = ['describe', 'it', 'suite', 'test'].flatMap((object) =>
+  ['only', 'skip', 'skipIf', 'todo', 'todoIf', 'if', 'failing', 'expectFailure'].map((property) => ({
     object,
     property,
-    message: 'Every test runs and passes: no only, skip, todo or failing (AGENTS.md, Never).',
+    message: skippedMessage,
   })),
 );
 
@@ -102,6 +120,11 @@ const rules: Linter.RulesRecord = {
   '@typescript-eslint/ban-ts-comment': [
     'error',
     { 'ts-check': false, 'ts-expect-error': true, 'ts-ignore': true, 'ts-nocheck': true },
+  ],
+  // The runner of Node.js waits for the tests itself, and fails a test inside another one that nobody awaits.
+  '@typescript-eslint/no-floating-promises': [
+    'error',
+    { allowForKnownSafeCalls: [{ from: 'package', name: ['describe', 'it', 'suite', 'test'], package: 'node:test' }] },
   ],
   'no-restricted-syntax': ['error', ...strictSyntax],
   'no-restricted-properties': ['error', ...skippedTests],

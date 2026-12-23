@@ -67,7 +67,7 @@ export interface Change {
 }
 
 /** What follows a command that writes the migration of a table. */
-export const migrateNext = 'Create its table: bunx orbel migrate';
+export const migrateNext = 'Create its table: npx orbel migrate';
 
 /** The output of a command that changes the code of the project. */
 export function changed({ created, updated, next }: Change): Output & { readonly value: object } {

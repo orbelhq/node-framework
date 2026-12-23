@@ -137,8 +137,10 @@ test.each(vagueDeclarations)('the limits refuse a vague name in %s', async (code
 });
 
 // Every way to leave a test out is refused.
-const skippedTests = ['describe', 'it', 'test'].flatMap((object) =>
-  ['only', 'skip', 'skipIf', 'todo', 'todoIf', 'if', 'failing'].map((property) => `${object}.${property}`),
+const skippedTests = ['describe', 'it', 'suite', 'test'].flatMap((object) =>
+  ['only', 'skip', 'skipIf', 'todo', 'todoIf', 'if', 'failing', 'expectFailure'].map(
+    (property) => `${object}.${property}`,
+  ),
 );
 
 test.each(skippedTests)('the limits refuse %s', async (call) => {
@@ -167,4 +169,30 @@ const allowed: [string, string, string][] = [
 
 test.each(allowed)('the limits allow %s', async (_case, code, filePath) => {
   expect(await rulesOf(code, filePath)).toEqual([]);
+});
+
+test.each([
+  ...['only', 'skip', 'todo', 'expectFailure'].map((name) => `test('a', { ${name}: true }, () => 1);`),
+  ...['describe', 'it', 'suite'].map((name) => `${name}('a', { skip: true }, () => 1);`),
+  "test('a', { 'skip': true }, () => 1);",
+  "test('a', { ['skip']: true }, () => 1);",
+  "test('a', { ...options }, () => 1);",
+  "test('a', options, () => 1);",
+  "test('a', (context) => context.test('b', { skip: true }, () => 1));",
+  "import { todo } from 'node:test';",
+  "import { test as check } from 'node:test';",
+  "import check from 'node:test';",
+  "import * as runner from 'node:test';",
+])('a test of Node.js is left out neither by an option nor by another name: %s', async (code) => {
+  expect(await rulesOf(code, 'tests/routing/tree.test.ts')).toContain('no-restricted-syntax');
+});
+
+test('a test of Node.js needs no await, and any other promise does', async () => {
+  const typed = new ESLint({ overrideConfigFile: true, overrideConfig: limits(resolve('.')) });
+  const code = "import { test } from 'node:test';\n\ntest('a', { timeout: 5 }, () => undefined);\nPromise.resolve();\n";
+  const [result] = await typed.lintText(code, { filePath: 'tests/routing/tree.test.ts' });
+
+  expect(result?.messages.map(({ ruleId, line }) => [ruleId, line])).toEqual([
+    ['@typescript-eslint/no-floating-promises', 4],
+  ]);
 });

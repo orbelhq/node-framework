@@ -146,10 +146,13 @@ const shared: Linter.Config = {
   },
 };
 
+// What `npm run build` writes: its TypeScript has the rules.
+const built: Linter.Config = { ignores: ['dist/'] };
+
 /**
  * The rules of a project: the limits of the code, and what each file of a domain, flat or in layers, may use. All of
  * `eslint.config.ts`: `export default project(import.meta.dirname);`.
  */
 export function project(root: string): Linter.Config[] {
-  return [...limits(root), ...flat, ...layered, ...bootstrap, misplaced, shared];
+  return [built, ...limits(root), ...flat, ...layered, ...bootstrap, misplaced, shared];
 }

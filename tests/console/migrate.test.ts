@@ -50,7 +50,7 @@ test('the table of the idempotency keys has a migration of its own, once', async
   const keys = 'database/migrations/0001_create_idempotency_keys.sql';
 
   expect(await textOf(root, 'make migration idempotency')).toBe(
-    `Created: ${keys}\nCreate its table: bunx orbel migrate`,
+    `Created: ${keys}\nCreate its table: npx orbel migrate`,
   );
   expect(await textOf(root, 'migrate')).toBe('Applied: 0001_create_idempotency_keys.sql');
   await expect(textOf(root, 'make migration idempotency')).rejects.toThrow(`${keys} exists already`);
