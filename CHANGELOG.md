@@ -5,6 +5,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.9] - 2026-12-23
+
 ### Fixed
 
 - On MariaDB, two processes that migrate at once wait for each other: it refused the wait of the lock, and both applied the
