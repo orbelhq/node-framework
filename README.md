@@ -96,6 +96,7 @@ What a route reads and answers is written once: it validates the input, types th
 | Cache       | `app.cache.remember('rates', 60, fetchRates)`, in files of `storage/cache` that every process of the machine shares                                                                                |
 | OpenAPI     | The 3.1 document, on `/openapi.json`, and a page to try the routes on `/docs`, with `APP_DEBUG=true`                                                                                               |
 | AI agents   | `.mcp()` makes a route a tool of `POST /mcp` (MCP), with its session and its validation                                                                                                            |
+| Probes      | `/health` and `/ready`, with what the project adds: `app.checks(pingQueue)`; `ACCESS_LOG_LEVEL` for the line of each request                                                                       |
 | Commands    | `bunx orbel list`: `make resource`, `make api`, `routes`, `openapi`, `check`, `migrate`, and `--json` for all                                                                                      |
 | Tests       | `(await testClient(api)).get('/v1/users')`, without a server, on a database of its own                                                                                                             |
 

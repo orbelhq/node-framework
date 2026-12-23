@@ -2,7 +2,7 @@ import type { IncomingMessage } from 'node:http';
 import { Readable } from 'node:stream';
 import { expect, test } from 'bun:test';
 
-import { hasBody, malformed, requestedHost, toRequest } from '../../src/foundation/request.ts';
+import { asksServer, hasBody, malformed, requestedHost, toRequest } from '../../src/foundation/request.ts';
 
 const { signal } = new AbortController();
 
@@ -39,10 +39,35 @@ test('a GET has no body, and HTTP/1.0 no host', () => {
 test.each([
   ['a host with a path', message('GET /a', { host: 'x/v1?' }), 400],
   ['a host with a user', message('GET /a', { host: 'user@x' }), 400],
-  ['another form of target', message('OPTIONS *', { host: 'x' }), 400],
+  ['another form of target', message('GET *', { host: 'x' }), 400],
+  ['a port that does not exist', message('GET /a', { host: 'x:99999' }), 400],
+  ['a URL with a user', message('GET http://user@x/a', { host: 'x' }), 400],
+  ['a URL without a host', message('GET http:///a', { host: 'x' }), 400],
   ['TRACE', message('TRACE /a', { host: 'x' }), 501],
 ])('%s is malformed', (_case, sent, status) => {
   expect(malformed(sent)?.status).toBe(status);
+});
+
+test.each([
+  ['GET http://api.example.com:8000/v1/users?a=1', 'http://api.example.com:8000/v1/users?a=1'],
+  ['GET HTTPS://api.example.com', 'http://api.example.com/'],
+  ['GET http://api.example.com?a=1', 'http://api.example.com/?a=1'],
+])('%s asks for its own host', (line, url) => {
+  const sent = message(line, { host: 'other.example' });
+
+  const request = toRequest(sent, signal);
+
+  expect([malformed(sent), request.url]).toEqual([undefined, url]);
+  expect(request.headers.get('host')).toStartWith('api.example.com');
+});
+
+test('OPTIONS * asks about the server', () => {
+  const asked = ['OPTIONS *', 'OPTIONS /a'].map((line) => message(line, { host: 'x' }));
+
+  expect([asked.map(asksServer), asked.map(malformed)]).toEqual([
+    [true, false],
+    [undefined, undefined],
+  ]);
 });
 
 test('a host is a name or an address, with a port or without one', () => {

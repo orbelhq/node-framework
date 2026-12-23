@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { check, FieldsReader, messageOf, objectSchemaOf } from '../validation/index.ts';
-import { levels, Logger } from './logger.ts';
+import { type Level, levels, Logger } from './logger.ts';
 import { TrustedProxies } from './proxies.ts';
 
 /** How long the server waits, in seconds, so that a slow client cannot hold a connection forever. */
@@ -54,6 +54,8 @@ export interface Config {
   readonly sessionCookie: boolean;
   readonly timeouts: Timeouts;
   readonly logger: Logger;
+  /** The level of the line that each request writes, `ACCESS_LOG_LEVEL`: `debug`, so that production has none. */
+  readonly accessLevel: Level;
   readonly trustedProxies: TrustedProxies;
 }
 
@@ -75,6 +77,7 @@ const Environment = z.object({
   PORT: z.int().min(0).max(65_535).default(8000),
   APP_HOSTS: z.string().regex(hostList).optional(),
   LOG_LEVEL: z.enum(levels).default('info'),
+  ACCESS_LOG_LEVEL: z.enum(levels).default('debug'),
   DATABASE_URL: z.string().default('sqlite:storage/database.sqlite'),
   DATABASE_MAX_CONNECTIONS: z.int().min(1).default(25),
   CACHE_PATH: z.string().default('storage/cache'),
@@ -151,6 +154,7 @@ function toConfig(values: Values): Config {
     idempotencyLifetime: values.IDEMPOTENCY_LIFETIME,
     sessionCookie: values.SESSION_COOKIE,
     logger: new Logger(values.LOG_LEVEL),
+    accessLevel: values.ACCESS_LOG_LEVEL,
   };
 }
 

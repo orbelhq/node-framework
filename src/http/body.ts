@@ -25,6 +25,20 @@ function refuseCoding({ headers }: Request): void {
   }
 }
 
+// Without the quotes of a word, and without the texts that could hold a `;`.
+function parametersOf({ headers }: Request): string {
+  return (headers.get('Content-Type') ?? '').replace(/"([^";]*)"/g, '$1').replace(/"[^"]*"/g, '');
+}
+
+// A text of another charset would be read wrong, or refused with a reason that hides the real one.
+function refuseCharset(request: Request): void {
+  const charset = /;\s*charset\s*=\s*([^\s;]+)/i.exec(parametersOf(request))?.[1] ?? 'utf-8';
+
+  if (!/^(utf-?8|us-ascii)$/i.test(charset)) {
+    throw new Problem(415, 'Send the body in UTF-8.');
+  }
+}
+
 /** Gathers the chunks of a body up to a size, and refuses the one that goes beyond. */
 class BodyBuffer {
   readonly #chunks: Uint8Array[] = [];
@@ -62,13 +76,14 @@ async function readBytes(request: Request, largest: number): Promise<Uint8Array<
 }
 
 /** What `decode` makes of a body, read up to a size. Throws a `413` beyond, a `415`
- * when it is compressed, and a `400` when it cannot be decoded. */
+ * when it is compressed or not in UTF-8, and a `400` when it cannot be decoded. */
 export async function readBody<T>(
   request: Request,
   largest: number,
   decode: (bytes: Uint8Array<ArrayBuffer>) => T | Promise<T>,
 ): Promise<T> {
   refuseCoding(request);
+  refuseCharset(request);
 
   try {
     return await decode(await readBytes(request, largest));

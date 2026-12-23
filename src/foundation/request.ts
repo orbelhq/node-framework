@@ -6,9 +6,29 @@ import { Problem } from '../problem/index.ts';
 // The Host header goes into a URL: anything else than a name or an address, with a port, would change its path.
 const hostPattern = /^([\w.-]+|\[[\da-f:.]+\])(:\d{1,5})?$/i;
 
+// A client may name the whole URL, as it does for a proxy: its host then counts, and not the header (RFC 9112 §3.2.2).
+const absoluteTarget = /^https?:\/\/([^/?]*)/i;
+
 /** The host that a request asks for, with its port; HTTP/1.0 may leave it out. */
-export function requestedHost({ headers }: IncomingMessage): string {
-  return headers.host ?? 'localhost';
+export function requestedHost({ url, headers }: IncomingMessage): string {
+  return absoluteTarget.exec(String(url))?.[1] ?? headers.host ?? 'localhost';
+}
+
+/** The path that a request asks for, with its query. */
+export function requestedPath({ url }: IncomingMessage): string {
+  return String(url)
+    .replace(absoluteTarget, '')
+    .replace(/^(?=\?|$)/, '/');
+}
+
+/** Whether a request asks about the server and not about one of its paths (RFC 9110 §9.3.7). */
+export function asksServer({ method, url }: IncomingMessage): boolean {
+  return method === 'OPTIONS' && url === '*';
+}
+
+// The pattern lets a port through that no server has.
+function isHost(host: string): boolean {
+  return hostPattern.test(host) && URL.canParse(`http://${host}`);
 }
 
 /** The problem of a message that cannot become a request. */
@@ -18,7 +38,7 @@ export function malformed(message: IncomingMessage): Problem | undefined {
     return new Problem(501, 'The API does not answer TRACE.');
   }
 
-  const targets = [hostPattern.test(requestedHost(message)), String(message.url).startsWith('/')];
+  const targets = [isHost(requestedHost(message)), asksServer(message) || requestedPath(message).startsWith('/')];
 
   return targets.every(Boolean) ? undefined : new Problem(400, 'The Host header or the path is not valid.');
 }
@@ -29,6 +49,8 @@ function toHeaders(message: IncomingMessage): Headers {
   for (const [name, value] of Object.entries(message.headers)) {
     headers.set(name, String(value));
   }
+
+  headers.set('Host', requestedHost(message));
 
   return headers;
 }
@@ -46,7 +68,7 @@ export function hasBody(message: IncomingMessage): boolean {
 export function toRequest(message: IncomingMessage, signal: AbortSignal): Request {
   const method = String(message.method);
   const body = hasBody(message) ? { body: Readable.toWeb(message), duplex: 'half' } : {};
-  const url = `http://${requestedHost(message)}${String(message.url)}`;
+  const url = `http://${requestedHost(message)}${requestedPath(message)}`;
 
   return new Request(url, { method, headers: toHeaders(message), signal, ...body } as RequestInit);
 }

@@ -170,10 +170,16 @@ export class ReplyWriter {
   }
 }
 
-/** The methods of a path, that has no such route: `OPTIONS` lists them, and a `405` does to any other method. */
-export function answerUnrouted(method: string, methods: readonly string[]): Response {
+/**
+ * The methods of a path, that has no such route: `OPTIONS` lists them, and a `405` does to any other method. A path
+ * with a `PATCH` also names the type that it takes (RFC 5789 §3.1).
+ */
+export function answerUnrouted(method: string, methods: readonly string[], patchType?: string): Response {
   const head = methods.includes('GET') ? ['HEAD'] : [];
-  const headers = { Allow: [...methods, ...head, 'OPTIONS'].sort().join(', ') };
+  const headers = {
+    Allow: [...methods, ...head, 'OPTIONS'].sort().join(', '),
+    ...(patchType !== undefined && { 'Accept-Patch': patchType }),
+  };
 
   if (method === 'OPTIONS') {
     return new Response(null, { status: 204, headers });

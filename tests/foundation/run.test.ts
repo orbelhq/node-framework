@@ -8,12 +8,17 @@ import { route, type RouteList } from '../../src/routing/index.ts';
 import { testConfig } from '../../src/testing/index.ts';
 import { listen, prune, run, shutdown } from '../../src/foundation/run.ts';
 
+const cut = Promise.withResolvers<unknown>();
 const slow = Promise.withResolvers<Response>();
 
 function waitingRoutes(): RouteList {
   return [
     route.get('/slow').handle(() => slow.promise),
-    route.get('/never').handle(() => Promise.withResolvers<Response>().promise),
+    route.get('/never').handle(({ request }) => {
+      cut.resolve(once(request.signal, 'abort'));
+
+      return Promise.withResolvers<Response>().promise;
+    }),
   ];
 }
 
@@ -66,7 +71,7 @@ test('a request in flight finishes before the server closes', async () => {
   await closed;
 });
 
-test('a request that never finishes is cut after the time to stop', async () => {
+test('a request that never finishes is cut after the time to stop, which its signal says', async () => {
   const lines: string[] = [];
   const server = await listen(newApp(lines));
   const answer = fetch(`${urlIn(lines)}/v1/never`).catch(() => 'cut');
@@ -75,6 +80,7 @@ test('a request that never finishes is cut after the time to stop', async () => 
   await shutdown(server, 10);
 
   expect(await answer).toBe('cut');
+  await cut.promise;
 });
 
 test('an error that nobody caught lets a request in flight finish, then the process exits with 1', async () => {

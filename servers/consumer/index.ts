@@ -1,0 +1,57 @@
+// A project that installs the package: scripts/consumer.sh compiles it outside of this repository, then runs it.
+import assert from 'node:assert/strict';
+
+import { z } from 'zod';
+
+import { App, created, pageOf, route, type RouteList } from '@orbel/framework';
+import * as commands from '@orbel/framework/console';
+import type { Table } from '@orbel/framework/data';
+import { Database } from '@orbel/framework/database';
+import { RefusedError } from '@orbel/framework/domain';
+import * as rules from '@orbel/framework/eslint';
+import { mysql } from '@orbel/framework/mysql';
+import { postgres } from '@orbel/framework/postgres';
+import { answerOf, client, testConfig } from '@orbel/framework/testing';
+
+const Payment = z.object({ id: z.int(), amount: z.int() });
+
+/** Compiles only when the schemas type the handlers. */
+export function listPayments(payments: Table<z.infer<typeof Payment>>): RouteList {
+  return [
+    route
+      .get('/payments')
+      .returns(pageOf(Payment))
+      .handle(({ page }) => payments.paginate(page)),
+  ];
+}
+
+function payRoutes(): RouteList {
+  return [
+    route
+      .post('/orders/{id:int}/payments')
+      .body(Payment.pick({ amount: true }))
+      .creates(Payment)
+      .handle(({ params, body: { amount } }) => {
+        if (amount === 0) {
+          throw new RefusedError('A payment has an amount.');
+        }
+
+        return created({ id: params.id * 10, amount }, { location: `/v1/payments/${String(params.id * 10)}` });
+      }),
+  ];
+}
+
+// Under `--enable-source-maps`, a stack names the TypeScript of the package.
+function hasMappedStack({ stack }: Error): boolean {
+  return /node_modules\/@orbel\/framework\/src\/database\/\w+\.ts:\d+/.test(String(stack));
+}
+
+const calls = client(new App(testConfig(), [postgres, mysql]).version(1, payRoutes));
+const paid = await calls.post('/v1/orders/7/payments', { amount: 5 });
+
+assert.deepEqual([paid.status, paid.headers.get('Location')], [201, '/v1/payments/70']);
+assert.deepEqual(await answerOf(paid, Payment), { id: 70, amount: 5 });
+assert.equal((await calls.post('/v1/orders/7/payments', { amount: 0 })).status, 409);
+await new Database('sqlite::memory:').close();
+assert.throws(() => new Database('none://'), hasMappedStack);
+assert.ok(Object.keys(commands).length > 0 && Object.keys(rules).length > 0);

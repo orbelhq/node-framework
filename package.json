@@ -39,6 +39,8 @@
     "guard": "sh scripts/guard.sh",
     "test": "bun test",
     "audit": "bun audit",
+    "node": "node --import ./servers/bun/register.ts --test 'tests/http/*.test.ts'",
+    "consumer": "sh scripts/consumer.sh",
     "servers": "node --test servers/*.ts",
     "prepare": "git config core.hooksPath .githooks"
   },
@@ -74,6 +76,7 @@
     "@types/node": "26.6.12",
     "@types/pg": "8.23.1",
     "eslint": "10.17.0",
+    "expect": "30.5.2",
     "kysely": "0.29.10",
     "mysql2": "3.27.0",
     "pg": "8.23.1",

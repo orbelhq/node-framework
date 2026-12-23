@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import type { Config } from '../config/index.ts';
 import { type HeaderValues, setHeaders } from '../headers/index.ts';
 import type { Exchange } from '../routing/index.ts';
 import { hasSessionCookie } from '../session/index.ts';
@@ -37,6 +38,17 @@ export function receive(request: Request, address: string): Exchange {
 /** What every line of the log of a request carries. */
 export function logIds({ id, trace }: Exchange): Readonly<Record<string, string>> {
   return { request_id: id, ...(trace !== undefined && { trace_id: trace }) };
+}
+
+/** Writes the line that each request which reaches the application has in the log. */
+export function logAnswer(
+  { logger, accessLevel }: Config,
+  exchange: Exchange,
+  answer: { readonly status: number; readonly milliseconds: number },
+): void {
+  const { request, url } = exchange;
+
+  logger[accessLevel]('request', { method: request.method, path: url.pathname, ...answer, ...logIds(exchange) });
 }
 
 function givesSecret({ status, headers }: Response): boolean {

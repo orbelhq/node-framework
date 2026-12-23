@@ -65,6 +65,21 @@ function urlOf(path: string, { address, port } = server.address() as AddressInfo
   return `http://${address}:${String(port)}${path}`;
 }
 
+// The server of Bun refuses this target before the listener: servers/server.ts sends it to Node.js.
+test('OPTIONS * answers without a route', async () => {
+  const listener = createListener(app);
+  const whole = createServer((message, out) => {
+    listener(Object.assign(message, { url: '*' }), out);
+  }).listen(0, '127.0.0.1');
+
+  await once(whole, 'listening');
+
+  const { status } = await fetch(urlOf('/', whole.address() as AddressInfo), { method: 'OPTIONS' });
+
+  whole.close();
+  expect(status).toBe(204);
+});
+
 test('a request goes through the application and back', async () => {
   const headers = { 'Content-Type': 'application/json' };
   const response = await fetch(urlOf('/v1/notes'), { method: 'POST', headers, body: '{"text":"é"}' });
@@ -113,7 +128,8 @@ async function statusFor(host: string, target: App, path = '/v1/address'): Promi
 
   await once(local, 'listening');
 
-  const sent = sendRequest(urlOf(path, local.address() as AddressInfo), { headers: { Host: host } }).end();
+  const { port } = local.address() as AddressInfo;
+  const sent = sendRequest({ port, path, headers: { Host: host } }).end();
   const [response] = (await once(sent, 'response')) as [IncomingMessage];
 
   await text(response);
@@ -140,6 +156,8 @@ test('the hosts of the settings are the only ones answered, with this computer',
   }
 
   expect(statuses).toEqual([200, 200, 421]);
+  expect(await statusFor('evil.example', listed, 'http://api.example.com/v1/address')).toBe(200);
+  expect(await statusFor('api.example.com', listed, 'http://evil.example/v1/address')).toBe(421);
 });
 
 test('this computer has several names', () => {

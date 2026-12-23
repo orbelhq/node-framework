@@ -6,10 +6,9 @@ import { Database, type DatabaseDriver } from '../database/index.ts';
 import { Uploads } from '../filesystem/index.ts';
 import { IdempotencyKeys } from '../idempotency/index.ts';
 import { type McpServer, RouteTools } from '../mcp/index.ts';
-import { openApiDocument } from '../openapi/index.ts';
+import { bodyOf, openApiDocument } from '../openapi/index.ts';
 import { Problem } from '../problem/index.ts';
 import {
-  type AnyContext,
   type Exchange,
   flatten,
   type Match,
@@ -26,22 +25,19 @@ import { chain, Link } from './chain.ts';
 import { compress } from './compress.ts';
 import { type EntryPoint, entryPointsOf } from './entry.ts';
 import { answerError, outageProblem } from './failure.ts';
-import { addDefaultHeaders, logIds, receive } from './headers.ts';
+import { addDefaultHeaders, logAnswer, receive } from './headers.ts';
 import { answerMcp, mcpServer } from './mcp.ts';
 import { isRead } from './probes.ts';
 import { type ProblemRule, Problems } from './problems.ts';
 import { answerUnrouted } from './reply.ts';
-import { RouteRunner } from './runner.ts';
+import { type RoutedExchange, RouteRunner } from './runner.ts';
 import { checkVersion, type Deprecation, Version, versionedPath } from './version.ts';
-
-/** A request whose route is found. */
-interface RoutedExchange extends Exchange {
-  readonly params: AnyContext['params'];
-}
 
 /** A route, with its middlewares around it. */
 interface Endpoint {
   readonly route: Route;
+  /** The media type of its body. */
+  readonly accepts: string | undefined;
   readonly link: Link<RoutedExchange>;
 }
 
@@ -65,6 +61,7 @@ export class App {
   readonly #versions = new Map<number, Version>();
   readonly #problems = new Problems();
   readonly #seeds: Seed[] = [];
+  readonly #checks: (() => Promise<void>)[] = [];
   readonly #keys: IdempotencyKeys;
   readonly #tools = new RouteTools((exchange) => this.#dispatcher.answer(exchange));
   readonly #dispatcher = this.#link((exchange) => this.#dispatch(exchange));
@@ -181,11 +178,21 @@ export class App {
     return Seeder.run(this.storage, this.#seeds);
   }
 
+  /**
+   * Adds what the API needs besides its database: `app.checks(async () => { await queue.ping(); })`. The server does
+   * not start when one throws, and `/ready` answers `503` for as long as it does.
+   */
+  checks(...checks: readonly (() => Promise<void>)[]): this {
+    this.#checks.push(...checks);
+
+    return this;
+  }
+
   #add(route: Route): void {
     const runner = new RouteRunner(route, this.#findRead.bind(this), this.#keys);
-    const link = this.#link<RoutedExchange>(({ params, ...exchange }) => runner.run(exchange, params));
+    const link = this.#link<RoutedExchange>((exchange) => runner.run(exchange));
 
-    this.#tree.add(route, { route, link: chain(route.contract.use ?? [], link) });
+    this.#tree.add(route, { route, accepts: bodyOf(route)?.type, link: chain(route.contract.use ?? [], link) });
     this.#routes.push(route);
     this.#tools.add(route);
   }
@@ -211,12 +218,9 @@ export class App {
     const response = await compress(request, await this.#receiver.answer(exchange));
 
     addDefaultHeaders(exchange, response);
-    this.config.logger.debug('request', {
-      method: request.method,
-      path: exchange.url.pathname,
+    logAnswer(this.config, exchange, {
       status: response.status,
       milliseconds: Math.round(performance.now() - started),
-      ...logIds(exchange),
     });
 
     return request.method === 'HEAD' ? new Response(null, response) : response;
@@ -263,21 +267,17 @@ export class App {
 
     return endpoint
       ? endpoint.target.link.answer({ ...exchange, params: readParams(endpoint, parts) })
-      : answerUnrouted(method, [...endpoints.keys()]);
+      : answerUnrouted(method, [...endpoints.keys()], endpoints.get('PATCH')?.target.accepts);
   }
 
   /**
-   * Throws when the database does not answer, or has no table for the keys of the idempotent routes: a server that
-   * starts then stops at once.
+   * Throws when the database does not answer, has no table for the keys of the idempotent routes, or when one of the
+   * `checks` throws: a server that starts then stops at once.
    */
   async open(): Promise<void> {
     await this.database.ping();
-
-    const route = this.#routes.find(({ contract }) => contract.idempotent);
-
-    if (route !== undefined) {
-      await this.#keys.check(`${route.method} ${route.path}`);
-    }
+    await this.#keys.check(this.#routes);
+    await Promise.all(this.#checks.map((check) => check()));
   }
 
   /**

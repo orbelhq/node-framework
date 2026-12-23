@@ -1,7 +1,8 @@
 // The API behind the server of Node.js, that the tests of `bun test` replace with the one of Bun.
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { type AddressInfo, createServer } from 'node:net';
+import { type AddressInfo, connect, createServer } from 'node:net';
+import { text } from 'node:stream/consumers';
 import { test } from 'node:test';
 
 import { z } from 'zod';
@@ -82,6 +83,24 @@ await test('a file is stored, found and deleted', async () => {
 
   assert.match(String(app.uploads.locate(stored.path)), /photos.+\.txt$/);
   assert.equal(await app.uploads.delete(stored.path), true);
+});
+
+// What fetch never sends: the target as it is on the first line.
+async function statusOf(line: string): Promise<string> {
+  const socket = connect(Number(new URL(root).port), '127.0.0.1');
+
+  socket.write(`${line} HTTP/1.1\r\nHost: other.example\r\nConnection: close\r\n\r\n`);
+
+  return (await text(socket)).slice('HTTP/1.1 '.length, 'HTTP/1.1 200'.length);
+}
+
+await test('a target is a path, a whole URL or the server itself', async () => {
+  assert.deepEqual(await Promise.all(['GET /health', `GET ${root}/health`, 'OPTIONS *', 'GET *'].map(statusOf)), [
+    '200',
+    '200',
+    '204',
+    '400',
+  ]);
 });
 
 await test('a signal stops the server', async () => {

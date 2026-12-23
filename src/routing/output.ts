@@ -54,6 +54,9 @@ export type Output<T> = z.ZodType<unknown, T> | PageOutput<T> | VersionedOutput<
  * JSON: `const OrderResponse = versioned(z.object({ ... }), (order) => order.version)`. The schema may leave the
  * version out: only the model needs it, in its field `version`. Give the type of the model when its version has
  * another name: `(order: Order) => order.revision`.
+ *
+ * The tag is the version alone, so a release that shows other fields for the same version keeps it: a client that sends
+ * it back gets a `304`, and keeps the old fields until the version changes.
  */
 export function versioned<T, V extends T = T & { readonly version: number | string }>(
   shown: z.ZodType<unknown, T>,

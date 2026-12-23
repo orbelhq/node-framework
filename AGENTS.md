@@ -14,6 +14,8 @@ npm). Application code never lives here: it lives in a project started from the 
 | One step                                 | `bun run format`, `types`, `lint`, `guard`, `test`, `audit` |
 | Format                                   | `bunx prettier --write .`                                   |
 | Build the package into a folder          | `sh scripts/pack.sh <folder>`                               |
+| The tests of `tests/http` on Node.js     | `bun run node`                                              |
+| The package in a new project             | `bun run consumer`                                          |
 | The code on Node.js and a real database  | `DATABASE_URL=postgres://... bun run servers`               |
 
 `bun run check` runs, in order: Prettier, `tsc --noEmit`, ESLint, `scripts/guard.sh`, `bun test` with coverage and
@@ -21,7 +23,7 @@ npm). Application code never lives here: it lives in a project started from the 
 `bun run check` before each push. Bun is the toolchain (pinned in `packageManager`); the code runs on Node.js
 (`engines`). A task is finished only when `bun run check` passes; a step you could not run is reported as not run,
 with its cause, never as passed. A change of `foundation`, `session`, `idempotency`, `data`, `database`, `postgres` or `mysql` also runs
-`bun run servers` on both servers, as the CI job `Database servers` does. The CI job `Duplication` refuses duplicated code
+`bun run servers` on both servers, as the CI job `Database servers` does; that job also runs `bun run node` and `bun run consumer`. The CI job `Duplication` refuses duplicated code
 in `src/`.
 
 ## Limits (blocking)

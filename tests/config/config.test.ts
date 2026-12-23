@@ -34,6 +34,10 @@ test('the environment gives each setting', () => {
   });
 });
 
+test('the environment gives the level of the line of each request', () => {
+  expect([loadConfig({}).accessLevel, loadConfig({ ACCESS_LOG_LEVEL: 'info' }).accessLevel]).toEqual(['debug', 'info']);
+});
+
 test('the environment says where the tables are', () => {
   expect(loadConfig({ DATABASE_URL: 'postgres://db/shop' }).databaseUrl).toBe('postgres://db/shop');
 });
