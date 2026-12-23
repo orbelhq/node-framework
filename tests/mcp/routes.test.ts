@@ -39,12 +39,14 @@ function exchangeWith(headers: Record<string, string> = {}): Exchange {
 }
 
 async function resultOf(server: McpServer<Exchange>, method: string, params: object = {}) {
-  return server.answer({ jsonrpc: '2.0', id: 1, method, params }, exchangeWith());
+  return (await server.answer({ jsonrpc: '2.0', id: 1, method, params }, exchangeWith()))?.message;
 }
 
 /** The tools that a client who sends an Authorization header sees. */
 async function listedFor(server: McpServer<Exchange>, authorization: string) {
-  return server.answer({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, exchangeWith({ Authorization: authorization }));
+  const message = { jsonrpc: '2.0', id: 1, method: 'tools/list' };
+
+  return (await server.answer(message, exchangeWith({ Authorization: authorization })))?.message;
 }
 
 function textResult(text: string, isError: boolean): object {

@@ -6,6 +6,7 @@ test('the package exports these names and no other', () => {
   expect(Object.keys(facade).sort()).toEqual([
     'App',
     'Cache',
+    'DatabaseSessions',
     'Logger',
     'Problem',
     'Reply',

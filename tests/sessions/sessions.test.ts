@@ -16,13 +16,16 @@ type AccountSession = Session<z.infer<typeof Account>>;
 /** A store in memory that shows its keys, and may fail to remove one. */
 class MemoryStore implements SessionStore {
   readonly entries = new Map<string, unknown>();
+  readonly lifetimes: number[] = [];
   failures = 0;
 
   get(key: string): Promise<unknown> {
     return Promise.resolve(this.entries.get(key));
   }
 
-  set(key: string, value: unknown): Promise<void> {
+  set(key: string, value: unknown, seconds: number): Promise<void> {
+    this.lifetimes.push(seconds);
+
     return Promise.resolve(void this.entries.set(key, value));
   }
 
@@ -47,7 +50,7 @@ function open(store: SessionStore = new MemoryStore()): Sessions<z.infer<typeof 
 
 test('a token opens its session, and no other text does', async () => {
   const sessions = open();
-  const { token, values } = await sessions.start(ada);
+  const { token, values } = await sessions.start('7', ada);
 
   expect(token).toMatch(/^[\w-]{43}$/);
   expect(values).toEqual(ada);
@@ -57,7 +60,7 @@ test('a token opens its session, and no other text does', async () => {
 
 test('the store never holds the token', async () => {
   const store = new MemoryStore();
-  const { token } = await open(store).start(ada);
+  const { token } = await open(store).start('7', ada);
 
   expect([...store.entries.keys()].join()).toMatch(/^session\.[\da-f]{64}$/);
   expect(JSON.stringify([...store.entries])).not.toContain(token);
@@ -65,7 +68,7 @@ test('the store never holds the token', async () => {
 
 test('a session ended or rotated opens no more with its old token', async () => {
   const sessions = open();
-  const old = await sessions.start(ada);
+  const old = await sessions.start('7', ada);
   const session = await sessions.rotate(old);
 
   expect([session.values, await sessions.find(old.token)]).toEqual([ada, undefined]);
@@ -77,7 +80,7 @@ test('a session ended or rotated opens no more with its old token', async () => 
 test('of two rotations at once, one alone gives a new token', async () => {
   const store = new MemoryStore();
   const sessions = open(store);
-  const session = await sessions.start(ada);
+  const session = await sessions.start('7', ada);
   const outcomes = await Promise.allSettled([sessions.rotate(session), sessions.rotate(session)]);
 
   expect(outcomes.map(({ status }) => status)).toEqual(['fulfilled', 'rejected']);
@@ -85,10 +88,42 @@ test('of two rotations at once, one alone gives a new token', async () => {
   expect(store.entries.size).toBe(1);
 });
 
+test('every session of an account ends at once, and the next one opens', async () => {
+  const store = new MemoryStore();
+  const sessions = open(store);
+  const [phone, laptop, other] = [
+    await sessions.start('7', ada),
+    await sessions.start('7', ada),
+    await sessions.start('8', ada),
+  ];
+
+  await sessions.endAll('7');
+
+  const next = await sessions.start('7', ada);
+  const found = [phone, laptop, other, next].map(async ({ token }) => (await sessions.find(token))?.account);
+
+  expect(await Promise.all(found)).toEqual([undefined, undefined, '8', '7']);
+  await expect(sessions.rotate(phone)).rejects.toMatchObject({ status: 401 });
+  await sessions.endAll('7');
+  expect(await sessions.find(next.token)).toBeUndefined();
+  expect(JSON.stringify([...store.entries.keys()])).not.toContain('"7"');
+});
+
+test('a mark outlives every session, that lasts 400 days at most', async () => {
+  const store = new MemoryStore();
+  const sessions = new Sessions(Account, { store, lifetime: 1e9, acceptsCookie: true });
+
+  const session = await sessions.start('7', ada);
+
+  await sessions.endAll('7');
+  expect(store.lifetimes).toEqual([34_560_000, 34_646_400]);
+  expect(sessions.cookie(session)).toContain('Max-Age=34560000;');
+});
+
 test('a rotation that fails leaves the old session alone', async () => {
   const store = new MemoryStore();
   const sessions = open(store);
-  const session = await sessions.start(ada);
+  const session = await sessions.start('7', ada);
 
   store.failures = 1;
   await expect(sessions.rotate(session)).rejects.toThrow('no disk');
@@ -98,7 +133,7 @@ test('a rotation that fails leaves the old session alone', async () => {
 
 test('values stored with another schema open no session', async () => {
   const store = new MemoryStore();
-  const { token } = await open(store).start(ada);
+  const { token } = await open(store).start('7', ada);
   const renamed = z.object({ email: z.string() });
 
   expect(await new Sessions(renamed, { store, lifetime: 60, acceptsCookie: false }).find(token)).toBeUndefined();
@@ -106,7 +141,7 @@ test('values stored with another schema open no session', async () => {
 
 test('the cookie lasts as long as the session, and goes when the client signs out', async () => {
   const sessions = open();
-  const session = await sessions.start(ada);
+  const session = await sessions.start('7', ada);
 
   expect(sessions.cookie(session)).toStartWith(`__Host-orbel_session=${session.token}; Path=/; Max-Age=60;`);
   expect(sessions.expiredCookie()).toStartWith('__Host-orbel_session=; Path=/; Max-Age=0;');
@@ -123,7 +158,7 @@ async function newApi(sessionCookie = false): Promise<Api> {
 
   app.version(1, () => accountRoutes(sessions));
 
-  return { app, session: await sessions.start(ada) };
+  return { app, session: await sessions.start('7', ada) };
 }
 
 function accountRoutes(sessions: Sessions<z.infer<typeof Account>>): RouteList {

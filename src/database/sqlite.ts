@@ -4,7 +4,7 @@ import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlit
 
 import { sql, type SqliteDatabase, SqliteDialect, type SqliteStatement } from 'kysely';
 
-import { type Connection, type DatabaseDriver, outagesOf } from './driver.ts';
+import { type Connection, type DatabaseDriver, type Outage, outagesOf } from './driver.ts';
 
 // A write waits up to 5 seconds for another process to finish its own, instead of failing at once.
 const busyTimeout = 5000;
@@ -39,6 +39,30 @@ class Statement implements SqliteStatement {
   }
 }
 
+// Another process writes for longer than the time to wait.
+const outages = outagesOf([5, 261, 517], []);
+
+function outageOf(error: unknown): Outage | undefined {
+  return outages.get((error as { readonly errcode?: unknown }).errcode);
+}
+
+/**
+ * Keeps the writes in a log beside the file, so that the reads do not wait for them. SQLite refuses at once, without
+ * its own wait, some of the processes that ask for it together on a new file: they ask again.
+ */
+export function useWriteAheadLog(sqlite: Pick<DatabaseSync, 'exec'>, end = Date.now() + busyTimeout): void {
+  try {
+    sqlite.exec('PRAGMA journal_mode = WAL');
+  } catch (error) {
+    if (outageOf(error) === undefined || Date.now() >= end) {
+      throw error;
+    }
+
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1);
+    useWriteAheadLog(sqlite, end);
+  }
+}
+
 /** The SQLite of Node.js as Kysely uses it, opened by its first query. */
 class SqliteFile implements SqliteDatabase {
   readonly #path: string;
@@ -57,7 +81,7 @@ class SqliteFile implements SqliteDatabase {
 
     const sqlite = new DatabaseSync(this.#path, { timeout: busyTimeout });
 
-    sqlite.exec('PRAGMA journal_mode = WAL');
+    useWriteAheadLog(sqlite);
 
     return sqlite;
   }
@@ -89,9 +113,6 @@ function open(url: string): Connection {
   };
 }
 
-// Another process writes for longer than the time to wait.
-const outages = outagesOf([5, 261, 517], []);
-
 function isConflict(error: unknown): boolean {
   return conflicts.has((error as { readonly errcode?: unknown }).errcode);
 }
@@ -104,7 +125,7 @@ export const sqlite: DatabaseDriver = {
   columns: { id: 'INTEGER PRIMARY KEY AUTOINCREMENT', time: 'TEXT', quote: '"' },
   open,
   isConflict,
-  outageOf: (error) => outages.get((error as { readonly errcode?: unknown }).errcode),
+  outageOf,
   keepsSchemaChanges: false,
   // Its first write gives a transaction the whole file: SQLite has no SELECT ... FOR UPDATE.
   lock: async (transaction, table, id) => {

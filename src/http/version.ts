@@ -38,3 +38,14 @@ export class Version {
   /** The middleware of its routes. */
   readonly announce: Middleware = async (_exchange, next) => setHeaders(await next(), this.#headers);
 }
+
+/** Refuses a number that no path can hold, or that a version has already. */
+export function checkVersion(number: number, versions: ReadonlyMap<number, Version>): void {
+  if (!/^[1-9]\d*$/.test(String(number))) {
+    throw new TypeError(`The version ${String(number)} is not a whole number from 1.`);
+  }
+
+  if (versions.has(number)) {
+    throw new TypeError(`The version ${String(number)} is declared twice.`);
+  }
+}

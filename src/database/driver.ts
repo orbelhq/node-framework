@@ -1,6 +1,6 @@
 import type { Dialect, Kysely, RawBuilder } from 'kysely';
 
-/** The queries of a database, by Kysely: `queries.withTables<{ users: User }>()` types them. */
+/** The queries of a database, by Kysely: `queries.$extendTables<{ users: User }>()` types them. */
 export type Queries = Kysely<Record<string, Record<string, unknown>>>;
 
 /** A database that a driver opened. Nothing connects before the first query. */

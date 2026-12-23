@@ -14,14 +14,15 @@ npm). Application code never lives here: it lives in a project started from the 
 | One step                                 | `bun run format`, `types`, `lint`, `guard`, `test`, `audit` |
 | Format                                   | `bunx prettier --write .`                                   |
 | Build the package into a folder          | `sh scripts/pack.sh <folder>`                               |
-| The tables on a real database server     | `DATABASE_URL=postgres://... bun run servers`               |
+| The code on Node.js and a real database  | `DATABASE_URL=postgres://... bun run servers`               |
 
 `bun run check` runs, in order: Prettier, `tsc --noEmit`, ESLint, `scripts/guard.sh`, `bun test` with coverage and
 `bun audit`. CI runs the same command. `bun install` installs the git hooks: the fast checks before each commit,
 `bun run check` before each push. Bun is the toolchain (pinned in `packageManager`); the code runs on Node.js
 (`engines`). A task is finished only when `bun run check` passes; a step you could not run is reported as not run,
-with its cause, never as passed. A change of `store`, `database`, `postgres` or `mysql` also runs `bun run servers` on
-both servers, as the CI job `Database servers` does.
+with its cause, never as passed. A change of `server`, `sessions`, `store`, `database`, `postgres` or `mysql` also runs
+`bun run servers` on both servers, as the CI job `Database servers` does. The CI job `Duplication` refuses duplicated code
+in `src/`.
 
 ## Limits (blocking)
 
@@ -109,7 +110,7 @@ says where each one keeps each concept.
   | `store`             | The tables of the models, their pages and their rules                                         |
   | `routing`           | The routes and their groups, their typed context, and the tree that finds a route             |
   | `middleware`        | CORS and the limit of requests                                                                |
-  | `sessions`          | The sessions, by Bearer token or by cookie, kept in the cache or in a store of the project    |
+  | `sessions`          | The sessions, by Bearer token or by cookie, kept in the cache, the database or another store  |
   | `openapi`           | The OpenAPI 3.1 document of the routes                                                        |
   | `mcp`               | The Model Context Protocol, and the routes as tools for AI agents                             |
   | `docs`              | The page that shows the routes to a developer, and sends requests to them                     |
@@ -124,7 +125,8 @@ says where each one keeps each concept.
   holds JavaScript, as Node.js does not strip the types of a dependency.
 - `src/docs/client.js` is the only JavaScript of `src`, as a browser runs it unchanged. It has the same checks as the
   rest: TypeScript reads its JSDoc types.
-- No global mutable state: everything hangs off the application object.
+- No global mutable state: everything hangs off the application object. `testing` alone keeps one, the last API that a
+  test opened, to give its connections back.
 - Node.js built-ins first (`node:` imports); a runtime dependency needs a reason that the pull request states.
 - The schemas are those of Zod, a peer dependency: the project and the core share one copy. Never wrap or hide them.
   So is Kysely, for SQL: a value goes through its parameters, never in the text of a query. `pg` and `mysql2` are optional

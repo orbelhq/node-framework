@@ -4,7 +4,8 @@ import { PrivateFiles } from '../files/index.ts';
 
 /**
  * Keeps the sessions for their time, under a key that is not their token. The cache of the application is one, for one
- * machine; for several, set `sessionStore` in the settings to a store that they share, such as Redis.
+ * machine. For several, give `app.sessionStore` one that they share: `DatabaseSessions`, or your own, such as Redis. It
+ * keeps each value until its time is over: one that drops them early may forget that `endAll` ended a session.
  */
 export interface SessionStore {
   /** The value of a key, `undefined` when it is missing or its time is over. */

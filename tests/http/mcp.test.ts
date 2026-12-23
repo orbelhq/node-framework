@@ -1,9 +1,10 @@
 import { expect, test } from 'bun:test';
 
-import { McpServer, RouteTools } from '../../src/mcp/index.ts';
-import { answerMcp } from '../../src/http/mcp.ts';
+import { answerMcp, mcpServer } from '../../src/http/mcp.ts';
+import { RouteTools } from '../../src/mcp/index.ts';
+import { testConfig } from '../../src/testing/index.ts';
 
-const server = new McpServer({ name: 'Shop', version: '1.0.0' }, new RouteTools(() => Promise.resolve(new Response())));
+const server = mcpServer(testConfig(), new RouteTools(() => Promise.resolve(new Response())));
 const json = { 'Content-Type': 'application/json' };
 
 function send(init: RequestInit, origin?: string): Promise<Response> {
@@ -29,9 +30,58 @@ test('a message is answered in JSON, and a notification without a body', async (
 test.each<[string, RequestInit & { origin?: string }, number]>([
   ['a GET', { method: 'GET' }, 405],
   ['a text', { body: '{}' }, 415],
-  ['a version that no one speaks', { headers: { ...json, 'MCP-Protocol-Version': '1999-01-01' }, body: '{}' }, 400],
   ['a page of another site', { headers: json, body: '{}', origin: 'https://evil.example' }, 403],
   ['a page without a site', { headers: json, body: '{}', origin: 'null' }, 403],
 ])('%s is refused', async (_case, { origin, ...init }, status) => {
   await expect(send(init, origin)).rejects.toMatchObject({ status });
+});
+
+const current = '2026-07-28';
+
+/** A request that says its version in its body. */
+function bodyOf(method: string, version: string, name?: string): string {
+  const _meta = {
+    'io.modelcontextprotocol/protocolVersion': version,
+    'io.modelcontextprotocol/clientCapabilities': {},
+  };
+
+  return JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: { name, _meta } });
+}
+
+const ping = '{"jsonrpc":"2.0","id":1,"method":"ping"}';
+const version = { 'MCP-Protocol-Version': current };
+const toPing = { ...version, 'Mcp-Method': 'ping' };
+const toCall = { ...version, 'Mcp-Method': 'tools/call' };
+
+test.each<[string, { headers: Record<string, string>; body: string }, [number, number?]]>([
+  ['the same version and method', { headers: toPing, body: bodyOf('ping', current) }, [200]],
+  [
+    'a method in Base64',
+    { headers: { ...version, 'Mcp-Method': '=?base64?cGluZw==?=' }, body: bodyOf('ping', current) },
+    [200],
+  ],
+  ['no version', { headers: {}, body: bodyOf('ping', current) }, [400, -32020]],
+  ['no method', { headers: version, body: bodyOf('ping', current) }, [400, -32020]],
+  ['another method', { headers: toCall, body: bodyOf('ping', current) }, [400, -32020]],
+  ['no name of the tool', { headers: toCall, body: bodyOf('tools/call', current, 'echo') }, [400, -32020]],
+  [
+    'the name of the tool',
+    { headers: { ...toCall, 'Mcp-Name': 'echo' }, body: bodyOf('tools/call', current, 'echo') },
+    [200, -32602],
+  ],
+  [
+    'a version unknown',
+    { headers: { 'MCP-Protocol-Version': '1999-01-01' }, body: bodyOf('ping', '1999-01-01') },
+    [400, -32022],
+  ],
+  ['the current version, alone', { headers: version, body: ping }, [400, -32602]],
+  ['an older version', { headers: { 'MCP-Protocol-Version': '2025-06-18' }, body: ping }, [200]],
+  ['a version unknown, alone', { headers: { 'MCP-Protocol-Version': '1999-01-01' }, body: ping }, [400, -32022]],
+  ['a method unknown', { headers: {}, body: '{"jsonrpc":"2.0","id":1,"method":"a"}' }, [404, -32601]],
+  ['no message', { headers: {}, body: '{}' }, [400, -32600]],
+])('headers with %s', async (_case, { headers, body }, [status, code]) => {
+  const response = await send({ headers: { ...json, ...headers }, body });
+  const { error } = (await response.json()) as { readonly error?: { readonly code: number } };
+
+  expect([response.status, error?.code]).toEqual([status, code]);
 });

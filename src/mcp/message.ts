@@ -1,16 +1,23 @@
-/** The revisions of the protocol that the server speaks, the latest one first. */
-export const versions: readonly [string, ...string[]] = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
-
 /** A JSON object, its fields not checked yet. */
 export type Fields = Readonly<Record<string, unknown>>;
+
+/** What an error of the protocol tells besides its message: the status of its response, and more for the client. */
+interface RpcOptions {
+  readonly status?: number;
+  readonly details?: Fields;
+}
 
 /** The error of a JSON-RPC message, with its code. */
 export class RpcError extends Error {
   readonly code: number;
+  readonly status: number;
+  readonly details: Fields | undefined;
 
-  constructor(message: string, code: number) {
+  constructor(message: string, code: number, { status = 200, details }: RpcOptions = {}) {
     super(message);
     this.code = code;
+    this.status = status;
+    this.details = details;
   }
 }
 
@@ -42,7 +49,7 @@ export function idOf(message: unknown): string | number | null {
 }
 
 function invalid(): RpcError {
-  return new RpcError('Send one JSON-RPC 2.0 request or notification.', -32600);
+  return new RpcError('Send one JSON-RPC 2.0 request or notification.', -32600, { status: 400 });
 }
 
 function toCall(id: unknown, method: string, params: unknown): Call {

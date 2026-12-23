@@ -19,6 +19,8 @@ function safeExtension(name: string): string {
   return safeExtensions.has(extension) ? extension : '';
 }
 
+const storedPath = /^uploads\/([a-z\d_]+)\/([a-z\d-]+(?:\.[a-z\d]+)?)$/;
+
 async function extensionOf(file: File): Promise<string> {
   const signature = await signatureOf(file);
 
@@ -48,5 +50,24 @@ export class Uploads {
     await new PrivateFiles(join(this.#root, folder)).write(name, await file.bytes());
 
     return `uploads/${folder}/${name}`;
+  }
+
+  /**
+   * Where the file of a path that `store` gave is on the disk, to send it: `undefined` for any other path, so that no
+   * text of a client reaches another file. The file may be missing.
+   *
+   * Check first that the client may read it, and send `Content-Disposition: attachment` with a file that is no image.
+   */
+  locate(path: string): string | undefined {
+    const [, folder, name] = storedPath.exec(path) ?? [];
+
+    return folder && name && join(this.#root, folder, name);
+  }
+
+  /** Deletes the file of a path that `store` gave, and tells whether there was one. */
+  async delete(path: string): Promise<boolean> {
+    const [, folder, name] = storedPath.exec(path) ?? [];
+
+    return folder !== undefined && name !== undefined && new PrivateFiles(join(this.#root, folder)).remove(name);
   }
 }

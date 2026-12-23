@@ -1,6 +1,6 @@
 import { createInterface } from 'node:readline';
 
-import { type Fields, jsonResult, McpServer, type Toolbox } from '../mcp/index.ts';
+import { type Answer, type Fields, jsonResult, McpServer, type Toolbox } from '../mcp/index.ts';
 import type { Call, Command, Output } from './command.ts';
 import { frameworkVersion } from './inspect.ts';
 import type { Terminal } from './writer.ts';
@@ -39,9 +39,12 @@ export class CommandTools implements Toolbox<undefined> {
   }
 }
 
-const unreadable = { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'The message is not JSON.' } };
+const unreadable: Answer = {
+  status: 400,
+  message: { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'The message is not JSON.' } },
+};
 
-async function answerLine(server: McpServer<undefined>, line: string): Promise<Fields | undefined> {
+async function answerLine(server: McpServer<undefined>, line: string): Promise<Answer | undefined> {
   let message: unknown;
 
   try {
@@ -54,9 +57,9 @@ async function answerLine(server: McpServer<undefined>, line: string): Promise<F
 }
 
 // A notification has no answer.
-function printAnswer(print: Call['print'], answer: Fields | undefined): void {
+function printAnswer(print: Call['print'], answer: Answer | undefined): void {
   if (answer !== undefined) {
-    print(JSON.stringify(answer));
+    print(JSON.stringify(answer.message));
   }
 }
 

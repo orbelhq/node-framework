@@ -1,6 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 
-import type { z } from 'zod';
+import { z } from 'zod';
 
 import type { SessionStore } from '../cache/index.ts';
 import { Problem } from '../problem/index.ts';
@@ -18,8 +18,27 @@ export interface SessionSettings {
   readonly acceptsCookie: boolean;
 }
 
-function keyOf(token: string): string {
-  return `session.${createHash('sha256').update(token).digest('hex')}`;
+const day = 24 * 60 * 60;
+// The longest life of a session, that of a cookie in a browser.
+const longest = 400 * day;
+// A mark outlives every session that it ended, with a day for the clocks of the servers and the requests in flight. It
+// does not follow the lifetime, which a deployment may lower.
+const markLifetime = longest + day;
+
+/** What the store keeps of a session. */
+interface Stored<T> {
+  readonly account: string;
+  /** The mark of the account when the session started: `endAll` gives the account another one. */
+  readonly mark: string | null;
+  readonly values: T;
+}
+
+function keyOf(kind: 'session' | 'account', text: string): string {
+  return `${kind}.${createHash('sha256').update(text).digest('hex')}`;
+}
+
+function newToken(): string {
+  return randomBytes(32).toString('base64url');
 }
 
 const wrongToken = 'The token is invalid or expired.';
@@ -54,38 +73,79 @@ function checkCsrf({ method, headers }: Request, { csrfToken }: Session<unknown>
  */
 export class Sessions<T> implements Authenticator<Session<T>> {
   readonly #schema: z.ZodType<T>;
+  readonly #stored: z.ZodType<Stored<T>>;
   readonly #settings: SessionSettings;
 
   constructor(schema: z.ZodType<T>, settings: SessionSettings) {
     this.#schema = schema;
-    this.#settings = settings;
+    this.#stored = z.object({ account: z.string(), mark: z.string().nullable(), values: schema });
+    this.#settings = { ...settings, lifetime: Math.min(settings.lifetime, longest) };
   }
 
-  /** Starts a session: give its token to the client, or its cookie to a browser. */
-  async start(values: T): Promise<Session<T>> {
-    const session = new Session(randomBytes(32).toString('base64url'), this.#schema.parse(values));
+  /**
+   * Starts a session of an account, that names the user for ever, such as an id: `sessions.start('7', { name })`. Give
+   * its token to the client, or its cookie to a browser.
+   */
+  async start(account: string, values: T): Promise<Session<T>> {
+    return this.#open({ account, mark: await this.#markOf(account), values: this.#schema.parse(values) });
+  }
 
-    await this.#settings.store.set(keyOf(session.token), session.values, this.#settings.lifetime);
+  async #open(stored: Stored<T>): Promise<Session<T>> {
+    const session = new Session(newToken(), stored.account, stored.values);
+
+    await this.#settings.store.set(keyOf('session', session.token), stored, this.#settings.lifetime);
 
     return session;
   }
 
-  /** The session of a token, `undefined` when it is wrong or expired. */
+  /** The session of a token, `undefined` when it is wrong or expired, or `endAll` ended it. */
   async find(token: string): Promise<Session<T> | undefined> {
-    const stored = await this.#settings.store.get(keyOf(token));
-    // An older version of the API may have stored other values.
-    const { success, data: values } = check(this.#schema, stored);
+    const stored = await this.#read(token);
 
-    return success ? new Session(token, values) : undefined;
+    return stored && new Session(token, stored.account, stored.values);
+  }
+
+  async #read(token: string): Promise<Stored<T> | undefined> {
+    // An older version of the API may have stored other values.
+    const { success, data: stored } = check(this.#stored, await this.#settings.store.get(keyOf('session', token)));
+
+    return success && (await this.#isCurrent(stored)) ? stored : undefined;
+  }
+
+  // The mark of an account outlives the sessions that it ended: an account without one has ended none that could go on.
+  async #isCurrent({ account, mark }: Stored<T>): Promise<boolean> {
+    const current = await this.#markOf(account);
+
+    return current === null || current === mark;
+  }
+
+  async #markOf(account: string): Promise<string | null> {
+    const mark = await this.#settings.store.get(keyOf('account', account));
+
+    return typeof mark === 'string' ? mark : null;
   }
 
   /**
-   * Gives a session a new token, with the same values: do it when its rights change. The old token stops working.
-   * Throws a `401` when the session has ended meanwhile, so that a token gives one other at most. On an error, the old
-   * session goes on alone.
+   * Ends every session of an account, for example when its password changes: then `start` a new one for the client that
+   * changed it.
+   */
+  async endAll(account: string): Promise<void> {
+    await this.#settings.store.set(keyOf('account', account), newToken(), markLifetime);
+  }
+
+  /**
+   * Gives a session a new token, with the same values: do it when its rights change. The old token stops working, and
+   * the other sessions of the account go on. Throws a `401` when the session has ended meanwhile, so that a token gives
+   * one other at most. On an error, the old session goes on alone.
    */
   async rotate(session: Session<T>): Promise<Session<T>> {
-    const rotated = await this.start(session.values);
+    const stored = await this.#read(session.token);
+
+    if (stored === undefined) {
+      throw unauthorized(session.token);
+    }
+
+    const rotated = await this.#open(stored);
 
     try {
       await this.#close(session);
@@ -98,7 +158,7 @@ export class Sessions<T> implements Authenticator<Session<T>> {
   }
 
   async #close({ token }: Session<T>): Promise<void> {
-    const wasOpen = await this.#settings.store.delete(keyOf(token));
+    const wasOpen = await this.#settings.store.delete(keyOf('session', token));
 
     if (!wasOpen) {
       throw unauthorized(token);
@@ -107,7 +167,7 @@ export class Sessions<T> implements Authenticator<Session<T>> {
 
   /** Ends a session: its token stops working. One that has already ended is no error. */
   async end({ token }: Session<T>): Promise<void> {
-    await this.#settings.store.delete(keyOf(token));
+    await this.#settings.store.delete(keyOf('session', token));
   }
 
   /** The `Set-Cookie` header that gives the session to a browser, for an API with `SESSION_COOKIE=true`. */
