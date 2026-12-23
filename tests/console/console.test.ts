@@ -25,7 +25,7 @@ test('without a word, the commands are listed by name', async () => {
   const names = said.split('\n').flatMap((line) => /^ {2}(\S+( \S+)?) {2}/.exec(line)?.[1] ?? []);
 
   expect(code).toBe(0);
-  expect(said).toStartWith('Orbel 0.');
+  expect(said).toStartWith('Orbel 1.');
   expect(names).toEqual([...names].sort());
   expect(names).toContain('make resource');
   expect(await run('list')).toEqual([code, said]);
