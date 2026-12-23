@@ -3,11 +3,11 @@ export const resourceTemplates: Readonly<Record<string, string>> = {
   'src/{{path}}/routes.ts': `import { type App, pageOf, route, type RouteList } from '@orbel/framework';
 
 import { {{model}}Controller } from './controller.ts';
-import { CreateParams, ListParams, UpdateParams } from './params.ts';
+import { Create{{model}}Params, List{{models}}Params, Update{{model}}Params } from './params.ts';
 import { {{model}}Response } from './response.ts';
 import { {{model}}Service } from './service.ts';
 
-/** The routes of the {{many}}: \`routes/api.ts\` lists them in a version. */
+/** The routes of the {{many}}: \`bootstrap/routes.ts\` lists them in a version. */
 export function {{variable}}Routes(app: App): RouteList {
   const {{variable}} = new {{model}}Controller(new {{model}}Service(app.storage));
 
@@ -19,7 +19,7 @@ function reads({{variable}}: {{model}}Controller): RouteList {
     route
       .get('/{{path}}')
       .summary('List the {{many}}')
-      .query(ListParams)
+      .query(List{{models}}Params)
       .returns(pageOf({{model}}Response))
       .handle({{variable}}.list),
     route.get('/{{path}}/{id:int}').summary('Show {{one}}').returns({{model}}Response).handle({{variable}}.show),
@@ -31,23 +31,30 @@ function writes({{variable}}: {{model}}Controller): RouteList {
     route
       .post('/{{path}}')
       .summary('Create {{one}}')
-      .body(CreateParams)
+      .body(Create{{model}}Params)
       .creates({{model}}Response)
       .handle({{variable}}.create),
     route
       .patch('/{{path}}/{id:int}')
       .summary('Change {{one}}')
-      .body(UpdateParams)
+      .body(Update{{model}}Params)
       .returns({{model}}Response)
+      .precondition()
       .handle({{variable}}.update),
-    route.delete('/{{path}}/{id:int}').summary('Delete {{one}}').handle({{variable}}.delete),
+    route.delete('/{{path}}/{id:int}').summary('Delete {{one}}').precondition().handle({{variable}}.delete),
   ];
 }
 `,
-  'src/{{path}}/controller.ts': `import { type ById, type Context, type Created, created } from '@orbel/framework';
+  'src/{{path}}/controller.ts': `import {
+  type ById,
+  type Context,
+  type Created,
+  created,
+  type Precondition,
+} from '@orbel/framework';
 import type { Page, PageRequest } from '@orbel/framework/store';
 
-import type { CreateParams, ListParams, UpdateParams } from './params.ts';
+import type { Create{{model}}Params, List{{models}}Params, Update{{model}}Params } from './params.ts';
 import { {{model}}Response } from './response.ts';
 import type { {{model}}Service } from './service.ts';
 import type { {{model}} } from './{{file}}.ts';
@@ -64,14 +71,14 @@ export class {{model}}Controller {
   readonly list = ({
     page,
     query,
-  }: Context<{ page: PageRequest; query: ListParams }>): Promise<Page<{{model}}>> =>
+  }: Context<{ page: PageRequest; query: List{{models}}Params }>): Promise<Page<{{model}}>> =>
     this.#service.list(page, query);
 
   /** Shows {{one}}. */
   readonly show = ({ params }: Context<{ params: ById }>): Promise<{{model}}> => this.#service.find(params.id);
 
   /** Creates {{one}}, and answers 201 with its location. */
-  readonly create = async ({ body }: Context<{ body: CreateParams }>): Promise<Created<{{model}}>> =>
+  readonly create = async ({ body }: Context<{ body: Create{{model}}Params }>): Promise<Created<{{model}}>> =>
     created(await this.#service.create(body));
 
   /** Changes the fields sent, unless \`If-Match\` names another version of it. */
@@ -79,32 +86,32 @@ export class {{model}}Controller {
     params,
     body,
     precondition,
-  }: Context<{ params: ById; body: UpdateParams }>): Promise<{{model}}> =>
-    this.#service.update(params.id, body, precondition({{model}}Response));
+  }: Context<{ params: ById; body: Update{{model}}Params; precondition: Precondition }>): Promise<{{model}}> =>
+    this.#service.update(params.id, body, precondition.on({{model}}Response));
 
   /** Deletes {{one}}, unless \`If-Match\` names another version of it. */
-  readonly delete = ({ params, precondition }: Context<{ params: ById }>): Promise<void> =>
-    this.#service.delete(params.id, precondition({{model}}Response));
+  readonly delete = ({ params, precondition }: Context<{ params: ById; precondition: Precondition }>): Promise<void> =>
+    this.#service.delete(params.id, precondition.on({{model}}Response));
 }
 `,
   'src/{{path}}/params.ts': `import { z } from 'zod';
 
 /** What a request that creates {{one}} must give. */
-export const CreateParams = z.object({
+export const Create{{model}}Params = z.object({
 {{inputs}}
 });
 
 /** What a change of {{one}} may give: only the fields sent change. */
-export const UpdateParams = CreateParams.partial();
+export const Update{{model}}Params = Create{{model}}Params.partial();
 
 /** How a list of {{many}} is sorted: \`?sort=-id\`. */
-export const ListParams = z.object({
+export const List{{models}}Params = z.object({
   sort: z.enum(['id', '-id']).default('id'),
 });
 
-export type CreateParams = z.infer<typeof CreateParams>;
-export type UpdateParams = z.infer<typeof UpdateParams>;
-export type ListParams = z.infer<typeof ListParams>;
+export type Create{{model}}Params = z.infer<typeof Create{{model}}Params>;
+export type Update{{model}}Params = z.infer<typeof Update{{model}}Params>;
+export type List{{models}}Params = z.infer<typeof List{{models}}Params>;
 `,
   'src/{{path}}/response.ts': `import { z } from 'zod';
 
@@ -115,14 +122,14 @@ export const {{model}}Response = z.object({
 });
 `,
   'src/{{path}}/service.ts': `import type {
+  Check,
   Page,
   PageRequest,
-  Precondition,
   Storage,
   Table,
 } from '@orbel/framework/store';
 
-import type { CreateParams, ListParams, UpdateParams } from './params.ts';
+import type { Create{{model}}Params, List{{models}}Params, Update{{model}}Params } from './params.ts';
 import { {{model}} } from './{{file}}.ts';
 
 /**
@@ -136,7 +143,7 @@ export class {{model}}Service {
     this.#table = storage.table('{{table}}', {{model}});
   }
 
-  list(page: PageRequest, { sort }: ListParams): Promise<Page<{{model}}>> {
+  list(page: PageRequest, { sort }: List{{models}}Params): Promise<Page<{{model}}>> {
     return this.#table.paginate(page, { sort });
   }
 
@@ -144,17 +151,17 @@ export class {{model}}Service {
     return this.#table.find(id);
   }
 
-  create(params: CreateParams): Promise<{{model}}> {
+  create(params: Create{{model}}Params): Promise<{{model}}> {
     return this.#table.create(params);
   }
 
   /** Changes the fields given, once \`check\` accepts what is stored. */
-  update(id: number, params: UpdateParams, check?: Precondition<{{model}}>): Promise<{{model}}> {
+  update(id: number, params: Update{{model}}Params, check?: Check<{{model}}>): Promise<{{model}}> {
     return this.#table.update(id, params, check);
   }
 
   /** Deletes the row, once \`check\` accepts what is stored. */
-  delete(id: number, check?: Precondition<{{model}}>): Promise<void> {
+  delete(id: number, check?: Check<{{model}}>): Promise<void> {
     return this.#table.delete(id, check);
   }
 }
@@ -172,7 +179,7 @@ export type {{model}} = z.infer<typeof {{model}}>;
   'tests/feature/{{path}}.test.ts': `import { type Client, testClient } from '@orbel/framework/testing';
 import { expect, test } from 'bun:test';
 
-import { api } from '../../routes/api.ts';
+import { api } from '../../bootstrap/routes.ts';
 
 const path = '/v{{version}}/{{path}}';
 const first = { {{samples}} };

@@ -2,6 +2,8 @@
 export interface Names {
   /** The type of one: `ProductLine`. */
   readonly model: string;
+  /** The type of several: `ProductLines`. */
+  readonly models: string;
   /** The variable that holds its controller: `productLines`. */
   readonly variable: string;
   /** The file of the model: `product-line`. */
@@ -21,11 +23,10 @@ const vague = /(^|-)(data|items?|temp|tmp|helpers?|managers?|utils?|foo|bar|baz)
 
 // The names that the code of a resource, or one of its files, already holds.
 const taken = [
+  'Check',
   'Context',
   'Controller',
-  'CreateParams',
   'Created',
-  'ListParams',
   'Page',
   'PageRequest',
   'Param',
@@ -87,6 +88,7 @@ export function namesOf(model: string): Names {
 
   return {
     model,
+    models,
     variable: models.charAt(0).toLowerCase() + models.slice(1),
     file: words.join('-'),
     path: several.join('-'),

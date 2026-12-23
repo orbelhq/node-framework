@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { RouteBuilder } from '../../src/routing/builder.ts';
 import { pageOf } from '../../src/routing/output.ts';
-import { type AnyContext, created, type Middleware } from '../../src/routing/route.ts';
+import { created, type Middleware, type Precondition } from '../../src/routing/route.ts';
 
 const first: Middleware = (_exchange, next) => next();
 const second: Middleware = (_exchange, next) => next();
@@ -42,7 +42,7 @@ test('the calls type what the handler receives', () => {
     .handle((given) => given.query.sort + String(given.params.id + given.session.account));
   const context = { params: { id: 1 }, query: { sort: 'id' }, session: { account: 7 } };
 
-  expect(route.handle(context as never as AnyContext)).toBe('id8');
+  expect(route.handle(context as never)).toBe('id8');
 });
 
 test('a route that returns a page reads it', () => {
@@ -75,4 +75,34 @@ test('a route may take a larger body', () => {
     .handle(() => undefined);
 
   expect(contract.maxBody).toBe(1 << 20);
+});
+
+test('a write may check or require If-Match, and gives the precondition to its handler', () => {
+  const read = ({ precondition }: { readonly precondition: Precondition }): void => {
+    precondition.version(3);
+  };
+
+  expect(builder().precondition().handle(read).contract.precondition).toBe('optional');
+  expect(builder().requirePrecondition().handle(read).contract.precondition).toBe('required');
+});
+
+test('each header of the success is described', () => {
+  const { contract } = builder()
+    .header('X-Cost', 'In cents.')
+    .header('X-Left', 'What is left.')
+    .handle(() => undefined);
+
+  expect(contract.headers).toEqual({ 'X-Cost': 'In cents.', 'X-Left': 'What is left.' });
+});
+
+test('a contract that contradicts itself is refused where it is written', () => {
+  const read = new RouteBuilder({ method: 'GET', path: '/users' }, {}).precondition();
+
+  expect(() => read.handle(() => undefined)).toThrow('GET /users: only a write checks If-Match.');
+  expect(() =>
+    builder()
+      .requirePrecondition()
+      .mcp()
+      .handle(() => undefined),
+  ).toThrow('an AI agent sends no If-Match');
 });

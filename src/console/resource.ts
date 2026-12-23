@@ -68,7 +68,7 @@ export function routesOf({ variable }: Names): string {
   return `${variable}Routes`;
 }
 
-/** `routes/api.ts` with the resource in its version, which is added when the API does not have it yet. */
+/** `bootstrap/routes.ts` with the resource in its version, which is added when the API does not have it yet. */
 export function register(source: string, { names, version }: Resource): string {
   const routes = routesOf(names);
   const listed =

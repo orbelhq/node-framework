@@ -33,11 +33,26 @@ test.each([
   ['src/users/controller.ts', '@orbel/framework/store', 'Page'],
   ['src/users/controller.ts', './response.ts', 'UserResponse'],
   ['src/users/service.ts', '@orbel/framework/store', 'Storage'],
-  ['src/users/service.ts', './params.ts', 'CreateParams'],
+  ['src/users/service.ts', './params.ts', 'CreateUserParams'],
   ['src/orders/service.ts', '../users/service.ts', 'UserService'],
   ['src/users/user.ts', '@orbel/framework/domain', 'RefusedError'],
-  ['routes/api.ts', '../src/users/routes.ts', 'usersRoutes'],
-  ['routes/api.ts', '../database/seeds/users.ts', 'seedUsers'],
+  ['src/orders/service.ts', '../users/params.ts', 'CreateUserParams'],
+  ['src/orders/domain/order.ts', './line.ts', 'OrderLine'],
+  ['src/orders/application/place-order.ts', '../domain/order.ts', 'Order'],
+  ['src/orders/application/place-order.ts', '../../users/service.ts', 'UserService'],
+  ['src/orders/infrastructure/sql-orders.ts', '@orbel/framework/store', 'Storage'],
+  ['src/orders/infrastructure/sql-orders.ts', '../domain/order.ts', 'Order'],
+  ['src/orders/http/controller.ts', '../application/place-order.ts', 'PlaceOrder'],
+  ['src/orders/http/controller.ts', '@orbel/framework', 'created'],
+  ['src/orders/module.ts', './infrastructure/sql-orders.ts', 'SqlOrders'],
+  ['src/orders/module.ts', './http/routes.ts', 'ordersRoutes'],
+  ['src/orders/module.ts', '../users/service.ts', 'UserService'],
+  ['bootstrap/app.ts', '@orbel/framework', 'App'],
+  ['bootstrap/app.ts', '../src/users/user.ts', 'UserDeactivated'],
+  ['bootstrap/routes.ts', './app.ts', 'createApp'],
+  ['bootstrap/routes.ts', '../src/users/routes.ts', 'usersRoutes'],
+  ['bootstrap/routes.ts', '../src/orders/module.ts', 'ordersModule'],
+  ['bootstrap/routes.ts', '../database/seeds/users.ts', 'seedUsers'],
   ['database/seeds/users.ts', '../../src/users/service.ts', 'UserService'],
   ['tests/feature/users.test.ts', '../../src/users/service.ts', 'UserService'],
 ])('%s may use %s', async (file, path, name) => {
@@ -54,10 +69,29 @@ test.each([
   ['src/users/params.ts', './service.ts', 'UserService'],
   ['src/users/response.ts', '@orbel/framework/store', 'Table'],
   ['src/users/user.ts', './service.ts', 'UserService'],
-  ['src/users/user.ts', './params.ts', 'CreateParams'],
+  ['src/users/user.ts', './params.ts', 'CreateUserParams'],
   ['src/orders/service.ts', '../users/controller.ts', 'UserController'],
   ['src/orders/controller.ts', '../users/response.ts', 'UserResponse'],
-  ['routes/api.ts', '../src/users/service.ts', 'UserService'],
+  ['src/users/service.ts', '../orders/http/response.ts', 'OrderResponse'],
+  ['src/users/service.ts', '../orders/infrastructure/sql-orders.ts', 'SqlOrders'],
+  ['src/orders/domain/order.ts', '@orbel/framework/domain', 'RefusedError'],
+  ['src/orders/domain/order.ts', 'zod', 'z'],
+  ['src/orders/domain/order.ts', 'node:fs', 'readFileSync'],
+  ['src/orders/domain/order.ts', '../application/place-order.ts', 'PlaceOrder'],
+  ['src/orders/application/place-order.ts', '../infrastructure/sql-orders.ts', 'SqlOrders'],
+  ['src/orders/application/place-order.ts', '../http/params.ts', 'PlaceOrderParams'],
+  ['src/orders/application/place-order.ts', '../module.ts', 'ordersModule'],
+  ['src/orders/application/place-order.ts', '@orbel/framework/store', 'Storage'],
+  ['src/orders/application/place-order.ts', '@orbel/framework', 'Problem'],
+  ['src/orders/infrastructure/sql-orders.ts', '../http/response.ts', 'OrderResponse'],
+  ['src/orders/http/controller.ts', '../infrastructure/sql-orders.ts', 'SqlOrders'],
+  ['src/orders/http/controller.ts', '@orbel/framework/store', 'Storage'],
+  ['src/orders/http/controller.ts', '../../users/controller.ts', 'UserController'],
+  ['src/orders/module.ts', '../users/routes.ts', 'usersRoutes'],
+  ['bootstrap/app.ts', '../src/users/controller.ts', 'UserController'],
+  ['bootstrap/routes.ts', '../src/users/service.ts', 'UserService'],
+  ['bootstrap/routes.ts', '../src/orders/http/routes.ts', 'ordersRoutes'],
+  ['bootstrap/routes.ts', '@orbel/framework/store', 'Storage'],
   ['database/seeds/users.ts', '../../src/users/controller.ts', 'UserController'],
   ['src/main.ts', 'bun', 'serve'],
 ])('%s never uses %s', async (file, path, name) => {
@@ -70,3 +104,21 @@ test('only the routes and the controller know the types of HTTP', async () => {
   expect(await rulesOf(code, 'src/users/service.ts')).toEqual(['no-restricted-globals']);
   expect(await rulesOf(code, 'src/users/controller.ts')).toEqual([]);
 });
+
+test('a pure domain reaches neither HTTP, the network nor the process', async () => {
+  const globals = 'no-restricted-globals';
+  const code = "export const paid = (): unknown => [fetch('/'), process.pid, new Request('/')];";
+
+  expect(await rulesOf(code, 'src/orders/domain/order.ts')).toEqual([globals, globals, globals]);
+  expect(await rulesOf(code, 'src/orders/infrastructure/payments.ts')).toEqual([]);
+});
+
+test.each(['service.ts', 'controller.ts', 'application/place-order.ts', 'http/controller.ts'])(
+  'the requests share src/orders/%s, whose fields are readonly',
+  async (file) => {
+    const code = 'export class Orders {\n  count = 0;\n  readonly limit = 3;\n}';
+
+    expect(await rulesOf(code, `src/orders/${file}`)).toEqual(['no-restricted-syntax']);
+    expect(await rulesOf('export const userData = 1;', `src/orders/${file}`)).toEqual(['no-restricted-syntax']);
+  },
+);

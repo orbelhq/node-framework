@@ -1,4 +1,4 @@
-import { bodyOf, type Parameter, parametersOf, type RequestBody } from '../openapi/index.ts';
+import { bodyOf, parametersOf, type RequestBody } from '../openapi/index.ts';
 import { publicPath, type Route } from '../routing/index.ts';
 import type { JsonSchema, ObjectJsonSchema } from '../validation/index.ts';
 import { exampleOf } from './example.ts';
@@ -51,7 +51,7 @@ function field(input: Input): Html {
 }
 
 // A value of the path is always needed: it starts with an example. One of the query is left to the reader.
-function parameterField({ name, in: place, schema, required }: Parameter): Html {
+function parameterField({ name, in: place, schema, required }: ReturnType<typeof parametersOf>[number]): Html {
   const value = place === 'path' ? String(exampleOf(schema)) : '';
 
   return field({ name: `${place}.${name}`, schema, value, isRequired: required });

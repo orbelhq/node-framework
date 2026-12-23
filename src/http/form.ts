@@ -28,7 +28,7 @@ export async function readForm(
   largest = largestForm,
 ): Promise<Readonly<Record<string, unknown>>> {
   if (mediaType(request) !== 'multipart/form-data') {
-    throw unsupportedMedia('multipart/form-data');
+    throw unsupportedMedia(request, 'multipart/form-data');
   }
 
   const headers = { 'Content-Type': String(request.headers.get('Content-Type')) };

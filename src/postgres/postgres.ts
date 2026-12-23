@@ -1,7 +1,7 @@
 import { PostgresDialect, type RawBuilder, sql } from 'kysely';
 import { Pool, types } from 'pg';
 
-import { type Connection, type DatabaseDriver, lockForUpdate, outagesOf } from '../database/index.ts';
+import { type Connection, type DatabaseDriver, lockForUpdate, outagesOf, type RowId } from '../database/index.ts';
 
 // A date is no moment, and a time without a zone is in UTC: pg would read both in the time zone of the server.
 const { DATE, TIMESTAMP, TIMESTAMPTZ } = types.builtins;
@@ -40,8 +40,8 @@ function open(url: string, maxConnections = 10): Connection {
   };
 }
 
-function toId(id: number): RawBuilder<number> {
-  return sql<number>`cast(${id} as bigint)`;
+function toId(id: RowId): RawBuilder<RowId> {
+  return typeof id === 'number' ? sql<number>`cast(${id} as bigint)` : sql.val(id);
 }
 
 /**

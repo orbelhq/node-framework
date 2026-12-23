@@ -56,3 +56,24 @@ test('a version cannot stop before it is deprecated', () => {
 
   expect(deprecate).toThrow('sunset comes before since');
 });
+
+test('a version links to the page that explains its end, beside the links of the route', async () => {
+  const [since, link] = [new Date('2026-12-21'), 'https://example.com/v2'];
+  const version = new Version();
+  const linkOf = async (): Promise<string | null> => {
+    const response = new Response(null, { headers: { Link: '</a>; rel="next"' } });
+
+    return (await version.announce(exchange, () => Promise.resolve(response))).headers.get('Link');
+  };
+
+  version.deprecate({ since, link });
+  expect(await linkOf()).toBe('</a>; rel="next", <https://example.com/v2>; rel="deprecation"');
+  version.deprecate({ since, sunset: new Date('2027-07-01'), link });
+  expect(await linkOf()).toBe('</a>; rel="next", <https://example.com/v2>; rel="deprecation sunset"');
+});
+
+test.each(['example.com', 'https://a b', 'https://a>'])('%s is no link', (link) => {
+  expect(() => {
+    new Version().deprecate({ since: new Date(), link });
+  }).toThrow('is not a link: write it https://...');
+});

@@ -56,7 +56,8 @@ const deepPaths = [
   [blocks, blocks, closures],
 ];
 
-const strictSyntax = [
+/** The names and the shapes that no file has, for a rule that adds its own. */
+export const strictSyntax = [
   {
     selector: `:matches(${boundNames.join(', ')})[name=/${vagueName}/]`,
     message: 'Vague name: say the role (AGENTS.md, Limits).',

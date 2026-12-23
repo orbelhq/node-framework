@@ -9,9 +9,7 @@ export interface CorsOptions {
   readonly credentials?: boolean;
 }
 
-const exposed =
-  'Location, ETag, Deprecation, Sunset, Retry-After, ' +
-  'RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset, X-Request-Id';
+const exposed = 'Location, ETag, Link, Deprecation, Sunset, Retry-After, RateLimit, RateLimit-Policy, X-Request-Id';
 
 // What an allowed preflight answers. The browser keeps it for 10 minutes.
 function preflightHeaders(request: Request): HeaderValues {

@@ -1,6 +1,6 @@
 import { isIPv6 } from 'node:net';
 
-import { type HeaderValues, setHeaders } from '../headers/index.ts';
+import { appendHeaders, type HeaderValues } from '../headers/index.ts';
 import { Problem } from '../problem/index.ts';
 import type { Exchange, Middleware, Next } from '../routing/index.ts';
 
@@ -79,24 +79,40 @@ class Throttle {
     const now = Math.floor(Date.now() / 1000);
     const left = seconds - (now % seconds);
     const count = await counter.hit(isIPv6(address) ? networkOf(address) : address, now + left);
-    const reset = String(left);
-    const limits = {
-      'RateLimit-Limit': String(requests),
-      'RateLimit-Remaining': String(Math.max(0, requests - count)),
-      'RateLimit-Reset': reset,
-    };
+    const limits = this.#limits(Math.max(0, requests - count), left);
 
     if (count > requests) {
-      throw new Problem(429, `Retry in ${reset} seconds.`, { headers: { ...limits, 'Retry-After': reset } });
+      const headers = { ...limits, 'Retry-After': String(left) };
+
+      throw new Problem(429, `Retry in ${String(left)} seconds.`, { headers });
     }
 
     return withLimits(await next(), limits);
   }
+
+  // The limit, `"60-per-60s";q=60;w=60`, and what is left of it until the end of its window, `"60-per-60s";a=59;w=42`.
+  #limits(available: number, left: number): Limits {
+    const [requests, seconds] = [String(this.#options.requests), String(this.#options.seconds)];
+    const policy = `"${requests}-per-${seconds}s"`;
+
+    return {
+      'RateLimit-Policy': `${policy};q=${requests};w=${seconds}`,
+      RateLimit: `${policy};a=${String(available)};w=${String(left)}`,
+    };
+  }
 }
 
-// The limit of a route is closer to what the client called than the one around it: its headers stay.
-function withLimits(response: Response, limits: HeaderValues): Response {
-  return response.headers.has('RateLimit-Limit') ? response : setHeaders(response, limits);
+/** The headers of a limit (draft-ietf-httpapi-ratelimit-headers-12). */
+interface Limits extends HeaderValues {
+  readonly 'RateLimit-Policy': string;
+  readonly RateLimit: string;
+}
+
+// The limit of a sign-in, inside the one of the API, is listed beside it. The same policy is never listed twice.
+function withLimits(response: Response, limits: Limits): Response {
+  const listed = response.headers.get('RateLimit-Policy')?.split(', ') ?? [];
+
+  return listed.includes(limits['RateLimit-Policy']) ? response : appendHeaders(response, limits);
 }
 
 function isCount(value: number): boolean {
@@ -105,7 +121,8 @@ function isCount(value: number): boolean {
 
 /**
  * Limits each client, by IP address, to a number of requests per window: `throttle({ requests: 60, seconds: 60 })`.
- * Beyond, it answers `429` with `Retry-After`. The counts live in the memory of the process, exact for one
+ * Beyond, it answers `429` with `Retry-After`. Every response carries the limit in `RateLimit-Policy`, and what is left
+ * of it in `RateLimit`. The counts live in the memory of the process, exact for one
  * instance of the API, unless `counter` is a store that the instances share.
  */
 export function throttle(options: ThrottleOptions): Middleware {

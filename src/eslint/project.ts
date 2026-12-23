@@ -1,27 +1,37 @@
 import type { Linter } from 'eslint';
 
-import { limits, runtimeGlobals, runtimeImports, runtimeModules } from './limits.ts';
+import { limits, runtimeGlobals, runtimeImports, runtimeModules, strictSyntax } from './limits.ts';
 
 const roleMessage = 'This file does not know that role: AGENTS.md says what each file of a domain may use.';
 const httpMessage = 'Only the routes and the controller of a domain know HTTP.';
+const pureMessage = 'The folder domain is pure: it uses its own files and the values of the language.';
 
-/** A role of a domain that a file never imports: its own `./service.ts`. */
+/** The files of a flat domain that one of its files never imports: `./service.ts`. */
 function roles(...names: readonly string[]): object {
   return { group: names.map((name) => `./${name}.ts`), message: roleMessage };
 }
 
+/** The layers of a rich domain that another one never imports. None knows the module that starts the domain. */
+function layers(...names: readonly string[]): object {
+  return { regex: `^\\.\\./((${names.join('|')})/|module\\.ts$)`, message: roleMessage };
+}
+
 const framework = { regex: '^@orbel/framework$', message: httpMessage };
-const server = { group: ['http', 'http2', 'https', 'net', 'tls'].flatMap((name) => [name, `node:${name}`]) };
+const server = { regex: '^(node:)?(https?|http2|net|tls)$', message: httpMessage };
 const storage = { group: ['@orbel/framework/store', '@orbel/framework/database', 'kysely'], message: roleMessage };
 // A controller names the types of a page, and never opens a table.
 const tables = { group: ['@orbel/framework/*'], importNamePattern: '^(Storage|Table|Database)$', message: roleMessage };
-// Another domain is reached through its service and its model.
+// Another domain is reached through its use cases, with the params that they take, and its model.
+const anotherDomain = '^(\\.\\./)+(src/)?(?!(domain|application|infrastructure|http)/)[^./][^/]*';
 const inside = {
-  group: ['routes', 'controller', 'params', 'response'].map((name) => `../*/${name}.ts`),
+  regex: `${anotherDomain}/((routes|controller|response|module)\\.ts$|(http|infrastructure)/)`,
   message: 'Another domain is reached through its service, or its model.',
 };
-const seeds = { group: inside.group.map((path) => path.replace('../*', '**')), message: inside.message };
-const endpoints = { group: ['../src/**', '!../src/*/', '!../src/*/routes.ts'], message: roleMessage };
+const endpoints = {
+  group: ['../src/**', '!../src/*/', '!../src/*/routes.ts', '!../src/*/module.ts'],
+  message: 'This file lists the routes or the module of each domain, and uses nothing else of it.',
+};
+const pure = { regex: '^(?!\\./)', message: pureMessage };
 
 function refuse(files: string, patterns: readonly object[], globals: readonly object[] = []): Linter.Config {
   return {
@@ -34,27 +44,58 @@ function refuse(files: string, patterns: readonly object[], globals: readonly ob
 }
 
 const httpGlobals = ['Headers', 'Request', 'Response'].map((name) => ({ name, message: httpMessage }));
+const outside = ['fetch', 'process', 'EventSource', 'WebSocket'].map((name) => ({ name, message: pureMessage }));
 const withoutHttp = [framework, server, inside];
 
+/** What each file of a flat domain may use. */
+const flat = [
+  // The model of a domain, and the files that a service adds: the client of another API, a query.
+  refuse('src/*/*.ts', [...withoutHttp, roles('routes', 'controller', 'params', 'response', 'service')], httpGlobals),
+  refuse(
+    'src/*/params.ts',
+    [...withoutHttp, storage, roles('routes', 'controller', 'response', 'service')],
+    httpGlobals,
+  ),
+  refuse('src/*/response.ts', [...withoutHttp, storage, roles('routes', 'controller', 'service')], httpGlobals),
+  refuse('src/*/service.ts', [...withoutHttp, roles('routes', 'controller', 'response')], httpGlobals),
+  refuse('src/*/controller.ts', [server, tables, inside, roles('routes')]),
+  refuse('src/*/routes.ts', [server, tables, inside]),
+];
+
+/** What each layer of a rich domain may use, and its module, which binds them. */
+const layered = [
+  refuse('src/*/domain/*.ts', [pure], [...httpGlobals, ...outside]),
+  refuse('src/*/application/*.ts', [...withoutHttp, storage, layers('infrastructure', 'http')], httpGlobals),
+  refuse('src/*/infrastructure/*.ts', [inside, layers('http')]),
+  refuse('src/*/http/*.ts', [server, tables, inside, layers('infrastructure')]),
+  refuse('src/*/module.ts', [server, inside]),
+];
+
+const bootstrap = [
+  refuse('bootstrap/app.ts', [server, inside]),
+  refuse('bootstrap/routes.ts', [server, tables, endpoints]),
+  refuse('database/seeds/*.ts', [server, inside]),
+];
+
+// One object answers every request: what one of them wrote in it would leak into the next.
+const shared: Linter.Config = {
+  files: ['service', 'controller', 'application/*', 'http/*'].map((name) => `src/*/${name}.ts`),
+  rules: {
+    'no-restricted-syntax': [
+      'error',
+      ...strictSyntax,
+      {
+        selector: 'PropertyDefinition:not([readonly=true])',
+        message: 'A service and a controller are shared by the requests: their fields are readonly.',
+      },
+    ],
+  },
+};
+
 /**
- * The rules of a project: the limits of the code, and what each file of a domain may use. All of `eslint.config.ts`:
- * `export default project(import.meta.dirname);`.
+ * The rules of a project: the limits of the code, and what each file of a domain, flat or in layers, may use. All of
+ * `eslint.config.ts`: `export default project(import.meta.dirname);`.
  */
 export function project(root: string): Linter.Config[] {
-  return [
-    ...limits(root),
-    // The model of a domain, and the files that a service adds: the client of another API, a query.
-    refuse('src/*/*.ts', [...withoutHttp, roles('routes', 'controller', 'params', 'response', 'service')], httpGlobals),
-    refuse(
-      'src/*/params.ts',
-      [...withoutHttp, storage, roles('routes', 'controller', 'response', 'service')],
-      httpGlobals,
-    ),
-    refuse('src/*/response.ts', [...withoutHttp, storage, roles('routes', 'controller', 'service')], httpGlobals),
-    refuse('src/*/service.ts', [...withoutHttp, roles('routes', 'controller', 'response')], httpGlobals),
-    refuse('src/*/controller.ts', [server, tables, inside, roles('routes')]),
-    refuse('src/*/routes.ts', [server, tables, inside]),
-    refuse('routes/*.ts', [endpoints]),
-    refuse('database/seeds/*.ts', [seeds]),
-  ];
+  return [...limits(root), ...flat, ...layered, ...bootstrap, shared];
 }

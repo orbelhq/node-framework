@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 
 import { createConfig, Logger } from '../../src/config/index.ts';
-import { healthy, readiness } from '../../src/http/probes.ts';
+import { healthy, isRead, readiness } from '../../src/http/probes.ts';
 
 const request = new Request('http://localhost/ready');
 const exchange = { request, url: new URL(request.url), id: 'abc', address: '127.0.0.1' };
@@ -13,4 +13,12 @@ test('an instance is ready while its storage answers', async () => {
 
   expect([healthy().status, ready.status, waiting.status]).toEqual([200, 200, 503]);
   expect(await waiting.text()).not.toContain('password');
+});
+
+test('a GET and a HEAD only read', () => {
+  const reads = ['GET', 'HEAD', 'POST', 'OPTIONS'].map((method) =>
+    isRead(new Request('http://localhost/', { method })),
+  );
+
+  expect(reads).toEqual([true, true, false, false]);
 });

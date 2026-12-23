@@ -4,6 +4,7 @@ import { NotFoundError, RefusedError } from '../domain/index.ts';
 import { Problem } from '../problem/index.ts';
 import type { Exchange } from '../routing/index.ts';
 import { TakenError } from '../store/index.ts';
+import { logIds } from './headers.ts';
 import { problemResponse } from './reply.ts';
 
 /** The `422` of an input, with the sentences of each field. */
@@ -49,16 +50,36 @@ export function outageProblem({ outageOf }: DatabaseDriver, error: unknown): unk
   return outage === undefined ? error : outages[outage](error);
 }
 
+// A 405 without the methods of its path is a fault of the code (RFC 9110 §15.5.6).
+function isMute({ status, headers }: Problem): boolean {
+  return status === 405 && !new Headers(headers).has('Allow');
+}
+
+function meantProblem(problem: Problem, debug: boolean): Problem {
+  return isMute(problem)
+    ? internalProblem(new Error("A 405 names the methods of its path: { headers: { Allow: 'GET' } }."), debug)
+    : problem;
+}
+
 function toProblem(error: unknown, debug: boolean): Problem {
-  return error instanceof Problem ? error : (refusalProblem(error) ?? internalProblem(error, debug));
+  return error instanceof Problem
+    ? meantProblem(error, debug)
+    : (refusalProblem(error) ?? internalProblem(error, debug));
 }
 
 /** Answers an error. One that is no answer to the client is logged, and shown in debug only. */
-export function answerError({ logger, debug }: Config, { request, url, id }: Exchange, error: unknown): Response {
+export function answerError({ logger, debug }: Config, exchange: Exchange, error: unknown): Response {
   const problem = toProblem(error, debug);
 
   if (problem.status >= 500 && problem.cause !== undefined) {
-    logger.error('internal error', { error: problem.cause, method: request.method, path: url.pathname, id });
+    const { request, url } = exchange;
+
+    logger.error('internal error', {
+      error: problem.cause,
+      method: request.method,
+      path: url.pathname,
+      ...logIds(exchange),
+    });
   }
 
   return problemResponse(problem);

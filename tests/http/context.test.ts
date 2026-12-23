@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test';
 import { z } from 'zod';
 
+import { Problem } from '../../src/problem/index.ts';
 import { type AnyContext, pageOf, type Route } from '../../src/routing/index.ts';
 import { ContextReader } from '../../src/http/context.ts';
-import { entityTag } from '../../src/http/etag.ts';
 
 const User = z.object({ id: z.int(), name: z.string() });
 
@@ -65,17 +65,25 @@ test('a route that returns a page reads its position', async () => {
   });
 });
 
-test('a precondition is checked on the resource as a GET shows it', async () => {
-  const stored = { id: 1, name: 'Ada', password: 'x' };
-  const headers = { 'If-Match': entityTag('{"data":{"id":1,"name":"Ada"}}') };
-  const { precondition } = await read({}, '/users/1', { headers });
-  const check = precondition(User);
-  const checkOther = (): void => {
-    check({ id: 1, name: 'Changed' });
+test('a handler gets the precondition that its route declares', async () => {
+  const write = { method: 'PUT', path: '/users', handle: String } as const;
+  const request = new Request('http://localhost/users', { method: 'PUT', headers: { 'If-Match': '"3"' } });
+  const exchange = { request, url: new URL(request.url), id: 'a', address: '127.0.0.1' };
+  const checked = new ContextReader({ ...write, contract: { precondition: 'optional' } });
+  const unchecked = new ContextReader({ ...write, contract: {} });
+
+  expect(await checked.read(exchange, {})).toHaveProperty('precondition.version');
+  await expect(unchecked.read(exchange, {})).rejects.toMatchObject({ status: 412 });
+});
+
+test('a session is asked for before the precondition', async () => {
+  const guard = {
+    authenticate: () => {
+      throw new Problem(401, 'Sign in.');
+    },
   };
 
-  check(stored);
-  expect(checkOther).toThrow('If-Match does not name the current version');
+  await expect(read({ session: guard, precondition: 'required' }, '/users')).rejects.toMatchObject({ status: 401 });
 });
 
 test('a form is read with its files', async () => {

@@ -1,10 +1,25 @@
-import { setHeaders } from '../headers/index.ts';
+import { appendHeaders, type HeaderValues, setHeaders } from '../headers/index.ts';
 import type { Middleware } from '../routing/index.ts';
 
 /** When a version of the API was deprecated, and when it stops answering. */
 export interface Deprecation {
   readonly since: Date;
   readonly sunset?: Date;
+  /** The page that says what to do: `https://example.com/changes/v2`. */
+  readonly link?: string;
+}
+
+// The page explains the end of the version too, once it has one (RFC 9745 §3, RFC 8594 §6).
+function linkHeader({ sunset, link }: Deprecation): HeaderValues {
+  if (link === undefined) {
+    return {};
+  }
+
+  if (!/^https?:\/\/[^\s<>"]+$/.test(link)) {
+    throw new TypeError(`"${link}" is not a link: write it https://...`);
+  }
+
+  return { Link: `<${link}>; rel="${sunset ? 'deprecation sunset' : 'deprecation'}"` };
 }
 
 /** Whether a path names its version: `/v1` or `/v2/users`. */
@@ -22,10 +37,13 @@ export function versionedPath({ headers }: Request, { pathname }: URL): string {
 
 /** A version of the API. Once deprecated, it announces its end on each of its responses. */
 export class Version {
-  #headers: Readonly<Record<string, string>> = {};
+  #headers: HeaderValues = {};
+  #link: HeaderValues = {};
 
-  /** Sets the headers `Deprecation` (RFC 9745) and `Sunset` (RFC 8594). */
-  deprecate({ since, sunset }: Deprecation): void {
+  /** Sets the headers `Deprecation` (RFC 9745) and `Sunset` (RFC 8594), and the `Link` to their page. */
+  deprecate(end: Deprecation): void {
+    const { since, sunset } = end;
+
     if (sunset !== undefined && sunset < since) {
       throw new RangeError('A version stops answering after the day it is deprecated: sunset comes before since.');
     }
@@ -33,10 +51,12 @@ export class Version {
     const deprecation = `@${String(Math.floor(since.getTime() / 1000))}`;
 
     this.#headers = { Deprecation: deprecation, ...(sunset && { Sunset: sunset.toUTCString() }) };
+    this.#link = linkHeader(end);
   }
 
   /** The middleware of its routes. */
-  readonly announce: Middleware = async (_exchange, next) => setHeaders(await next(), this.#headers);
+  readonly announce: Middleware = async (_exchange, next) =>
+    appendHeaders(setHeaders(await next(), this.#headers), this.#link);
 }
 
 /** Refuses a number that no path can hold, or that a version has already. */

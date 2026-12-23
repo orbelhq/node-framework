@@ -34,3 +34,13 @@ test('a problem keeps its headers and its cause out of the document', () => {
   expect(JSON.stringify(problem.document())).not.toContain('secret');
   expect(new Problem(500).headers).toEqual({});
 });
+
+test('a problem may have a type and a title of its own', () => {
+  const type = 'https://example.com/problems/order-closed';
+
+  expect(new Problem(409, 'Closed.', { type, title: 'The order is closed' }).document()).toMatchObject({
+    type,
+    title: 'The order is closed',
+    status: 409,
+  });
+});

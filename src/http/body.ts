@@ -11,9 +11,18 @@ export function mediaType(request: Request): string {
   return (request.headers.get('Content-Type') ?? '').replace(/;.*$/s, '').trim().toLowerCase();
 }
 
-/** The `415` of a body of another type. */
-export function unsupportedMedia(expected: string): Problem {
-  return new Problem(415, `Send the body as ${expected}.`);
+/** The `415` of a body of another type. A `PATCH` also names the type that it takes (RFC 5789 §2.2). */
+export function unsupportedMedia({ method }: Request, expected: string): Problem {
+  const headers = method === 'PATCH' ? { 'Accept-Patch': expected } : {};
+
+  return new Problem(415, `Send the body as ${expected}.`, { headers });
+}
+
+// A compressed body is not read: a small one could hold a huge one (RFC 9110 §8.4).
+function refuseCoding({ headers }: Request): void {
+  if (!/^(identity)?$/i.test(headers.get('Content-Encoding') ?? '')) {
+    throw new Problem(415, 'Send the body without a Content-Encoding.', { headers: { 'Accept-Encoding': 'identity' } });
+  }
 }
 
 /** Gathers the chunks of a body up to a size, and refuses the one that goes beyond. */
@@ -52,12 +61,15 @@ async function readBytes(request: Request, largest: number): Promise<Uint8Array<
   return buffer.bytes();
 }
 
-/** What `decode` makes of a body, read up to a size. Throws a `413` beyond, and a `400` when it cannot be decoded. */
+/** What `decode` makes of a body, read up to a size. Throws a `413` beyond, a `415`
+ * when it is compressed, and a `400` when it cannot be decoded. */
 export async function readBody<T>(
   request: Request,
   largest: number,
   decode: (bytes: Uint8Array<ArrayBuffer>) => T | Promise<T>,
 ): Promise<T> {
+  refuseCoding(request);
+
   try {
     return await decode(await readBytes(request, largest));
   } catch (cause) {
@@ -79,25 +91,24 @@ function parse(text: string): unknown {
 
 /**
  * The JSON body of a request, not checked yet: an empty one is an empty object. A body of another type is refused
- * before it is read, as a form of another site would send one without asking the browser first.
+ * before it is read, as a form of another site would send one without asking the browser first. So are the two formats
+ * of patch: their fields are not those of the resource (RFC 6902), or their `null` removes one (RFC 7396).
  */
 export async function readJson(request: Request, largest = largestJson): Promise<unknown> {
   const media = mediaType(request);
 
-  if (!/^(application\/(.+\+)?json)?$/.test(media)) {
-    throw unsupportedMedia('application/json');
+  if (!/^(application\/(?!(json|merge)-patch\+)(.+\+)?json)?$/.test(media)) {
+    throw unsupportedMedia(request, 'application/json');
   }
 
-  return parseTyped(await readBody(request, largest, decodeText), media);
-}
+  const text = await readBody(request, largest, decodeText);
 
-function parseTyped(text: string, media: string): unknown {
   if (text.trim() === '') {
     return {};
   }
 
   if (media === '') {
-    throw unsupportedMedia('application/json');
+    throw unsupportedMedia(request, 'application/json');
   }
 
   return checkDepth(parse(text));

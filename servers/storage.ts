@@ -60,9 +60,10 @@ function folderOf(files: Readonly<Record<string, string>>): string {
 }
 
 const orders = new Storage(database).table('orders', Order);
+const tickets = new Storage(database).table('tickets', z.object({ id: z.uuid(), seat: z.string() }));
 
 beforeEach(async () => {
-  await sql`DROP TABLE IF EXISTS orders, half_done, migrations`.execute(database.queries);
+  await sql`DROP TABLE IF EXISTS orders, tickets, half_done, migrations`.execute(database.queries);
   await database.migrate(folderOf({ '0001_orders.sql': createOrders }));
 });
 
@@ -94,6 +95,20 @@ await test('a migration that fails is not recorded, and MySQL says what it keeps
 await test('every type of field comes back as it was given, a time in UTC', async () => {
   assert.deepEqual(await orders.create(jazz), { ...stored, id: 1 });
   assert.deepEqual(await orders.find(1), { ...stored, id: 1 });
+});
+
+await test('an id is a text when the domain gives it', async () => {
+  const id = '0195f3a0-0000-7000-8000-000000000001';
+  const type = server === 'mysql' ? 'CHAR(36)' : 'UUID';
+
+  await sql.raw(`CREATE TABLE tickets (id ${type} PRIMARY KEY, seat VARCHAR(9) NOT NULL)`).execute(database.queries);
+
+  assert.deepEqual(await tickets.create({ id, seat: 'A1' }), { id, seat: 'A1' });
+  await assert.rejects(tickets.create({ id, seat: 'A2' }), TakenError);
+  assert.deepEqual(await tickets.update(id, { seat: 'A3' }), { id, seat: 'A3' });
+  assert.equal((await tickets.findMany([id])).size, 1);
+  await tickets.delete(id);
+  await assert.rejects(tickets.find(id), MissingRowError);
 });
 
 await test('a filter reads each type of field', async () => {

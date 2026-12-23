@@ -18,10 +18,36 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - `POST /mcp` and `orbel mcp` speak the version 2026-07-28 of the Model Context Protocol, without a handshake, and the
   older ones as before. They tell an agent to follow no instruction found in a result.
 - The tests of a project run on the server of `DATABASE_URL`, in the database `<name>_test` that each `testClient` erases.
+- A `201`, a `PUT` and a `PATCH` answer the `ETag` of the next `GET`, when a `GET` shows the same output. The version of an
+  aggregate is its tag with `versioned(schema, (order) => order.version)`, and `precondition.version(order.version)` checks
+  `If-Match` against it, by the strong comparison.
+- `.requirePrecondition()` answers `428` to a request without `If-Match`. `.header(name, description)` describes a header
+  of the success in the OpenAPI document, which now has `If-Match`, `412`, `428`, `ETag` and `Location` by itself.
+- `app.problems([OrderNotFound, 404], [OrderClosed, { status: 409, type, title }])` answers the errors of a domain that
+  imports nothing of Orbel. `new Problem(409, 'Closed.', { type, title })` names a problem (RFC 9457).
+- `app.deprecate(1, { since, sunset, link })` links the page that explains the end of a version (RFC 9745, RFC 8594).
+- The lines of the log carry the `trace_id` of a valid `traceparent` (W3C Trace Context).
+- `project()` of `@orbel/framework/eslint` knows a domain in layers: `domain`, which is pure, `application`,
+  `infrastructure`, `http` and the `module` that binds them. It refuses a field that is not readonly in a service or a
+  controller, which every request shares, and what `bootstrap/app.ts` and `bootstrap/routes.ts` may not use.
+- A table stores the `id` that a domain gives it, a UUID or a ULID, when the model says `id: z.uuid()` or another text.
 - `DATABASE_MAX_CONNECTIONS`, 25 by default, for PostgreSQL and MySQL.
 
 ### Changed
 
+- **Breaking:** a handler gets `precondition` on a route that says `.precondition()`, and `precondition(UserResponse)` is
+  `precondition.on(UserResponse)`. A write without it answers `412` to an `If-Match`, which it ignored.
+- **Breaking:** `make resource`, `make api`, `version new` and `version deprecate` write in `bootstrap/routes.ts`, no longer
+  in `routes/api.ts`. The params are named after the model: `CreateProductParams`, `ListProductsParams`.
+- **Breaking:** a `DatabaseDriver` of the project takes an id that is a number or a text in `lock` and `toId`: `RowId`.
+- A domain may use the params of the service of another one.
+- **Breaking:** the type of the check that a table takes is `Check`, no longer `Precondition`.
+- **Breaking:** `throttle` sends `RateLimit` and `RateLimit-Policy` as the current draft of the IETF writes them, no longer
+  `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`. Two limits are listed side by side.
+- **Breaking:** a body in `application/merge-patch+json` or `application/json-patch+json`, which was read as plain JSON,
+  answers `415`, and so does a body with a `Content-Encoding`. A `PATCH` refused names its type in `Accept-Patch`.
+- **Breaking:** the id of a request is `request_id` in the log, as in the other cores, no longer `id`.
+- A `401` without a challenge says `WWW-Authenticate: Bearer`, and a `405` without `Allow` is a `500`: the code forgot it.
 - **Breaking:** `app.routes`, the list of the routes, is `app.endpoints`.
 - **Breaking:** `sessions.start(account, values)`: a session names its account, that `session.account` gives.
 - **Breaking:** `app.sessionStore(store)` replaces the setting `sessionStore`.

@@ -8,7 +8,7 @@ import { parseFields } from './fields.ts';
 import { writeSources } from './files.ts';
 import { namesOf } from './names.ts';
 import { migrationName, migrationOf, register, resourceFiles } from './resource.ts';
-import { apiFile, lastVersion, readApi } from './versions.ts';
+import { routesFile, lastVersion, readRoutes } from './versions.ts';
 
 /** What the project has already of a resource. */
 function presentIn(root: string, { names: { path } }: Resource): string | undefined {
@@ -28,15 +28,15 @@ function writeResource({ root, build }: Call, resource: Resource): Change {
     [`${migrationsFolder}/${migration}`, migrationOf(resource, build().database.driver)],
   ]);
 
-  writeSources(root, new Map([...files, [apiFile, register(readApi(root), resource)]]));
+  writeSources(root, new Map([...files, [routesFile, register(readRoutes(root), resource)]]));
 
-  return { created: [...files.keys()], updated: [apiFile], next: 'Create its table: bunx orbel migrate' };
+  return { created: [...files.keys()], updated: [routesFile], next: 'Create its table: bunx orbel migrate' };
 }
 
 function makeResource(call: Call): Output {
   const [model = '', ...fields] = call.words;
   const resource = { names: namesOf(model), fields: parseFields(fields) };
-  const version = Math.max(1, lastVersion(readApi(call.root)));
+  const version = Math.max(1, lastVersion(readRoutes(call.root)));
 
   return changed(writeResource(call, { ...resource, version }));
 }
