@@ -1,7 +1,7 @@
 import type { z } from 'zod';
 
 import { Page } from '../store/index.ts';
-import type { HeaderValues } from '../headers/index.ts';
+import { type HeaderValues, setHeaders } from '../headers/index.ts';
 import { Problem } from '../problem/index.ts';
 import { type AnyContext, Created, type Output, Reply, type Route, successStatus } from '../routing/index.ts';
 import { matchesWeakly, shownTag } from './etag.ts';
@@ -11,14 +11,21 @@ export function envelope(output: Pick<z.ZodType, 'parse'>, value: unknown): stri
   return JSON.stringify({ data: output.parse(value), ...(value instanceof Page && { meta: value.meta }) });
 }
 
-function jsonHeaders(type: string, body: string, more: HeaderValues = {}): HeaderValues {
-  return { 'Content-Type': type, 'Content-Length': String(Buffer.byteLength(body)), ...more };
+// A name that is given twice in two cases is one header, whose value is the given one.
+function jsonHeaders(type: string, body: string, given?: HeaderValues): Headers {
+  const headers = new Headers({ 'Content-Type': type, 'Content-Length': String(Buffer.byteLength(body)) });
+
+  for (const [name, value] of Object.entries(given ?? {})) {
+    headers.set(name, value);
+  }
+
+  return headers;
 }
 
 /** The response of a problem, as `application/problem+json` (RFC 9457). A `401` always has a challenge (RFC 9110). */
 export function problemResponse(problem: Problem): Response {
   const body = JSON.stringify(problem.document());
-  const headers = new Headers(jsonHeaders('application/problem+json', body, problem.headers));
+  const headers = jsonHeaders('application/problem+json', body, problem.headers);
 
   if (problem.status === 401 && !headers.has('WWW-Authenticate')) {
     headers.set('WWW-Authenticate', 'Bearer');
@@ -29,7 +36,7 @@ export function problemResponse(problem: Problem): Response {
 
 /** A JSON response. */
 export function jsonResponse(body: string, { status, headers }: Reply<unknown>['init']): Response {
-  return new Response(body, { status, headers: jsonHeaders('application/json', body, headers) });
+  return new Response(body, { status, headers: [...jsonHeaders('application/json', body, headers)] });
 }
 
 // The path of a resource that a request of `/v1/users` created: `/v1/users/7`.
@@ -45,14 +52,19 @@ function toReply(route: Route, { url }: AnyContext, answer: unknown): Reply<unkn
   return answer instanceof Reply ? answer : new Reply(answer, { status: successStatus(route) });
 }
 
-interface TaggedInit {
-  readonly status: number;
-  readonly headers: HeaderValues & { readonly ETag: string };
+// A tag that the handler gives itself stays.
+function withTag(response: Response, tag: string): Response {
+  return response.headers.has('ETag') ? response : setHeaders(response, { ETag: tag });
 }
 
-// A tag that the handler gives itself stays.
-function withTag({ status, headers }: Reply<unknown>['init'], tag: string): TaggedInit {
-  return { status, headers: { ETag: tag, ...headers } };
+// What a cache keeps of the 200 comes with the 304, without what describes a body (RFC 9110 §15.4.5).
+function notModified({ headers: shown }: Response): Response {
+  const headers = new Headers(shown);
+
+  headers.delete('Content-Type');
+  headers.delete('Content-Length');
+
+  return new Response(null, { status: 304, headers: [...headers] });
 }
 
 // The writes whose success shows the resource of their path.
@@ -90,21 +102,20 @@ export class ReplyWriter {
     }
 
     const body = envelope(returns, reply.value);
+    const response = jsonResponse(body, reply.init);
 
-    if (!this.#showsResource(returns, context, reply.init)) {
-      return jsonResponse(body, reply.init);
-    }
-
-    return this.#writeTagged(context, body, withTag(reply.init, shownTag(returns, reply.value, body)));
+    return this.#showsResource(returns, context, reply.init)
+      ? this.#revalidated(context, withTag(response, shownTag(returns, reply.value, body)))
+      : response;
   }
 
   // A client that sends back the tag of what it holds gets a 304 without the body when nothing changed.
-  #writeTagged({ request }: AnyContext, body: string, init: TaggedInit): Response {
-    const { ETag } = init.headers;
+  #revalidated({ request }: AnyContext, response: Response): Response {
+    const tag = String(response.headers.get('ETag'));
 
-    return this.#route.method === 'GET' && matchesWeakly(request.headers.get('If-None-Match'), ETag)
-      ? new Response(null, { status: 304, headers: { ETag } })
-      : jsonResponse(body, init);
+    return this.#route.method === 'GET' && matchesWeakly(request.headers.get('If-None-Match'), tag)
+      ? notModified(response)
+      : response;
   }
 
   // Whether a success shows what a GET of the resource does, so that its tag is the one of the next GET.

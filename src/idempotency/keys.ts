@@ -78,6 +78,19 @@ export class IdempotencyKeys {
     return this.#database.queries.$extendTables<{ idempotency_keys: Row }>();
   }
 
+  /** Throws when the table is missing: a server that starts then stops at once. */
+  async checkTable(): Promise<void> {
+    try {
+      await this.#queries.selectFrom('idempotency_keys').selectAll().limit(1).execute();
+    } catch (cause) {
+      throw new Error(
+        'A route is idempotent, and its table idempotency_keys cannot be read: ' +
+          'run orbel make migration idempotency, then orbel migrate.',
+        { cause },
+      );
+    }
+  }
+
   /** The answer of an attempt: the one that its key already got, or else the one of `work`, which is then kept. */
   async answer(attempt: Attempt, work: () => Promise<Response>): Promise<Response> {
     return (await this.#claim(attempt)) ?? this.#keep(attempt, work);

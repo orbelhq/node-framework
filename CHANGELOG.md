@@ -5,6 +5,28 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `orbel make migration idempotency` writes the migration of the table `idempotency_keys` for the database of
+  `DATABASE_URL`. An API whose route is idempotent does not start without this table, and says which command to run.
+- An error that nobody caught, `uncaughtException` or `unhandledRejection`, is a line of the log. The server then stops as
+  it does on a signal, once the requests in flight are answered, and the process exits with the code 1.
+
+### Changed
+
+- **Breaking:** a write without `.precondition()` answers `412` to an `If-None-Match` too: a `PUT` with
+  `If-None-Match: *` wrote over the resource that it asked to leave alone.
+- **Breaking:** `project()` of `@orbel/framework/eslint` refuses a relative path that is not written the shortest way, such
+  as `./../http/response.ts`, which passed the rules of the layers. It refuses `globalThis` in the folder `domain`, and in
+  every file what `globalThis.fetch` hides.
+- **Breaking:** a `DatabaseDriver` of the project gives `columns.longText`, the type of a text beyond 64 KB.
+
+### Fixed
+
+- A `304` has the headers that the handler gives with its value, such as `Cache-Control`, `Vary`, `Expires` and
+  `Content-Location` (RFC 9110 §15.4.5). It had its `ETag` alone, so a cache lost how long to keep the response.
+- An `etag` that a handler writes in lower case replaces the one of Orbel, no longer beside it.
+
 ## [0.1.0-alpha.5] - 2026-12-23
 
 ### Added

@@ -1,6 +1,6 @@
 import { once } from 'node:events';
-import { setImmediate } from 'node:timers/promises';
-import { expect, test } from 'bun:test';
+import { setImmediate, setTimeout } from 'node:timers/promises';
+import { afterEach, expect, mock, spyOn, test } from 'bun:test';
 
 import { type Config, createConfig, Logger } from '../../src/config/index.ts';
 import { App } from '../../src/http/index.ts';
@@ -74,6 +74,27 @@ test('a request that never finishes is cut after the time to stop', async () => 
   await shutdown(server, 10);
 
   expect(await answer).toBe('cut');
+});
+
+test('an error that nobody caught lets a request in flight finish, then the process exits with 1', async () => {
+  const lines: string[] = [];
+  const held = Promise.withResolvers<Response>();
+  const app = newApp(lines).version(2, () => [route.get('/held').handle(() => held.promise)]);
+  const exit = spyOn(process, 'exit').mockReturnValue(undefined as never);
+  const stopped = await started(run(app));
+  const answer = fetch(`${urlIn(lines)}/v2/held`);
+
+  await setTimeout(50);
+  process.emit('unhandledRejection', new Error('nobody waits'), Promise.resolve());
+  held.resolve(new Response('done'));
+  await stopped();
+
+  expect([await (await answer).text(), exit.mock.calls]).toEqual(['done', [[1]]]);
+  expect(JSON.parse(String(lines[1]))).toMatchObject({ level: 'error', error: { message: 'nobody waits' } });
+});
+
+afterEach(() => {
+  mock.restore();
 });
 
 test('a port already taken is an error of the start', async () => {

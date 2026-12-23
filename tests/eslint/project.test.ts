@@ -98,6 +98,37 @@ test.each([
   expect(await rulesOf(importing(path, name), file)).toEqual(['no-restricted-imports']);
 });
 
+// The healthy paths above pass: a detour is refused in every layer, however it is written.
+test.each([
+  ['src/orders/domain/order.ts', './../http/response.ts'],
+  ['src/orders/domain/order.ts', './/../http/response.ts'],
+  ['src/orders/domain/order.ts', './lines/../../http/response.ts'],
+  ['src/orders/application/place-order.ts', './../infrastructure/sql-orders.ts'],
+  ['src/orders/infrastructure/sql-orders.ts', '.././http/response.ts'],
+  ['src/orders/http/controller.ts', '../http/../infrastructure/sql-orders.ts'],
+  ['src/users/service.ts', './../users/response.ts'],
+  ['src/users/service.ts', '././response.ts'],
+  ['bootstrap/routes.ts', './../src/users/service.ts'],
+])('%s never hides where %s goes', async (file, path) => {
+  expect(await rulesOf(importing(path, 'hidden'), file)).toContain('no-restricted-imports');
+});
+
+test.each(["globalThis.fetch('/')", "globalThis['fetch']('/')", 'global.process', 'globalThis'])(
+  'a pure domain never uses %s',
+  async (code) => {
+    expect(await rulesOf(`export const hidden = (): unknown => ${code};`, 'src/orders/domain/order.ts')).toContain(
+      'no-restricted-globals',
+    );
+  },
+);
+
+test('the global object gives no layer what its name does not', async () => {
+  const code = 'export const answer = () => new globalThis.Response();';
+
+  expect(await rulesOf(code, 'src/users/service.ts')).toEqual(['no-restricted-globals']);
+  expect(await rulesOf(code, 'src/users/controller.ts')).toEqual([]);
+});
+
 test('only the routes and the controller know the types of HTTP', async () => {
   const code = 'export const answer = () => new Response();';
 

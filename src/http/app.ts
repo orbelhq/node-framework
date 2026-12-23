@@ -3,7 +3,6 @@ import type { z } from 'zod';
 import { Cache, type SessionStore } from '../cache/index.ts';
 import type { Config } from '../config/index.ts';
 import { Database, type DatabaseDriver } from '../database/index.ts';
-import { docsPage, docsScript } from '../docs/index.ts';
 import { Uploads } from '../files/index.ts';
 import { IdempotencyKeys } from '../idempotency/index.ts';
 import { type McpServer, RouteTools } from '../mcp/index.ts';
@@ -25,12 +24,13 @@ import { type Seed, Seeder, Storage } from '../store/index.ts';
 import type { JsonSchema } from '../validation/index.ts';
 import { chain, Link } from './chain.ts';
 import { compress } from './compress.ts';
+import { entryPointsOf } from './entry.ts';
 import { answerError, outageProblem } from './failure.ts';
 import { addDefaultHeaders, logIds, receive } from './headers.ts';
 import { answerMcp, mcpServer } from './mcp.ts';
-import { healthy, isRead, readiness } from './probes.ts';
+import { isRead } from './probes.ts';
 import { type ProblemRule, Problems } from './problems.ts';
-import { answerUnrouted, uncached } from './reply.ts';
+import { answerUnrouted } from './reply.ts';
 import { RouteRunner } from './runner.ts';
 import { checkVersion, type Deprecation, Version, versionedPath } from './version.ts';
 
@@ -44,9 +44,6 @@ interface Endpoint {
   readonly route: Route;
   readonly link: Link<RoutedExchange>;
 }
-
-/** What the framework answers itself, before the middlewares. */
-type EntryPoint = (exchange: Exchange) => Response | Promise<Response>;
 
 /** Gives the routes of a module, for the versions that list it: `export function usersRoutes(app: App): RouteList`. */
 export type Routes = (app: App) => RouteList;
@@ -63,7 +60,7 @@ export class App {
   readonly uploads: Uploads;
   readonly #routes: Route[] = [];
   readonly #tree = new RouteTree<Endpoint>();
-  readonly #entryPoints: ReadonlyMap<string, EntryPoint>;
+  readonly #entryPoints: ReturnType<typeof entryPointsOf>;
   readonly #middlewares: Middleware[] = [];
   readonly #versions = new Map<number, Version>();
   readonly #problems = new Problems();
@@ -86,19 +83,7 @@ export class App {
     this.#sessionStore = this.cache;
     this.uploads = new Uploads(config.uploadPath);
     this.#mcpServer = mcpServer(config, this.#tools);
-    this.#entryPoints = new Map([
-      ['/health', healthy],
-      ['/ready', (exchange) => readiness(config, exchange, this.open.bind(this))],
-      ...(config.debug ? this.#debugEntryPoints() : []),
-    ]);
-  }
-
-  #debugEntryPoints(): readonly (readonly [path: string, read: EntryPoint])[] {
-    return [
-      ['/openapi.json', () => uncached(this.openapi())],
-      ['/docs/client.js', docsScript],
-      ['/docs', () => docsPage({ title: this.config.name, version: this.config.version }, this.#routes)],
-    ];
+    this.#entryPoints = entryPointsOf(this);
   }
 
   /**
@@ -275,9 +260,20 @@ export class App {
       : answerUnrouted(method, [...endpoints.keys()]);
   }
 
-  /** Throws when the database does not answer: a server that starts then stops at once. */
-  open(): Promise<void> {
-    return this.database.ping();
+  get #isIdempotent(): boolean {
+    return this.#routes.some(({ contract }) => contract.idempotent);
+  }
+
+  /**
+   * Throws when the database does not answer, or when a route is idempotent without the table of its keys: a server
+   * that starts then stops at once.
+   */
+  async open(): Promise<void> {
+    await this.database.ping();
+
+    if (this.#isIdempotent) {
+      await this.#keys.checkTable();
+    }
   }
 
   /**
@@ -287,7 +283,7 @@ export class App {
   async prune(): Promise<void> {
     await this.cache.prune();
 
-    if (this.#routes.some(({ contract }) => contract.idempotent)) {
+    if (this.#isIdempotent) {
       await this.#keys.deleteExpired();
     }
   }

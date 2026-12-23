@@ -51,7 +51,7 @@ function toId(id: RowId): RawBuilder<RowId> {
 export const postgres: DatabaseDriver = {
   name: 'postgres',
   schemes: ['postgres', 'postgresql'],
-  columns: { id: 'BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY', time: 'TIMESTAMPTZ', quote: '"' },
+  columns: { id: 'BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY', time: 'TIMESTAMPTZ', longText: 'TEXT', quote: '"' },
   open,
   isConflict: (error) => conflicts.has((error as { readonly code?: unknown }).code),
   outageOf: (error) => outages.get((error as { readonly code?: unknown }).code),

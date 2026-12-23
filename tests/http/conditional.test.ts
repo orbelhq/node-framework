@@ -31,6 +31,8 @@ function book(): never {
   throw new SeatTaken('Seat 7 is taken.');
 }
 
+let writes = 0;
+
 function seats(): RouteList {
   return [
     route
@@ -39,6 +41,9 @@ function seats(): RouteList {
       .handle(() => seat),
     route.put('/seats/{id:int}').returns(User).precondition().handle(replace),
     route.post('/seats/{id:int}/book').handle(book),
+    route.put('/seats/{id:int}/name').handle(() => {
+      writes += 1;
+    }),
   ];
 }
 
@@ -49,6 +54,12 @@ test('the tag of a read lets a change through, whose own tag is the one of the n
     send(app, '/seats/7', { method: 'PUT', headers: { 'If-Match': ifMatch, 'Accept-Version': '4' } });
 
   expect([(await put(tag)).headers.get('ETag'), (await put('"old"')).status]).toEqual([tag, 412]);
+});
+
+test('a PUT that must not write over a resource never runs on a route that does not check it', async () => {
+  const response = await send(newApp(), '/v4/seats/7/name', { method: 'PUT', headers: { 'If-None-Match': '*' } });
+
+  expect([response.status, writes]).toEqual([412, 0]);
 });
 
 test('an error of a domain has the status that the project gives it', async () => {

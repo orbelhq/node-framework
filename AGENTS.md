@@ -116,7 +116,7 @@ says where each one keeps each concept.
   | `mcp`               | The Model Context Protocol, and the routes as tools for AI agents                              |
   | `docs`              | The page that shows the routes to a developer, and sends requests to them                      |
   | `http`              | `App`: a `Request` goes in, a `Response` comes out; input, `ETag`, gzip, errors and versions   |
-  | `server`            | The application behind `node:http`, until a signal stops it                                    |
+  | `server`            | The application behind `node:http`, until a signal or an error stops it                        |
   | `testing`           | A client without a server, and the settings of an API under test                               |
   | `eslint`            | The limits of the code, for this repository and for the projects, and the roles of a domain    |
   | `console`           | The command `orbel` of a project: it describes, checks, serves and writes the API              |

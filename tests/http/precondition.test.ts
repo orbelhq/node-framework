@@ -22,6 +22,15 @@ test('a write that checks no If-Match refuses it, and a GET ignores it', () => {
   expect([read('GET', {}, '"3"'), read('PUT', {})]).toEqual([undefined, undefined]);
 });
 
+test('a write that checks nothing refuses If-None-Match too, which asks not to write over a resource', () => {
+  const request = new Request('http://localhost/', { method: 'PUT', headers: { 'If-None-Match': '*' } });
+  const readFor = (contract: Route['contract']) => () =>
+    readPrecondition({ method: 'PUT', path: '/users', contract }, request);
+
+  expect(readFor({})).toThrow('This route does not check If-None-Match: send the request without it.');
+  expect(readFor({ precondition: 'optional' })()).toBeDefined();
+});
+
 test('a route that requires If-Match says so without it', () => {
   const contract = { precondition: 'required' } as const;
 

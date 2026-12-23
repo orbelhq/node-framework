@@ -1,10 +1,14 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, test } from 'bun:test';
 import { sql } from 'kysely';
 import { z } from 'zod';
 
+import { writeMigration } from '../../src/database/index.ts';
 import { App } from '../../src/http/index.ts';
 import { RouteRunner } from '../../src/http/runner.ts';
-import { IdempotencyKeys } from '../../src/idempotency/index.ts';
+import { IdempotencyKeys, keysTable } from '../../src/idempotency/index.ts';
 import { created, route, type RouteList } from '../../src/routing/index.ts';
 import { client, testConfig } from '../../src/testing/index.ts';
 
@@ -13,8 +17,10 @@ const Order = z.object({ id: z.int(), name: z.string() });
 async function newApp(): Promise<App> {
   const app = new App(testConfig());
 
-  await sql`CREATE TABLE idempotency_keys (id VARCHAR(64) PRIMARY KEY, fingerprint VARCHAR(64) NOT NULL,
-    owner VARCHAR(32) NOT NULL, response TEXT NOT NULL, expires_at BIGINT NOT NULL)`.execute(app.database.queries);
+  const folder = mkdtempSync(join(tmpdir(), 'orbel-'));
+
+  writeMigration(folder, 'create_idempotency_keys', keysTable(app.database.driver));
+  await app.database.migrate(folder);
   await sql`CREATE TABLE orders (id INTEGER PRIMARY KEY, name TEXT)`.execute(app.database.queries);
 
   return app.routes(ordersRoutes);
@@ -77,6 +83,13 @@ test('the expired keys are deleted when a route is idempotent', async () => {
   expect((await sql`SELECT * FROM idempotency_keys`.execute(app.database.queries)).rows).toEqual([]);
   // Without such a route, the project has no table of keys.
   await new App(testConfig()).prune();
+});
+
+test('an API whose idempotent route has no table does not start', async () => {
+  await (await newApp()).open();
+  await expect(new App(testConfig()).routes(ordersRoutes).open()).rejects.toThrow('orbel make migration idempotency');
+  // Without such a route, it needs no table.
+  await new App(testConfig()).open();
 });
 
 test('a route that is not idempotent reads no key', async () => {

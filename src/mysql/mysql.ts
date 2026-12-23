@@ -38,7 +38,7 @@ function connect(uri: string, settings: PoolSettings): Connection {
 export const mysql: DatabaseDriver = {
   name: 'mysql',
   schemes: ['mysql'],
-  columns: { id: 'BIGINT AUTO_INCREMENT PRIMARY KEY', time: 'DATETIME(3)', quote: '`' },
+  columns: { id: 'BIGINT AUTO_INCREMENT PRIMARY KEY', time: 'DATETIME(3)', longText: 'MEDIUMTEXT', quote: '`' },
   // One statement at a time: a query built from a client by mistake never runs a second one.
   open: (url, maxConnections = 10) => connect(url, { connectionLimit: maxConnections }),
   openForScripts: (url) => connect(url, { multipleStatements: true }),

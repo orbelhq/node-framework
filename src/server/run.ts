@@ -4,6 +4,7 @@ import { type AddressInfo, isIPv6 } from 'node:net';
 
 import type { App } from '../http/index.ts';
 import { createListener, isLoopback } from './listener.ts';
+import { Stop } from './stop.ts';
 
 // The time a client has to send its headers, then its whole request: a slow one cannot hold a connection forever.
 const timeouts = { headersTimeout: 10_000, requestTimeout: 60_000 };
@@ -48,18 +49,6 @@ export async function shutdown(server: Server, timeout = shutdownTimeout): Promi
   clearInterval(sweep);
 }
 
-// A second signal finds no listener: it stops the process at once.
-async function stopSignal(): Promise<void> {
-  const { promise, resolve } = Promise.withResolvers<undefined>();
-  const stop = (): void => {
-    process.off('SIGINT', stop).off('SIGTERM', stop);
-    resolve(undefined);
-  };
-
-  process.on('SIGINT', stop).on('SIGTERM', stop);
-  await promise;
-}
-
 /** Removes what has expired. A failure is a warning: the API still answers. */
 export function prune(app: App): void {
   app.prune().catch((error: unknown) => {
@@ -69,15 +58,22 @@ export function prune(app: App): void {
 
 /**
  * Serves the application until the process gets a SIGINT or a SIGTERM, then lets the requests in flight finish, for
- * up to 10 seconds, and closes the application.
+ * up to 10 seconds, and closes the application. An error that nobody caught is logged and stops the server the same
+ * way, and the process then exits with the code 1: what the error left behind is not known.
  */
 export async function run(app: App): Promise<void> {
   const server = await listen(app);
-
+  const stop = new Stop(app.config.logger);
   const pruning = setInterval(prune, pruneInterval, app);
+  const code = await stop.code;
 
-  await stopSignal();
   clearInterval(pruning);
   await shutdown(server);
+
+  if (code !== 0) {
+    process.exit(code);
+  }
+
   await app.close();
+  stop.release();
 }

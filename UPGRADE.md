@@ -2,6 +2,15 @@
 
 The versions `0.x` may break: each release says here what a project changes. `CHANGELOG.md` lists everything else.
 
+## Unreleased
+
+| Before                                                      | After                                                                                                    |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `If-None-Match` on a write without `.precondition()`        | It answers `412`: declare `.precondition()`, and check it in the handler                                 |
+| `./../http/response.ts`, or `globalThis` in a pure `domain` | `bunx orbel check` refuses it: write the shortest path, and give the domain what it needs as a parameter |
+| The table `idempotency_keys` written by hand                | It still works; `bunx orbel make migration idempotency` writes it for a new project                      |
+| A driver of the project without `columns.longText`          | The type of a text beyond 64 KB, such as `TEXT` or `MEDIUMTEXT`                                          |
+
 ## From 0.1.0-alpha.4 to 0.1.0-alpha.5
 
 `app.storage.transaction(async (stored) => { ... })` becomes `app.storage.transaction(async () => { ... })`: the tables

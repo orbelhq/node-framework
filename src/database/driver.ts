@@ -30,8 +30,16 @@ export interface DatabaseDriver {
   readonly name: string;
   /** How a `DATABASE_URL` of this database starts: `postgres`, before the first colon. */
   readonly schemes: readonly string[];
-  /** The types of columns that each database names its own way, and its quote of a name, to write a migration. */
-  readonly columns: { readonly id: string; readonly time: string; readonly quote: string };
+  /**
+   * The types of columns that each database names its own way, `longText` for a text beyond 64 KB, and its quote of a
+   * name, to write a migration.
+   */
+  readonly columns: {
+    readonly id: string;
+    readonly time: string;
+    readonly longText: string;
+    readonly quote: string;
+  };
   readonly open: (url: string, maxConnections?: number) => Connection;
   /** Opens connections that run several statements at once, when those of `open` refuse to. */
   readonly openForScripts?: (url: string) => Connection;
