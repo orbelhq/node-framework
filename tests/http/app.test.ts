@@ -52,7 +52,7 @@ test('a route answers under the prefix of its version, or with Accept-Version', 
   const chosen = await send(app, '/users/7', { headers: { 'Accept-Version': '1' } });
 
   expect(await direct.json()).toEqual({ data: { id: 7, name: 'Ada' } });
-  expect([chosen.status, chosen.headers.get('Vary')]).toEqual([200, 'Accept-Version']);
+  expect([chosen.status, chosen.headers.get('Vary')]).toEqual([200, 'Accept-Encoding, Accept-Version']);
   expect(app.endpoints.map(({ path }) => path)).toEqual(['/v1/users/{id:int}', '/v1/users', '/v1/broken']);
 });
 

@@ -2,10 +2,14 @@
 // tests/eslint-config.test.ts pins every value: loosening one fails the tests.
 import { defineConfig } from 'eslint/config';
 
-import { limits, runtimeImports, runtimeModules } from './src/eslint/index.ts';
+import { detour, limits, runtimeImports, runtimeModules } from './src/eslint/index.ts';
 
 const facadeMessage = 'Another module is reached through its façade, <module>/index.ts (AGENTS.md, Architecture).';
-const moduleImports = [runtimeModules, { group: ['../*/*', '!../*/index.ts', '../../*'], message: facadeMessage }];
+const moduleImports = [
+  runtimeModules,
+  detour,
+  { group: ['../*/*', '!../*/index.ts', '../../*'], message: facadeMessage },
+];
 const enterModule = { group: ['./*/**', '!./*/index.ts'], message: facadeMessage };
 
 export default defineConfig(

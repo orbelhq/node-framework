@@ -65,13 +65,13 @@ export async function run(app: App): Promise<void> {
   const server = await listen(app);
   const stop = new Stop(app.config.logger);
   const pruning = setInterval(prune, pruneInterval, app);
-  const code = await stop.code;
 
+  await stop.asked();
   clearInterval(pruning);
   await shutdown(server);
 
-  if (code !== 0) {
-    process.exit(code);
+  if (stop.hasFailed) {
+    process.exit(1);
   }
 
   await app.close();

@@ -29,9 +29,13 @@ function listedTags(header: string | null): readonly string[] {
   return (header?.match(/(W\/)?"[^"]*"|\*/g) ?? []).map(resourceTag);
 }
 
-/** Whether `If-None-Match` names the tag. The comparison is weak (RFC 9110 §13.1.2): `W/` does not count. */
+function opaqueTag(tag: string): string {
+  return tag.replace(/^W\//, '');
+}
+
+/** Whether `If-None-Match` names the tag. The comparison is weak (RFC 9110 §13.1.2): `W/` counts on neither side. */
 export function matchesWeakly(header: string | null, tag: string): boolean {
-  return listedTags(header).some((listed) => listed === '*' || listed.replace('W/', '') === tag);
+  return listedTags(header).some((listed) => listed === '*' || opaqueTag(listed) === opaqueTag(tag));
 }
 
 // The comparison of If-Match is strong (RFC 9110 §13.1.1): a weak tag never matches.

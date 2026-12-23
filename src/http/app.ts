@@ -24,7 +24,7 @@ import { type Seed, Seeder, Storage } from '../store/index.ts';
 import type { JsonSchema } from '../validation/index.ts';
 import { chain, Link } from './chain.ts';
 import { compress } from './compress.ts';
-import { entryPointsOf } from './entry.ts';
+import { type EntryPoint, entryPointsOf } from './entry.ts';
 import { answerError, outageProblem } from './failure.ts';
 import { addDefaultHeaders, logIds, receive } from './headers.ts';
 import { answerMcp, mcpServer } from './mcp.ts';
@@ -60,7 +60,7 @@ export class App {
   readonly uploads: Uploads;
   readonly #routes: Route[] = [];
   readonly #tree = new RouteTree<Endpoint>();
-  readonly #entryPoints: ReturnType<typeof entryPointsOf>;
+  readonly #entryPoints: ReadonlyMap<string, EntryPoint>;
   readonly #middlewares: Middleware[] = [];
   readonly #versions = new Map<number, Version>();
   readonly #problems = new Problems();

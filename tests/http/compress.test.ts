@@ -57,9 +57,9 @@ test('a response without a tag gets none', async () => {
 
 test.each([
   ['an image', { 'Content-Type': 'image/png' }, [null, null, '"a"']],
-  ['a short text', { 'Content-Length': '1023' }, [null, null, '"a"']],
+  ['a short text', { 'Content-Length': '1023' }, [null, 'Accept-Encoding', '"a"']],
   ['an encoded text', { 'Content-Encoding': 'br' }, ['br', null, '"a"']],
-])('%s stays as it is', async (_name, more, expected) => {
+])('%s is not compressed', async (_name, more, expected) => {
   const response = new Response(text, { headers: { ...json, ...more } });
 
   expect(encodingOf(await answer({ 'Accept-Encoding': 'gzip' }, response))).toEqual(expected);

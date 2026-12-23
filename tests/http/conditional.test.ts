@@ -56,6 +56,15 @@ test('the tag of a read lets a change through, whose own tag is the one of the n
   expect([(await put(tag)).headers.get('ETag'), (await put('"old"')).status]).toEqual([tag, 412]);
 });
 
+test('a 304 has the Vary of its 200', async () => {
+  const read = (headers: Record<string, string>): Promise<Response> => send(newApp(), '/v4/seats/7', { headers });
+  const fresh = await read({ 'Accept-Encoding': 'gzip' });
+  const known = await read({ 'Accept-Encoding': 'gzip', 'If-None-Match': String(fresh.headers.get('ETag')) });
+
+  expect([fresh.status, known.status]).toEqual([200, 304]);
+  expect(known.headers.get('Vary')).toBe(fresh.headers.get('Vary'));
+});
+
 test('a PUT that must not write over a resource never runs on a route that does not check it', async () => {
   const response = await send(newApp(), '/v4/seats/7/name', { method: 'PUT', headers: { 'If-None-Match': '*' } });
 
