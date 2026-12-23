@@ -5,6 +5,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.6] - 2026-12-23
+
 ### Added
 
 - `orbel make migration idempotency` writes the migration of the table `idempotency_keys` for the database of
@@ -68,7 +70,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - An `etag` that a handler writes in lower case replaces the one of Orbel, no longer beside it, and a weak one
   gets its `304`.
 - A short text response says `Vary: Accept-Encoding` too, as its `304` did.
-- `?limit=` is a parameter left out, not a wrong number.
+- A query parameter without a value, such as `?limit=`, is a parameter left out, not a wrong number or an empty text.
 - `POST /health` and `POST /ready` answer `405` with `Allow`, instead of `404`.
 - A client that leaves before its answer is a line at the debug level, not an error of the server.
 

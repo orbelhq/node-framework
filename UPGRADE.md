@@ -2,7 +2,7 @@
 
 The versions `0.x` may break: each release says here what a project changes. `CHANGELOG.md` lists everything else.
 
-## From 0.1.0-alpha.5 to the next version
+## From 0.1.0-alpha.5 to 0.1.0-alpha.6
 
 | Before                                                                  | After                                                                                     |
 | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
@@ -27,6 +27,13 @@ The versions `0.x` may break: each release says here what a project changes. `CH
   one of them.
 - `orbel check` runs the scripts of `package.json` with `node --run`: they need no Bun, and one that calls `bun` still works where Bun is installed. A script `pretest` or `posttest` does not run. With `--json`, a step has no `exit_code` any more: `passed` says it.
 - The new tests of `orbel make resource` are for `node:test`. To run them, take the scripts of [the skeleton](https://github.com/orbelhq/node/blob/0.x/package.json), and write the tests of `bun:test` again with `node:test` and `node:assert/strict`: `expect(status).toBe(200)` is `assert.equal(status, 200)`.
+- The compiler refuses a value in a `Reply` of `204`, and `.idempotent()` behind an authenticator of the project whose
+  session has no `account`: remove the value, and give this session an `account`. Those of `app.sessions` have one.
+- `app.problems` takes each error once, and a version of an aggregate does not end with `-gzip`: the API does not start, or
+  the answer fails, until this changes.
+- The lint refuses more: a middleware of `bootstrap/middleware/` that uses the storage or a domain, an import that leaves the
+  project, and, in a folder of a layer such as `src/orders/domain/rules/`, what the layer itself may not use.
+- A client sends its body in UTF-8, or without a `charset`: any other one answers `415`.
 - A test that compares a whole problem document has one member more, `instance`.
 
 ## From 0.1.0-alpha.4 to 0.1.0-alpha.5

@@ -14,14 +14,14 @@ follow [Semantic Versioning](https://semver.org); before 1.0, a minor version ma
 
 ## The tags on npm
 
-`bun add @orbel/framework` installs the tag `latest`. Until a first stable version exists, the workflow gives `latest` to
+`npm install @orbel/framework` installs the tag `latest`. Until a first stable version exists, the workflow gives `latest` to
 each pre-release, and `next` stays on the last one that had it. From the first stable version, a pre-release gets `next`,
 and `latest` stays on the last stable version.
 
 The workflow only publishes: an owner of the package moves a tag by hand.
 
 ```bash
-npm dist-tag add @orbel/framework@0.1.0-alpha.5 latest
+npm dist-tag add @orbel/framework@0.1.0-alpha.6 latest
 npm dist-tag rm @orbel/framework next
 ```
 

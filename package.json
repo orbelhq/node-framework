@@ -1,6 +1,6 @@
 {
   "name": "@orbel/framework",
-  "version": "0.1.0-alpha.5",
+  "version": "0.1.0-alpha.6",
   "private": true,
   "description": "The Orbel framework core for Node.js and TypeScript: an API-first framework for JSON APIs, organised by business domain.",
   "license": "MIT",
