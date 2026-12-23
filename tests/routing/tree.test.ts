@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test';
 
+import type { Method } from '../../src/routing/route.ts';
 import { type Endpoint, readParams, RouteTree } from '../../src/routing/tree.ts';
 
-const paths = ['/tags/{slug}', '/tags/{id}', '/tags/me', '/tags/{slug}/posts', '/a/b/c'];
+const paths = ['/tags/{slug}', '/tags/me', '/tags/{slug}/posts', '/users/{id:int}', '/keys/{key:uuid}', '/a/b/c'];
 
 function find(path: string): unknown {
   const tree = new RouteTree<string>();
@@ -16,27 +17,43 @@ function find(path: string): unknown {
   return Array.from(endpoints.values(), (endpoint) => [endpoint.target, readParams(endpoint, parts)])[0];
 }
 
-test('a fixed segment wins over an integer, and an integer over a text', () => {
-  expect(['/tags/me', '/tags/42', '/tags/node'].map(find)).toEqual([
+test('a fixed segment wins over a parameter', () => {
+  expect(['/tags/me', '/tags/42'].map(find)).toEqual([
     ['/tags/me', {}],
-    ['/tags/{id}', { id: 42 }],
-    ['/tags/{slug}', { slug: 'node' }],
+    ['/tags/{slug}', { slug: '42' }],
   ]);
 });
 
-test('a segment that leads nowhere gives way to the next one', () => {
-  expect([find('/tags/me/posts'), find('/tags/42/posts')]).toEqual([
-    ['/tags/{slug}/posts', { slug: 'me' }],
-    ['/tags/{slug}/posts', { slug: '42' }],
+test('a segment that leads nowhere gives way to the parameter', () => {
+  expect(find('/tags/me/posts')).toEqual(['/tags/{slug}/posts', { slug: 'me' }]);
+});
+
+test('an integer is a number, and has one writing', () => {
+  expect([find('/users/7'), find('/users/0')]).toEqual([
+    ['/users/{id:int}', { id: 7 }],
+    ['/users/{id:int}', { id: 0 }],
   ]);
 });
 
-test('an integer that JavaScript cannot hold is a text, never another id', () => {
-  expect(find('/tags/9007199254740993')).toEqual(['/tags/{slug}', { slug: '9007199254740993' }]);
+test.each(['007', '-1', '1.5', 'x', '9007199254740993'])('%s is no integer of a path', (id) => {
+  expect(find(`/users/${id}`)).toBeUndefined();
 });
+
+test('a UUID is a text of its form', () => {
+  const key = '0b0e7c1e-52b1-4a50-9d0e-0c5d5c9f0a01';
+
+  expect([find(`/keys/${key}`), find('/keys/none')]).toEqual([['/keys/{key:uuid}', { key }], undefined]);
+});
+
+test.each(['..%2Fetc', '%2E%2E', '.', 'a%5Cb', 'a%00'])(
+  'the text %s would leave its segment, and matches nothing',
+  (text) => {
+    expect(find(`/tags/${text}`)).toBeUndefined();
+  },
+);
 
 test('a text is decoded once the path is cut', () => {
-  expect(find('/tags/a%2Fb%20c')).toEqual(['/tags/{slug}', { slug: 'a/b c' }]);
+  expect(find('/tags/a%25%20c')).toEqual(['/tags/{slug}', { slug: 'a% c' }]);
 });
 
 test.each(['/tags', '/tags/', '/tags//posts', '/a/b', '/a/b/c/d', '/tags/%E0%A4%A', '/'])('%s has no route', (path) => {
@@ -45,14 +62,15 @@ test.each(['/tags', '/tags/', '/tags//posts', '/a/b', '/a/b/c/d', '/tags/%E0%A4%
 
 test('the methods of a path share its place, and a route is declared once', () => {
   const tree = new RouteTree<string>();
-
-  tree.add({ method: 'GET', path: '/users/{id}' }, 'show');
-  tree.add({ method: 'DELETE', path: '/users/{user_id}' }, 'remove');
-
-  const again = (): void => {
-    tree.add({ method: 'GET', path: '/users/{other_id}' }, 'again');
+  const add = (method: Method, path: string) => (): void => {
+    tree.add({ method, path }, method);
   };
 
+  add('GET', '/users/{id:int}')();
+  add('DELETE', '/users/{id:int}')();
+
   expect([...(tree.match('/users/1')?.endpoints.keys() ?? [])]).toEqual(['GET', 'DELETE']);
-  expect(again).toThrow('GET /users/{other_id} is declared twice.');
+  expect(add('GET', '/users/{id:int}')).toThrow('GET /users/{id:int} is declared twice.');
+  expect(add('GET', '/users/{user_id:int}/posts')).toThrow('user_id (int) is id (int) in another path');
+  expect(add('GET', '/users/{id}/posts')).toThrow('id (text) is id (int) in another path');
 });

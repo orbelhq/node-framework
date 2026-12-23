@@ -23,15 +23,15 @@ test('an empty body is an empty object, with a type or without one', async () =>
 });
 
 test.each([
-  ['a form', '{}', 'application/x-www-form-urlencoded', 415],
-  ['an empty form', '', 'text/plain', 415],
-  ['a body without a type', '{}', undefined, 415],
-  ['a type that only looks like JSON', '{}', 'application/jsonp', 415],
-  ['a body cut short', '{"name":', 'application/json', 400],
-  ['a body that is not UTF-8', new Uint8Array([0x22, 0xff, 0x22]), 'application/json', 400],
-  ['a body beyond 1 MB', `"${'a'.repeat(1 << 20)}"`, 'application/json', 413],
-])('%s is refused', async (_case, body, type, status) => {
-  await expect(readJson(post(body, type))).rejects.toMatchObject({ status });
+  ['a form', post('{}', 'application/x-www-form-urlencoded'), 415],
+  ['an empty form', post('', 'text/plain'), 415],
+  ['a body without a type', post('{}'), 415],
+  ['a type that only looks like JSON', post('{}', 'application/jsonp'), 415],
+  ['a body cut short', post('{"name":', 'application/json'), 400],
+  ['a body that is not UTF-8', post(new Uint8Array([0x22, 0xff, 0x22]), 'application/json'), 400],
+  ['a body beyond 1 MB', post(`"${'a'.repeat(1 << 20)}"`, 'application/json'), 413],
+])('%s is refused', async (_case, request, status) => {
+  await expect(readJson(request)).rejects.toMatchObject({ status });
 });
 
 test('a body of exactly 1 MB is read', async () => {

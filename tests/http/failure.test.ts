@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 
 import { createConfig, Logger } from '../../src/config/index.ts';
+import { NotFoundError, RefusedError } from '../../src/domain/index.ts';
 import { ConflictError, MissingRowError, TakenError } from '../../src/store/index.ts';
 import { Problem } from '../../src/problem/index.ts';
 import { answerError, invalid } from '../../src/http/failure.ts';
@@ -23,12 +24,16 @@ test('an invalid input names each field', () => {
   });
 });
 
-test.each([
+const refusals: readonly (readonly [Error, object])[] = [
   [new Problem(409, 'Paid.'), { status: 409, detail: 'Paid.' }],
   [new MissingRowError('users', 4), { status: 404, detail: 'Nothing in users has the id 4.' }],
   [new TakenError('email'), { status: 422, errors: { email: ['The email field is already taken.'] } }],
+  [new RefusedError('Already paid.'), { status: 409, detail: 'Already paid.' }],
+  [new NotFoundError('No such seat.'), { status: 404, detail: 'No such seat.' }],
   [new ConflictError(new Error('users_email_key')), { status: 409 }],
-])('an error for the client is answered and not logged: %p', async (error, document) => {
+];
+
+test.each(refusals)('an error for the client is answered and not logged: %p', async (error, document) => {
   const { body, log } = await answer(error);
 
   expect(body).toMatchObject(document);

@@ -1,6 +1,7 @@
 import { once } from 'node:events';
 import { type AddressInfo, createServer, type Socket } from 'node:net';
 import { setTimeout } from 'node:timers/promises';
+import { DummyDriver, Kysely } from 'kysely';
 import { expect, test } from 'bun:test';
 
 import { Database } from '../../src/database/index.ts';
@@ -29,8 +30,8 @@ test('an id is read as a large integer', () => {
   expect(postgres.toTime('2026-12-22T10:00:00.000Z')).toBe('2026-12-22T10:00:00.000Z');
 });
 
-test('a constraint is a conflict', () => {
-  expect(['23505', '23503', '42P01', undefined].map((code) => postgres.isConflict({ code }))).toEqual([
+test('a unique value and a foreign key are conflicts, and a missing value is a bug', () => {
+  expect(['23505', '23503', '23502', undefined].map((code) => postgres.isConflict({ code }))).toEqual([
     true,
     true,
     false,
@@ -93,4 +94,20 @@ test('a date stays a text, and a connection that the server cuts while it waits 
   // The time that the pool needs to see it.
   await setTimeout(50);
   expect([await queries.selectNoFrom([]).execute(), sockets.length]).toEqual([[row], 2]);
+});
+
+test('a row is held until the transaction ends', async () => {
+  const texts: string[] = [];
+  const queries = new Kysely<Record<string, Record<string, unknown>>>({
+    dialect: Object.assign(postgres.open('postgres://127.0.0.1:1/shop').dialect, {
+      createDriver: () => new DummyDriver(),
+    }),
+    log: ({ query }) => {
+      texts.push(query.sql);
+    },
+  });
+
+  await postgres.lock(queries, 'users', 7);
+
+  expect(texts).toEqual(['select "id" from "users" where "id" = cast($1 as bigint) for update']);
 });

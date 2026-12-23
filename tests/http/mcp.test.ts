@@ -26,17 +26,12 @@ test('a message is answered in JSON, and a notification without a body', async (
   expect([note.status, await note.text()]).toEqual([202, '']);
 });
 
-test.each([
-  ['a GET', { method: 'GET' }, undefined, 405],
-  ['a text', { body: '{}' }, undefined, 415],
-  [
-    'a version that no one speaks',
-    { headers: { ...json, 'MCP-Protocol-Version': '1999-01-01' }, body: '{}' },
-    undefined,
-    400,
-  ],
-  ['a page of another site', { headers: json, body: '{}' }, 'https://evil.example', 403],
-  ['a page without a site', { headers: json, body: '{}' }, 'null', 403],
-])('%s is refused', async (_case, init, origin, status) => {
+test.each<[string, RequestInit & { origin?: string }, number]>([
+  ['a GET', { method: 'GET' }, 405],
+  ['a text', { body: '{}' }, 415],
+  ['a version that no one speaks', { headers: { ...json, 'MCP-Protocol-Version': '1999-01-01' }, body: '{}' }, 400],
+  ['a page of another site', { headers: json, body: '{}', origin: 'https://evil.example' }, 403],
+  ['a page without a site', { headers: json, body: '{}', origin: 'null' }, 403],
+])('%s is refused', async (_case, { origin, ...init }, status) => {
   await expect(send(init, origin)).rejects.toMatchObject({ status });
 });

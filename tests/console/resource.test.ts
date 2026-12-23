@@ -1,8 +1,10 @@
 import { expect, test } from 'bun:test';
 
+import { mysql } from '../../src/mysql/index.ts';
+import { postgres } from '../../src/postgres/index.ts';
 import { parseFields } from '../../src/console/fields.ts';
 import { namesOf } from '../../src/console/names.ts';
-import { register, resourceFiles } from '../../src/console/resource.ts';
+import { migrationOf, register, resourceFiles } from '../../src/console/resource.ts';
 
 const fields = parseFields(['name:string', 'price:number', 'code:string']);
 const resource = { names: namesOf('ProductLine'), fields, version: 1 };
@@ -13,59 +15,66 @@ const api = `import {
   App,
   type Config,
 } from '@orbel/framework';
-import { usersRoutes } from '#users';
+import { usersRoutes } from '../src/users/routes.ts';
 
 const v1 = [usersRoutes];
 
 export function api(config: Config): App {
-  const app = new App(config);
-
-  app.version(1, ...v1);
-
-  return app;
+  return new App(config).version(1, ...v1).seeds(seedUsers);
 }
 `;
 
 test('the params and the model hold the fields', () => {
-  const params = String(files.get(`${folder}/application/params.ts`));
+  const params = String(files.get(`${folder}/params.ts`));
 
   expect(params).toStartWith("import { z } from 'zod';");
   expect(params).toContain(
     '  name: z.string().min(1).max(255),\n  price: z.number(),\n  code: z.string().min(1).max(255),\n',
   );
-  expect(files.get(`${folder}/domain/product-line.ts`)).toContain(
+  expect(files.get(`${folder}/product-line.ts`)).toContain(
     'const ProductLine = z.object({\n  id: z.int(),\n  name: z.string(),\n  price: z.number(),',
   );
 });
 
-test('each file of the module has its test at the same path of tests/unit', () => {
-  const written = [...files.keys()];
-  const sources = written.filter((path) => path.startsWith('src/'));
-  const tests = sources.map((path) => path.replace(/^src/, 'tests/unit').replace(/ts$/, 'test.ts'));
+test('a domain is a flat folder, with a file for each role and one test of its routes', () => {
+  expect([...files.keys()]).toEqual([
+    `${folder}/routes.ts`,
+    `${folder}/controller.ts`,
+    `${folder}/params.ts`,
+    `${folder}/response.ts`,
+    `${folder}/service.ts`,
+    `${folder}/product-line.ts`,
+    'tests/feature/product-lines.test.ts',
+  ]);
+});
 
-  expect(written.filter((path) => path.startsWith('tests/unit/')).sort()).toEqual(tests.sort());
-  expect(files.get('tests/unit/product-lines/domain/product-line.test.ts')).toContain(
-    "from '../../../../src/product-lines/domain/product-line.ts';",
+test('the table is created in the SQL of the database', () => {
+  const timed = { ...resource, fields: parseFields(['name:string', 'sold_at:datetime']) };
+
+  expect(migrationOf(timed, postgres)).toContain(
+    `CREATE TABLE product_lines (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  "name" VARCHAR(255) NOT NULL,
+  "sold_at" TIMESTAMPTZ NOT NULL
+);`,
   );
+  expect(migrationOf(timed, mysql)).toContain('  `sold_at` DATETIME(3) NOT NULL\n');
 });
 
 test('every name is filled in, in every file', () => {
   const written = [...files].flat().join('\n');
 
-  expect(files.size).toBe(17);
   expect(written).not.toMatch(/\{\{|\}\}|undefined/);
-  expect(written).toContain("'/product-lines/{id}'");
+  expect(written).toContain("'/product-lines/{id:int}'");
 });
 
 test('a resource is imported after the others, and listed after them in its version', () => {
   const written = api
-    .replace("'#users';\n", "'#users';\nimport { productLinesRoutes } from '#product-lines';\n")
+    .replace("users/routes.ts';\n", "$&import { productLinesRoutes } from '../src/product-lines/routes.ts';\n")
     .replace('[usersRoutes]', '[usersRoutes\n, productLinesRoutes]');
 
   expect(register(api, resource)).toBe(written);
-  expect(files.get(`${folder}/interface/routes.ts`)).toContain(
-    'export function productLinesRoutes(router: Router, app: App)',
-  );
+  expect(files.get(`${folder}/routes.ts`)).toContain('export function productLinesRoutes(app: App): RouteList');
 });
 
 test('a resource of a version that the API does not have adds the version', () => {
@@ -73,5 +82,5 @@ test('a resource of a version that the API does not have adds the version', () =
 
   expect(written).toContain('const v1 = [usersRoutes];\n');
   expect(written).toContain('const v2 = [productLinesRoutes];\n');
-  expect(written).toContain('app.version(1, ...v1);\n  app.version(2, ...v2);\n');
+  expect(written).toContain('new App(config).version(1, ...v1)\n    .version(2, ...v2).seeds(');
 });

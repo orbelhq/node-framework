@@ -15,7 +15,7 @@ const guarded: Authenticator<unknown> = {
 const routes: readonly Omit<Route, 'handle'>[] = [
   { method: 'GET', path: '/v1/users/{slug}', contract: { mcp: true } },
   { method: 'GET', path: '/v1/users/secret', contract: {} },
-  { method: 'DELETE', path: '/v1/users/{id}', contract: { mcp: true, session: guarded } },
+  { method: 'DELETE', path: '/v1/accounts/{id:int}', contract: { mcp: true, session: guarded } },
 ];
 
 function newTools(send: () => Response): RouteTools {
@@ -38,8 +38,13 @@ function exchangeWith(headers: Record<string, string> = {}): Exchange {
   return { request, url: new URL(request.url), id: 'a', address: '' };
 }
 
-async function resultOf(server: McpServer<Exchange>, method: string, params: object = {}, exchange = exchangeWith()) {
-  return server.answer({ jsonrpc: '2.0', id: 1, method, params }, exchange);
+async function resultOf(server: McpServer<Exchange>, method: string, params: object = {}) {
+  return server.answer({ jsonrpc: '2.0', id: 1, method, params }, exchangeWith());
+}
+
+/** The tools that a client who sends an Authorization header sees. */
+async function listedFor(server: McpServer<Exchange>, authorization: string) {
+  return server.answer({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, exchangeWith({ Authorization: authorization }));
 }
 
 function textResult(text: string, isError: boolean): object {
@@ -50,10 +55,7 @@ test('a client sees the tools that it may call', async () => {
   const open = { name: 'get_v1_users_slug' };
 
   expect(await resultOf(newServer(), 'tools/list')).toHaveProperty('result.tools', [expect.objectContaining(open)]);
-  expect(await resultOf(newServer(), 'tools/list', {}, exchangeWith({ Authorization: 'a' }))).toHaveProperty(
-    'result.tools.length',
-    2,
-  );
+  expect(await listedFor(newServer(), 'a')).toHaveProperty('result.tools.length', 2);
 });
 
 test('a call answers the text of its route, errors included', async () => {
@@ -68,14 +70,13 @@ test('a call answers the text of its route, errors included', async () => {
 
 test('a call never reaches another route than the one of its tool', async () => {
   const send = mock(() => new Response());
-  const calls = [{ slug: 'secret' }, { slug: '..' }, { slug: '7' }, undefined].map((given) =>
+  const calls = [{ slug: 'secret' }, { slug: '..' }, undefined].map((given) =>
     resultOf(newServer(send), 'tools/call', { name: 'get_v1_users_slug', arguments: given }),
   );
 
   expect(await Promise.all(calls)).toMatchObject([
     textResult('These arguments lead to another route.', true),
     textResult('The argument slug must be a text, and no dots alone.', true),
-    textResult('These arguments lead to another route.', true),
     textResult('The argument slug must be a text, and no dots alone.', true),
   ]);
   expect(send).not.toHaveBeenCalled();
@@ -113,7 +114,7 @@ test('two routes of the same tool name are refused', () => {
 });
 
 test('a store of sessions that fails is an error, not a tool that is missing', async () => {
-  const listed = resultOf(newServer(), 'tools/list', {}, exchangeWith({ Authorization: 'broken' }));
+  const listed = listedFor(newServer(), 'broken');
 
   await expect(listed).rejects.toThrow('no disk');
 });

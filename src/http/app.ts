@@ -2,7 +2,7 @@ import type { z } from 'zod';
 
 import { Cache } from '../cache/index.ts';
 import type { Config } from '../config/index.ts';
-import type { Database, DatabaseDriver } from '../database/index.ts';
+import { Database, type DatabaseDriver } from '../database/index.ts';
 import { docsPage, docsScript } from '../docs/index.ts';
 import { Uploads } from '../files/index.ts';
 import { McpServer, RouteTools } from '../mcp/index.ts';
@@ -11,15 +11,16 @@ import { Problem } from '../problem/index.ts';
 import {
   type AnyContext,
   type Exchange,
+  flatten,
   type Match,
   type Middleware,
   readParams,
   type Route,
-  Router,
+  type RouteList,
   RouteTree,
 } from '../routing/index.ts';
 import { Sessions } from '../sessions/index.ts';
-import { type Seed, Seeder, type Storage } from '../store/index.ts';
+import { type Seed, Seeder, Storage } from '../store/index.ts';
 import type { JsonSchema } from '../validation/index.ts';
 import { chain, Link } from './chain.ts';
 import { compress } from './compress.ts';
@@ -27,8 +28,8 @@ import { ContextReader } from './context.ts';
 import { answerError } from './failure.ts';
 import { addDefaultHeaders, requestId } from './headers.ts';
 import { answerMcp } from './mcp.ts';
-import { jsonResponse, toResponse } from './reply.ts';
-import { databaseOf, storageOf } from './storage.ts';
+import { healthy, readiness } from './probes.ts';
+import { toResponse, uncached } from './reply.ts';
 import { type Deprecation, Version, versionedPath } from './version.ts';
 
 /** A request whose route is found. */
@@ -38,53 +39,50 @@ interface RoutedExchange extends Exchange {
 
 type RouteLink = Link<RoutedExchange>;
 
-/** Declares the routes of a module in the version that lists it. */
-export type Routes = (router: Router, app: App) => void;
+/** What the framework answers itself, before the middlewares. */
+type EntryPoint = (exchange: Exchange) => Response | Promise<Response>;
+
+/** Gives the routes of a module, for the versions that list it: `export function usersRoutes(app: App): RouteList`. */
+export type Routes = (app: App) => RouteList;
 
 /** An API: its settings, its tables, its cache, its uploads and its routes. Everything hangs off it. */
 export class App {
   readonly config: Config;
+  /** The database of `DATABASE_URL`, for its migrations and the queries of the project. */
+  readonly database: Database;
   /** The tables of the models: `app.storage.table('users', User)`. */
   readonly storage: Storage;
   readonly cache: Cache;
   /** The files that the clients sent: `app.uploads.store(body.photo, 'avatars')`. */
   readonly uploads: Uploads;
-  readonly #database: Database | undefined;
   readonly #routes: Route[] = [];
   readonly #tree = new RouteTree<RouteLink>();
-  readonly #entryPoints: ReadonlyMap<string, () => Response>;
+  readonly #entryPoints: ReadonlyMap<string, EntryPoint>;
   readonly #middlewares: Middleware[] = [];
   readonly #versions = new Map<number, Version>();
   readonly #seeds: Seed[] = [];
-  readonly #tools = new RouteTools((exchange) => this.#entry.answer(exchange));
-  readonly #mcpEntry: Link<Exchange>;
-  #entry: Link<Exchange>;
+  readonly #tools = new RouteTools((exchange) => this.#dispatcher.answer(exchange));
+  readonly #dispatcher = this.#link((exchange) => this.#dispatch(exchange));
+  readonly #receiver = this.#link((exchange) => this.#answer(exchange));
+  readonly #mcpServer: McpServer<Exchange>;
+  #entry = this.#dispatcher;
 
   /** Builds an API with its settings, and the drivers of the databases it uses besides SQLite. */
   constructor(config: Config, drivers: readonly DatabaseDriver[] = []) {
     this.config = config;
-    this.#database = databaseOf(config, drivers);
-    this.storage = storageOf(config, this.#database);
+    this.database = new Database(config.databaseUrl, drivers);
+    this.storage = new Storage(this.database);
     this.cache = new Cache(config.cachePath);
     this.uploads = new Uploads(config.uploadPath);
-    this.#entry = this.#link((exchange) => this.#dispatch(exchange));
-    this.#mcpEntry = this.#mcpLink();
+    this.#mcpServer = new McpServer({ name: config.name, version: config.version }, this.#tools);
     this.#entryPoints = new Map([
-      ['/health', () => uncached({ data: { status: 'ok' } })],
+      ['/health', healthy],
+      ['/ready', (exchange) => readiness(config, exchange, this.open.bind(this))],
       ...(config.debug ? this.#debugEntryPoints() : []),
     ]);
   }
 
-  /** The SQL database of `DATABASE_URL`, for the queries of the project. Throws without one. */
-  get database(): Database {
-    if (this.#database === undefined) {
-      throw new TypeError('This API has no database: set DATABASE_URL, such as sqlite:storage/database.sqlite.');
-    }
-
-    return this.#database;
-  }
-
-  #debugEntryPoints(): readonly (readonly [path: string, read: () => Response])[] {
+  #debugEntryPoints(): readonly (readonly [path: string, read: EntryPoint])[] {
     return [
       ['/openapi.json', () => uncached(this.openapi())],
       ['/docs/client.js', docsScript],
@@ -108,34 +106,31 @@ export class App {
   }
 
   /** Runs the middlewares around every route, the first one outermost. */
-  use(...middlewares: readonly Middleware[]): void {
+  use(...middlewares: readonly Middleware[]): this {
     this.#middlewares.push(...middlewares);
-    this.#entry = chain(
-      this.#middlewares,
-      this.#link((exchange) => this.#dispatch(exchange)),
-    );
+    this.#entry = chain(this.#middlewares, this.#dispatcher);
+
+    return this;
   }
 
   /**
-   * Declares the routes of a version, served under its prefix, `/v1`, with a function for each module:
+   * Serves the routes of a version under its prefix, `/v1`, with a function for each module:
    * `app.version(1, usersRoutes, productsRoutes)`.
    */
-  version(number: number, ...modules: readonly Routes[]): void {
-    if (this.#versions.has(number)) {
-      throw new TypeError(`The version ${String(number)} is declared twice.`);
-    }
+  version(number: number, ...modules: readonly Routes[]): this {
+    checkVersion(number, this.#versions);
 
     const version = new Version();
-    const router = new Router(`/v${String(number)}` as '', { add: this.#add.bind(this), use: [version.announce] });
+    const routes = modules.map((routesOf) => routesOf(this));
 
     this.#versions.set(number, version);
-    modules.forEach((declare) => {
-      declare(router, this);
-    });
+    flatten(routes, `/v${String(number)}`, [version.announce]).forEach(this.#add.bind(this));
+
+    return this;
   }
 
   /** Announces the end of a version on its responses: `app.deprecate(1, { since: new Date('2026-12-20') })`. */
-  deprecate(number: number, deprecation: Deprecation): void {
+  deprecate(number: number, deprecation: Deprecation): this {
     const version = this.#versions.get(number);
 
     if (version === undefined) {
@@ -143,11 +138,15 @@ export class App {
     }
 
     version.deprecate(deprecation);
+
+    return this;
   }
 
   /** Adds the seeds of the modules, that `orbel db seed` runs in order. */
-  addSeeds(...seeds: readonly Seed[]): void {
+  seeds(...seeds: readonly Seed[]): this {
     this.#seeds.push(...seeds);
+
+    return this;
   }
 
   /** Runs the seeds, and gives how many rows each table received. It stops at the first row refused. */
@@ -172,15 +171,8 @@ export class App {
     this.#tools.add(route);
   }
 
-  #mcpLink(): Link<Exchange> {
-    const { name, version } = this.config;
-    const server = new McpServer({ name, version }, this.#tools);
-
-    return this.#link((exchange) => answerMcp(server, exchange));
-  }
-
   #link<E extends Exchange>(run: (exchange: E) => Response | Promise<Response>): Link<E> {
-    return new Link(run, answerError.bind(undefined, this.config));
+    return new Link(run, (exchange, error) => answerError(this.config, exchange, error));
   }
 
   /** The OpenAPI 3.1 document of the routes. */
@@ -192,7 +184,7 @@ export class App {
   async fetch(request: Request, peer = '127.0.0.1'): Promise<Response> {
     const started = performance.now();
     const exchange = this.#receive(request, peer);
-    const response = await compress(request, await this.#answer(exchange));
+    const response = await compress(request, await this.#receiver.answer(exchange));
     const { url, id } = exchange;
 
     addDefaultHeaders(exchange, response);
@@ -218,20 +210,22 @@ export class App {
     const { request, url } = exchange;
     const read = isRead(request) ? this.#entryPoints.get(url.pathname) : undefined;
 
-    return read === undefined ? this.#entryOf(url).answer(exchange) : read();
+    return read === undefined ? this.#entry.answer(exchange) : read(exchange);
   }
 
-  // The middlewares run around each call of a tool, as around its route, and not a second time around the message.
-  #entryOf({ pathname }: URL): Link<Exchange> {
-    return pathname === '/mcp' && this.#tools.isOpen ? this.#mcpEntry : this.#entry;
-  }
-
+  // The middlewares of the application ran around the message: a call of a tool then goes straight to its route.
   #dispatch(exchange: Exchange): Response | Promise<Response> {
-    const path = versionedPath(exchange.request, exchange.url);
-    const match = this.#tree.match(path);
+    const isMessage = exchange.url.pathname === '/mcp' && this.#tools.isOpen;
+
+    return isMessage ? answerMcp(this.#mcpServer, exchange) : this.#find(exchange);
+  }
+
+  #find(exchange: Exchange): Response | Promise<Response> {
+    const { request, url } = exchange;
+    const match = this.#tree.match(versionedPath(request, url));
 
     if (match === undefined) {
-      throw new Problem(404, `No route matches ${JSON.stringify(path || '/')}.`);
+      throw new Problem(404, `No route matches ${JSON.stringify(url.pathname)}.`);
     }
 
     return this.#route(exchange, match);
@@ -247,22 +241,28 @@ export class App {
   }
 
   /** Throws when the database does not answer: a server that starts then stops at once. */
-  async open(): Promise<void> {
-    await this.#database?.ping();
+  open(): Promise<void> {
+    return this.database.ping();
   }
 
   /** Closes the database, once the last request is answered. */
-  async close(): Promise<void> {
-    await this.#database?.close();
+  close(): Promise<void> {
+    return this.database.close();
+  }
+}
+
+function checkVersion(number: number, versions: ReadonlyMap<number, Version>): void {
+  if (!/^[1-9]\d*$/.test(String(number))) {
+    throw new TypeError(`The version ${String(number)} is not a whole number from 1.`);
+  }
+
+  if (versions.has(number)) {
+    throw new TypeError(`The version ${String(number)} is declared twice.`);
   }
 }
 
 async function answerRoute(route: Route, context: AnyContext): Promise<Response> {
   return toResponse(route, context, await route.handle(context));
-}
-
-function uncached(document: unknown): Response {
-  return jsonResponse(JSON.stringify(document), { status: 200, headers: { 'Cache-Control': 'no-store' } });
 }
 
 function isRead({ method }: Request): boolean {

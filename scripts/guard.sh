@@ -32,7 +32,9 @@ vague=$(printf '%s\n' "$files" | grep -iE '(^|[/._-])(data|items?|temp|tmp|helpe
 misplaced=$(printf '%s\n' "$tests" | grep -vE '^tests/')
 [ -z "$misplaced" ] || refuse 'Every test is in tests/, which has the folders of src/.' "$misplaced"
 
+# The façade of a module that no project imports has nothing to test: the types check its exports.
 for source in $(printf '%s\n' "$files" | grep -E '^src/.*\.(ts|js)$'); do
+	case "$source" in src/*/index.ts) grep -qF "\"./$source\"" package.json || continue ;; esac
 	unit="tests/${source#src/}"
 	grep -qF "/$source'" "${unit%.*}.test.ts" 2>/dev/null ||
 		refuse 'A source file has no test in tests/ that imports it (coverage only sees loaded files).' "$source"

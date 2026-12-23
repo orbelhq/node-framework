@@ -1,11 +1,14 @@
-import { PostgresDialect, sql } from 'kysely';
+import { PostgresDialect, type RawBuilder, sql } from 'kysely';
 import { Pool, types } from 'pg';
 
-import type { Connection, DatabaseDriver } from '../database/index.ts';
+import { type Connection, type DatabaseDriver, lockForUpdate } from '../database/index.ts';
 
 // A date is no moment, and a time without a zone is in UTC: pg would read both in the time zone of the server.
 const { DATE, TIMESTAMP, TIMESTAMPTZ } = types.builtins;
 const textTypes: ReadonlySet<number> = new Set([DATE, TIMESTAMP, TIMESTAMPTZ]);
+
+// restrict_violation, foreign_key_violation, unique_violation, exclusion_violation. A missing value is a bug instead.
+const conflicts: ReadonlySet<unknown> = new Set(['23001', '23503', '23505', '23P01']);
 
 function asText(value: string): string {
   return value;
@@ -33,6 +36,10 @@ function open(url: string): Connection {
   };
 }
 
+function toId(id: number): RawBuilder<number> {
+  return sql<number>`cast(${id} as bigint)`;
+}
+
 /**
  * PostgreSQL, with the package `pg` that the project installs: `new App(config, [postgres])`, and
  * `DATABASE_URL=postgres://user:password@localhost:5432/shop`.
@@ -40,10 +47,15 @@ function open(url: string): Connection {
 export const postgres: DatabaseDriver = {
   name: 'postgres',
   schemes: ['postgres', 'postgresql'],
+  columns: { id: 'BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY', time: 'TIMESTAMPTZ', quote: '"' },
   open,
-  // The class 23 of the codes of SQL: a constraint.
-  isConflict: (error) => String((error as { readonly code?: unknown }).code).startsWith('23'),
+  isConflict: (error) => conflicts.has((error as { readonly code?: unknown }).code),
+  migrationLock: {
+    take: "SELECT pg_advisory_lock(hashtext('orbel.migrations'))",
+    release: "SELECT pg_advisory_unlock(hashtext('orbel.migrations'))",
+  },
   keepsSchemaChanges: false,
-  toId: (id) => sql<number>`cast(${id} as bigint)`,
+  lock: (transaction, table, id) => lockForUpdate(transaction, table, toId(id)),
+  toId,
   toTime: (time) => time,
 };

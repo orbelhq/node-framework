@@ -6,34 +6,45 @@ interface FieldType {
   readonly output: string;
   /** Two valid values, for the tests. */
   readonly samples: readonly [first: string, second: string];
+  /** The type of its column, in the SQL of every database; `time` for one that each names its own way. */
+  readonly column: string;
 }
 
 /** A field of a resource. */
 export interface Field extends FieldType {
   readonly name: string;
-  /** Whether a new resource must give it. */
-  readonly isRequired: boolean;
+  /** Whether a row may be stored without it. */
+  readonly isNullable: boolean;
 }
 
-function text(input: string, samples: FieldType['samples']): FieldType {
-  return { input, output: 'z.string()', samples };
+function text(input: string, column: string, samples: FieldType['samples']): FieldType {
+  return { input, output: 'z.string()', samples, column };
 }
 
-function plain(schema: string, samples: FieldType['samples']): FieldType {
-  return { input: schema, output: schema, samples };
+function plain(schema: string, column: string, samples: FieldType['samples']): FieldType {
+  return { input: schema, output: schema, samples, column };
 }
 
 /** The types of a field, by the word that names them in a command. */
 export const fieldTypes: ReadonlyMap<string, FieldType> = new Map([
-  ['string', text('z.string().min(1).max(255)', ["'First'", "'Second'"])],
-  ['email', text('z.email().max(254)', ["'first@example.com'", "'second@example.com'"])],
-  ['url', text('z.httpUrl()', ["'https://example.com/first'", "'https://example.com/second'"])],
-  ['uuid', text('z.uuid()', ["'0b0e7c1e-52b1-4a50-9d0e-0c5d5c9f0a01'", "'0b0e7c1e-52b1-4a50-9d0e-0c5d5c9f0a02'"])],
-  ['date', plain('z.iso.date()', ["'2026-01-01'", "'2026-01-02'"])],
-  ['datetime', plain('z.iso.datetime({ offset: true })', ["'2026-01-01T00:00:00Z'", "'2026-01-02T00:00:00Z'"])],
-  ['integer', plain('z.int()', ['1', '2'])],
-  ['number', plain('z.number()', ['1.5', '2.5'])],
-  ['boolean', plain('z.boolean()', ['true', 'false'])],
+  ['string', text('z.string().min(1).max(255)', 'VARCHAR(255)', ["'First'", "'Second'"])],
+  ['email', text('z.email().max(254)', 'VARCHAR(254)', ["'first@example.com'", "'second@example.com'"])],
+  ['url', text('z.httpUrl()', 'TEXT', ["'https://example.com/first'", "'https://example.com/second'"])],
+  [
+    'uuid',
+    text('z.uuid()', 'VARCHAR(36)', [
+      "'0b0e7c1e-52b1-4a50-9d0e-0c5d5c9f0a01'",
+      "'0b0e7c1e-52b1-4a50-9d0e-0c5d5c9f0a02'",
+    ]),
+  ],
+  ['date', plain('z.iso.date()', 'DATE', ["'2026-01-01'", "'2026-01-02'"])],
+  [
+    'datetime',
+    plain('z.iso.datetime({ offset: true })', 'time', ["'2026-01-01T00:00:00.000Z'", "'2026-01-02T00:00:00.000Z'"]),
+  ],
+  ['integer', plain('z.int()', 'BIGINT', ['1', '2'])],
+  ['number', plain('z.number()', 'DOUBLE PRECISION', ['1.5', '2.5'])],
+  ['boolean', plain('z.boolean()', 'BOOLEAN', ['true', 'false'])],
 ]);
 
 function parseField(written: string): Field {
@@ -46,7 +57,7 @@ function parseField(written: string): Field {
     throw new TypeError(`Write the field ${JSON.stringify(written)} as name:type, with ${list}.`);
   }
 
-  return { name: checkName(written.slice(0, colon)), ...known, isRequired: true };
+  return { name: checkName(written.slice(0, colon)), ...known, isNullable: false };
 }
 
 /** Whether the wire and the code can carry a name, short enough to stay within a line. */

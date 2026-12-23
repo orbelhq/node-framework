@@ -5,6 +5,58 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `route.get('/users/{id:int}')`, `post`, `put`, `patch` and `delete` give a route, a value: a module returns the list of
+  its routes, and `app.version(1, usersRoutes)` serves it. `{id:int}` and `{key:uuid}` say what a parameter takes, and
+  `{name}` is a text.
+- `route.group('/me').requireSession(sessions).use(middleware).routes((me) => [...])`: routes that share a prefix, a
+  session and middlewares.
+- `.creates(UserResponse)`, with `created(user)`: `201`, and the `Location` under the path of the request.
+- `precondition(UserResponse)` in a handler, for `users.update(id, changes, check)` and `users.delete(id, check)`: `If-Match`
+  is checked on the row while it is held, so no client overwrites a change that it has not seen.
+- `testClient(api)`: a client of an API of its own, whose tables the migrations of the project created.
+- `orbel make resource` and `make api` write the migration of the table, in the SQL of the database of the project.
+- Of two processes that run `orbel migrate` at once, the second waits for the first.
+- `@orbel/framework/eslint`: `export default project(import.meta.dirname);` is the whole `eslint.config.ts` of a project, with
+  the limits of the code and what each file of a domain may use.
+- An `operationId` for each operation of the OpenAPI document.
+
+- `GET /ready` answers `200` while the database answers, and `503` otherwise: point the load balancer at it.
+- `APP_HOSTS`: the hosts that the API answers besides this computer, `421` to another. `/health` and `/ready` answer any.
+- `table.change(id, rule)`: a business rule gets the stored row, and gives the fields to change or refuses, while no other
+  request changes the row.
+- `RefusedError` and `NotFoundError` of `@orbel/framework/domain`: a business rule throws them, and the API answers `409`
+  and `404`. A rule no longer needs to know HTTP.
+
+### Changed
+
+- **Breaking:** `Router` is gone, with `context.location` and `context.checkPrecondition`: see `route`, `creates` and
+  `precondition` above. A parameter is a text unless its path says `int`, whatever its name, and a `POST` answers `200`
+  unless it `creates`.
+- **Breaking:** `Context` names what a handler reads: `Context<{ params: ById; body: UpdateParams }>`. `page` is there on a
+  route that returns a page only.
+- **Breaking:** the tables are in a database, `sqlite:storage/database.sqlite` by default. The JSON files are gone, with
+  `STORAGE_DRIVER`, `STORAGE_PATH`, `JsonTables` and `SqlTables`.
+- **Breaking:** `make resource` writes a flat domain: `routes`, `controller`, `params`, `response`, `service` and the model in
+  `src/products/`, and one test of its routes. `app.addSeeds` is `app.seeds`.
+- Two parameters of different names or types at one place of the paths stop the start.
+- `app.use`, `version`, `deprecate` and `seeds` give the application back, to chain them.
+- `app.version` refuses a number that is not a whole one from 1.
+- A driver of the project gives `lock` and `columns`, and its `isConflict` counts a unique value or a foreign key only.
+
+### Fixed
+
+- Debug starts with `APP_ENV` at `local`, `development` or `testing` only: `APP_ENV=prod` showed the internal errors.
+- In debug, the host of a request is always checked, on another address than `127.0.0.1` too.
+- The middlewares of the application run around `/mcp`: `tools/list` went past a throttle or a sign-in. They run once
+  around a message, with the path `/mcp`; a guard of one route belongs to this route.
+- Of two requests that take the same unique value at once, the second gets the `422` with the field, not a `409`.
+- A missing value or a check that the database refuses is a logged `500`, no longer a silent `409`.
+- A text of a path never holds a `/`, a `\`, a control character, `.` or `..` once decoded, and `/users/007` is not
+  `/users/7`.
+- `/openapi.json` that cannot be written answers a logged `500` instead of cutting the connection.
+
 ## [0.1.0-alpha.2] - 2026-12-22
 
 ### Added

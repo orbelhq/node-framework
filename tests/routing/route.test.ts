@@ -1,21 +1,24 @@
 import { expect, test } from 'bun:test';
 import { z } from 'zod';
 
-import { created, type Method, Reply, type Route, successStatus } from '../../src/routing/route.ts';
+import { created, operationName, type Route, successStatus } from '../../src/routing/route.ts';
 
 const User = z.object({ id: z.int() });
 
-test('created answers 201 with the path of the resource', () => {
-  expect(created('/v1/users/1', 'Ada')).toEqual(
-    new Reply('Ada', { status: 201, headers: { Location: '/v1/users/1' } }),
-  );
+test('a new resource is named by its id, or by what its path says', () => {
+  expect(created({ id: 7 })).toMatchObject({ value: { id: 7 }, id: 7 });
+  expect(created('Ada', 'ada')).toMatchObject({ value: 'Ada', id: 'ada' });
 });
 
-test('a creation answers 201, a route without a value 204, any other 200', () => {
-  const statusOf = (method: Method, contract: Route['contract']): number =>
-    successStatus({ method, contract, path: '/', handle: String });
+test('a route answers the status of its contract, 204 without a value, or 200', () => {
+  const statusOf = (contract: Route['contract']): number =>
+    successStatus({ method: 'POST', contract, path: '/', handle: String });
 
-  expect([statusOf('POST', { returns: User }), statusOf('DELETE', {}), statusOf('GET', { returns: User })]).toEqual([
+  expect([statusOf({ returns: User, status: 201 }), statusOf({}), statusOf({ returns: User })]).toEqual([
     201, 204, 200,
   ]);
+});
+
+test('an operation is named by its method and its path', () => {
+  expect(operationName({ method: 'GET', path: '/v1/product-lines/{id:int}' })).toBe('get_v1_product_lines_id');
 });

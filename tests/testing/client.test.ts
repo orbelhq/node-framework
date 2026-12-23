@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 
 import { createConfig, Logger } from '../../src/config/index.ts';
 import { App } from '../../src/http/index.ts';
-import { client } from '../../src/testing/client.ts';
+import { client, testClient } from '../../src/testing/client.ts';
 
 function echo(): App {
   const app = new App(createConfig({ logger: new Logger('error') }));
@@ -44,4 +44,11 @@ test('a form is sent as it is', async () => {
 
   expect(type).toStartWith('multipart/form-data; boundary=');
   expect(body).toContain('name="a"');
+});
+
+test('an API under test has its own settings and database', async () => {
+  const calls = await testClient((config) => new App({ ...config, debug: true }), { name: 'Shop' });
+
+  expect((await calls.get('/ready')).status).toBe(200);
+  expect(await (await calls.get('/openapi.json')).json()).toMatchObject({ info: { title: 'Shop' } });
 });

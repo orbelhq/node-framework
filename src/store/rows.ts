@@ -1,7 +1,11 @@
-import type { JsonSchema } from '../validation/index.ts';
+import { type RawBuilder, sql, type SqlBool } from 'kysely';
+
+import type { Database } from '../database/index.ts';
+import type { Columns } from './columns.ts';
+import { ConflictError } from './errors.ts';
 import type { PageRequest } from './page.ts';
 
-/** The values of a row by field, as its storage gives them: its id with the others. */
+/** The values of a row by field: its id with the others. */
 export type Fields = Readonly<Record<string, unknown>>;
 
 /** The rows whose fields hold these values, `null` for none, in the order of a field: `name`, or `-name`. */
@@ -10,24 +14,143 @@ export interface Query {
   readonly sort: string;
 }
 
-/** The rows of a table: a JSON file, or a table of the database. */
-export interface Rows {
-  /** The rows of the ids that exist. */
-  find(ids: readonly number[]): Promise<readonly Fields[]>;
-  count(where: Fields): Promise<number>;
-  /** One page of the rows of a query. The id settles equal values, so that pages never overlap. */
-  select(query: Query, page: PageRequest): Promise<readonly Fields[]>;
-  /** Stores a row, and gives it with its id. */
-  insert(values: Fields): Promise<Fields>;
-  /** Changes the fields given, and gives the whole row; `undefined` when it does not exist. */
-  update(id: number, values: Fields): Promise<Fields | undefined>;
-  /** Removes a row, and says whether it existed. No other row ever takes its id. */
-  delete(id: number): Promise<boolean>;
-  /** Runs a write with its checks. In files, no other write of the process runs meanwhile. */
-  write<R>(work: () => Promise<R>): Promise<R>;
+function conditionOf([column, value]: readonly [string, unknown]): RawBuilder<SqlBool> {
+  return value === null ? sql`${sql.ref(column)} IS NULL` : sql`${sql.ref(column)} = ${value}`;
 }
 
-/** Opens the tables of a storage, by their name and the JSON Schemas of the fields of their model. */
-export interface Tables {
-  open(name: string, fields: Readonly<Record<string, JsonSchema>>): Rows;
+/** The name of a table, and how its columns hold the fields of its model. */
+export interface Mapping {
+  readonly name: string;
+  readonly columns: Columns;
+}
+
+/** The database, or a transaction of it. */
+type Source = Pick<Database, 'driver' | 'queries'>;
+
+/** The rows of a table of the database, that a migration created with an integer key `id`. */
+export class Rows {
+  readonly #database: Source;
+  readonly #mapping: Mapping;
+
+  constructor(database: Source, mapping: Mapping) {
+    this.#database = database;
+    this.#mapping = mapping;
+  }
+
+  #matching(where: Fields): RawBuilder<SqlBool> {
+    const conditions = Object.entries(this.#mapping.columns.write(where)).map(conditionOf);
+
+    return sql.join([sql`1 = 1`, ...conditions], sql` AND `);
+  }
+
+  #read(rows: readonly Fields[]): readonly Fields[] {
+    return rows.map((row) => this.#mapping.columns.read(row));
+  }
+
+  /** The rows of the ids that exist. */
+  async find(ids: readonly number[]): Promise<readonly Fields[]> {
+    // SQL has no empty list.
+    if (ids.length === 0) {
+      return [];
+    }
+
+    const { queries, driver } = this.#database;
+    const asked = ids.map(driver.toId);
+
+    return this.#read(await queries.selectFrom(this.#mapping.name).selectAll().where('id', 'in', asked).execute());
+  }
+
+  async count(where: Fields): Promise<number> {
+    const { total } = await this.#database.queries
+      .selectFrom(this.#mapping.name)
+      .select(({ fn }) => fn.countAll().as('total'))
+      .where(this.#matching(where))
+      .executeTakeFirstOrThrow();
+
+    return Number(total);
+  }
+
+  /** One page of the rows of a query. The id settles equal values, so that pages never overlap. */
+  async select({ where, sort }: Query, { number, size }: PageRequest): Promise<readonly Fields[]> {
+    const field = sort.replace(/^-/, '');
+    const rows = await this.#database.queries
+      .selectFrom(this.#mapping.name)
+      .selectAll()
+      .where(this.#matching(where))
+      .orderBy(field, sort === field ? 'asc' : 'desc')
+      .orderBy('id')
+      .limit(size)
+      .offset((number - 1) * size)
+      .execute();
+
+    return this.#read(rows);
+  }
+
+  /** Stores a row, and gives it with its id. */
+  async insert(values: Fields): Promise<Fields> {
+    return this.#one(await this.#insert(this.#mapping.columns.write(values)));
+  }
+
+  async #one(id: number): Promise<Fields> {
+    const [row] = await this.find([id]);
+
+    return row ?? {};
+  }
+
+  // MySQL gives the last id, and the others the row.
+  async #insert(values: Fields): Promise<number> {
+    const { queries } = this.#database;
+    const insertion = queries.insertInto(this.#mapping.name).values(values);
+
+    if (!queries.getExecutor().adapter.supportsReturning) {
+      return Number((await insertion.executeTakeFirstOrThrow()).insertId);
+    }
+
+    return Number((await insertion.returning('id').executeTakeFirstOrThrow()).id);
+  }
+
+  /** Changes the fields given of a row that exists, and gives it whole. */
+  async update(id: number, values: Fields): Promise<Fields> {
+    const { queries, driver } = this.#database;
+    const written = this.#mapping.columns.write(values);
+
+    // SQL changes one column or more.
+    if (Object.keys(written).length > 0) {
+      await queries.updateTable(this.#mapping.name).set(written).where('id', '=', driver.toId(id)).execute();
+    }
+
+    return this.#one(id);
+  }
+
+  /** Removes a row that exists. */
+  async delete(id: number): Promise<void> {
+    const { queries, driver } = this.#database;
+
+    await queries.deleteFrom(this.#mapping.name).where('id', '=', driver.toId(id)).execute();
+  }
+
+  /** Runs a write on a row that no other write changes meanwhile, with the rows to read and write there. */
+  locked<R>(id: number, work: (rows: Rows) => Promise<R>): Promise<R> {
+    const { queries, driver } = this.#database;
+    const { name } = this.#mapping;
+    const run = async (transaction: Database['queries']): Promise<R> => {
+      await driver.lock(transaction, name, id);
+
+      return work(new Rows({ queries: transaction, driver }, this.#mapping));
+    };
+
+    return this.write(() => queries.transaction().execute(run));
+  }
+
+  /**
+   * Runs a write. The database refuses what the checks let through, as a `ConflictError`: two requests that take the
+   * same value at the same time.
+   */
+  async write<R>(work: () => Promise<R>): Promise<R> {
+    try {
+      return await work();
+    } catch (error) {
+      throw this.#database.driver.isConflict(error) ? new ConflictError(error) : error;
+    }
+  }
 }

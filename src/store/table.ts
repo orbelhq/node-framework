@@ -1,9 +1,9 @@
 import type { z } from 'zod';
 
-import { check, type JsonSchema, messageOf, objectSchemaOf } from '../validation/index.ts';
-import { MissingRowError, TakenError } from './errors.ts';
+import { check, type JsonSchema, messageOf } from '../validation/index.ts';
+import { ConflictError, MissingRowError, TakenError } from './errors.ts';
 import { Page, pageMeta, type PageRequest } from './page.ts';
-import type { Fields, Query, Rows, Tables } from './rows.ts';
+import type { Fields, Query, Rows } from './rows.ts';
 
 /** What every model has: the id that its table gives it. */
 export interface Model {
@@ -32,10 +32,37 @@ export type NewRow<Input> = Omit<Input, 'id'>;
 /** The fields to change. An `undefined` one is left as it is, as a field the client did not send. */
 export type Changes<Input> = { readonly [Name in keyof NewRow<Input>]?: NewRow<Input>[Name] | undefined };
 
-/** The model of a table: its schema, and the fields that no two rows share. */
-export interface TableModel<T, Input> extends TableOptions<T> {
+/** Refuses the stored row, by an error, when it may not be written over: the `precondition` of a request. */
+export type Precondition<T> = (stored: T) => void;
+
+/** The model of a table: its schema and the JSON Schema of its fields, and those that no two rows share. */
+export interface TableModel<T, Input> extends Required<TableOptions<T>> {
   readonly name: string;
   readonly schema: z.ZodType<T, Input>;
+  readonly fields: Readonly<Record<string, JsonSchema>>;
+}
+
+async function checkFree(rows: Rows, where: Fields, id: number | undefined): Promise<void> {
+  const holders = await rows.select({ where, sort: 'id' }, { number: 1, size: 2 });
+  const isTaken = holders.some((row) => row['id'] !== id);
+
+  if (isTaken) {
+    throw new TakenError(Object.keys(where).join());
+  }
+}
+
+// Two requests that take a unique value at once both pass the check, and the database refuses the second, which stored
+// nothing. Run again, its check finds the value and names the field; another conflict is refused again.
+async function retried<R>(write: () => Promise<R>): Promise<R> {
+  try {
+    return await write();
+  } catch (error) {
+    if (error instanceof ConflictError) {
+      return write();
+    }
+
+    throw error;
+  }
 }
 
 /**
@@ -44,13 +71,11 @@ export interface TableModel<T, Input> extends TableOptions<T> {
  */
 export class Table<T extends Model, Input = T> {
   readonly #model: TableModel<T, Input>;
-  readonly #fields: Readonly<Record<string, JsonSchema>>;
   readonly #rows: Rows;
 
-  constructor(tables: Tables, model: TableModel<T, Input>) {
+  constructor(model: TableModel<T, Input>, rows: Rows) {
     this.#model = model;
-    this.#fields = objectSchemaOf(model.schema).properties;
-    this.#rows = tables.open(model.name, this.#fields);
+    this.#rows = rows;
   }
 
   /** One page of the rows that the selection keeps. */
@@ -91,52 +116,57 @@ export class Table<T extends Model, Input = T> {
   create(values: NewRow<Input>): Promise<T> {
     const sent = this.#sentOf(values);
 
-    return this.#rows.write(() => this.#insert(sent));
+    return retried(() => this.#rows.write(() => this.#insert(sent)));
   }
 
-  /** Changes the fields given and keeps the others. Throws as `find` and `create` do. */
-  update(id: number, changes: Changes<Input>): Promise<T> {
-    const sent = this.#sentOf(changes);
+  /** Changes the fields given and keeps the others, once `check` accepts the row. Throws as `find` and `create` do. */
+  update(id: number, changes: Changes<Input>, check?: Precondition<T>): Promise<T> {
+    return this.change(id, (stored) => {
+      check?.(stored);
 
-    return this.#rows.write(() => this.#change(id, sent));
+      return changes;
+    });
   }
 
-  /** Removes the row of the id. Throws a `MissingRowError` when there is none. */
-  async delete(id: number): Promise<void> {
-    const isDeleted = await this.#rows.write(() => this.#rows.delete(id));
+  /**
+   * Applies a rule of the model as one step: it gets the stored row, and gives the fields to change or throws to
+   * refuse. Of two requests at once, the second gets what the first stored. The rule may run no query.
+   */
+  change(id: number, rule: (stored: T) => Changes<Input>): Promise<T> {
+    return retried(() => this.#rows.locked(id, (rows) => this.#change(rows, id, rule)));
+  }
 
-    if (!isDeleted) {
-      throw new MissingRowError(this.#model.name, id);
-    }
+  /** Removes the row of the id, once `check` accepts it. Throws a `MissingRowError` when there is none. */
+  delete(id: number, check?: Precondition<T>): Promise<void> {
+    return this.#rows.locked(id, async (rows) => {
+      const [row] = await rows.find([id]);
+      const stored = this.#present(id, row);
+
+      check?.(stored);
+      await rows.delete(id);
+    });
   }
 
   async #insert(values: Fields): Promise<T> {
-    await this.#checkUnique(values);
+    await this.#checkUnique(this.#rows, values);
 
     return this.#toModel(await this.#rows.insert(values));
   }
 
-  async #change(id: number, values: Fields): Promise<T> {
-    await this.#checkUnique(values, id);
+  async #change(rows: Rows, id: number, rule: (stored: T) => Changes<Input>): Promise<T> {
+    const [row] = await rows.find([id]);
+    const changes = this.#sentOf(rule(this.#present(id, row)));
 
-    return this.#present(id, await this.#rows.update(id, values));
+    await this.#checkUnique(rows, changes, id);
+
+    return this.#toModel(await rows.update(id, changes));
   }
 
-  async #checkUnique(values: Fields, id?: number): Promise<void> {
-    const { unique = [] } = this.#model;
-    const given = unique.filter((field) => (values[field] ?? null) !== null);
+  async #checkUnique(rows: Rows, values: Fields, id?: number): Promise<void> {
+    const given = this.#model.unique.filter((field) => (values[field] ?? null) !== null);
 
     for (const field of given) {
-      await this.#checkFree({ [field]: values[field] }, id);
-    }
-  }
-
-  async #checkFree(where: Fields, id: number | undefined): Promise<void> {
-    const holders = await this.#rows.select({ where, sort: 'id' }, { number: 1, size: 2 });
-    const isTaken = holders.some((row) => row['id'] !== id);
-
-    if (isTaken) {
-      throw new TakenError(Object.keys(where).join());
+      await checkFree(rows, { [field]: values[field] }, id);
     }
   }
 
@@ -148,7 +178,7 @@ export class Table<T extends Model, Input = T> {
 
   // The types already say so, except for a wider value or a sort that a request gave without a check.
   #checkFields(names: readonly string[]): void {
-    const unknown = names.find((name) => !Object.hasOwn(this.#fields, name));
+    const unknown = names.find((name) => !Object.hasOwn(this.#model.fields, name));
 
     if (unknown !== undefined) {
       throw new TypeError(`The model of ${this.#model.name} has no field ${JSON.stringify(unknown)}.`);

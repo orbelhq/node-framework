@@ -1,5 +1,5 @@
 import { bodyOf, type Parameter, parametersOf, type RequestBody } from '../openapi/index.ts';
-import type { Route } from '../routing/index.ts';
+import { publicPath, type Route } from '../routing/index.ts';
 import type { JsonSchema, ObjectJsonSchema } from '../validation/index.ts';
 import { exampleOf } from './example.ts';
 import { type Html, html } from './html.ts';
@@ -86,7 +86,7 @@ function bodyFields({ type, schema }: RequestBody): readonly Html[] {
 export function requestForm(route: Route): Html {
   const body = bodyOf(route);
 
-  return html`<form data-method="${route.method}" data-path="${route.path}">
+  return html`<form data-method="${route.method}" data-path="${publicPath(route.path)}">
     ${parametersOf(route).map(parameterField)} ${body ? bodyFields(body) : []}
     <button>Send request</button>
     <output></output>

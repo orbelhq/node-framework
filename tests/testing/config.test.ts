@@ -6,7 +6,7 @@ test('each test has its own data, cache and uploads', () => {
   const [one, other] = [testConfig(), testConfig({ debug: true })];
 
   expect([one.debug, other.debug]).toEqual([false, true]);
-  expect(one.storagePath).not.toBe(other.storagePath);
+  expect(one.databaseUrl).toBe('sqlite::memory:');
   expect(one.cachePath).not.toBe(other.cachePath);
   expect(one.uploadPath).not.toBe(other.uploadPath);
 });

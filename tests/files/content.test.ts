@@ -23,11 +23,11 @@ test.each(['', 'hello', 'RIFF\x00\x00\x00\x00WAVE', ` ${png}`])('the content %j 
 });
 
 test.each([
-  ['an image takes the type of its content', png, 'text/plain', 'image/png'],
-  ['a page is no image', '<html>', 'image/png', 'application/octet-stream'],
-  ['another type stays as the client said', 'a,b', 'text/csv', 'text/csv'],
-])('%s', async (_case, content, given, type) => {
-  const file = await withTrueType(fileOf(content, given));
+  ['an image takes the type of its content', fileOf(png, 'text/plain'), 'image/png'],
+  ['a page is no image', fileOf('<html>', 'image/png'), 'application/octet-stream'],
+  ['another type stays as the client said', fileOf('a,b', 'text/csv'), 'text/csv'],
+])('%s', async (_case, sent, type) => {
+  const file = await withTrueType(sent);
 
-  expect([file.name, file.type, file.size]).toEqual(['photo.png', type, content.length]);
+  expect([file.name, file.type, file.size]).toEqual(['photo.png', type, sent.size]);
 });

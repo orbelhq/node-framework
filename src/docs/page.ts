@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import type { z } from 'zod';
 
 import type { Info } from '../openapi/index.ts';
-import { outputSchema, type Route, successStatus } from '../routing/index.ts';
+import { outputSchema, publicPath, type Route, successStatus } from '../routing/index.ts';
 import { type JsonSchema, jsonSchemaOf } from '../validation/index.ts';
 import { requestForm } from './form.ts';
 import { Html, html } from './html.ts';
@@ -84,11 +84,11 @@ function blocks({ contract: { query, body, returns } }: Route): readonly Html[] 
 }
 
 function anchorOf({ method, path }: Route): string {
-  return `${method.toLowerCase()}${path}`;
+  return `${method.toLowerCase()}${publicPath(path)}`;
 }
 
 function link(route: Route): Html {
-  return html`<a href="#${anchorOf(route)}"><b>${route.method}</b> ${route.path}</a>`;
+  return html`<a href="#${anchorOf(route)}"><b>${route.method}</b> ${publicPath(route.path)}</a>`;
 }
 
 function section(route: Route): Html {
@@ -97,7 +97,7 @@ function section(route: Route): Html {
 
   return html`<section id="${anchorOf(route)}">
     <div>
-      <h2><b>${method}</b> ${path}</h2>
+      <h2><b>${method}</b> ${publicPath(path)}</h2>
       <p>${contract.summary ?? ''}</p>
       <p>Answers ${successStatus(route)}${access}.</p>
       ${blocks(route)}

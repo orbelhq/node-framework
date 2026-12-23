@@ -3,16 +3,15 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFil
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
+import { App } from '../../src/http/index.ts';
+import { testConfig } from '../../src/testing/index.ts';
 import { runLine } from '../../src/console/console.ts';
 import { makeCommands } from '../../src/console/make.ts';
 
 const words = ['make', 'resource', 'Product', 'name:string'];
-const version = "import { a } from 'a';\nconst v1 = [a];\napp.version(1, ...v1);\n";
+const version = "import { a } from 'a';\nconst v1 = [a];\nnew App(config).version(1, ...v1);\n";
 
-// No command of this file needs the API.
-const build = (): never => {
-  throw new Error('not built');
-};
+const build = (): App => new App(testConfig());
 
 /** A project with this `routes/api.ts`, and with the tools of this repository when it was installed. */
 function projectWith(source: string, isInstalled = true): string {
@@ -40,29 +39,31 @@ test('a resource is written, formatted and served by version 1', async () => {
   const root = projectWith(version);
   const [code, said] = await runIn(root, words);
 
-  expect([code, said.split('\n').length]).toEqual([0, 19]);
-  expect(said).toEndWith('bunx orbel make migration create_products');
+  expect([code, said.split('\n').length]).toEqual([0, 10]);
+  expect(said).toEndWith('bunx orbel migrate');
   expect(readFileSync(join(root, 'routes/api.ts'), 'utf8')).toContain('const v1 = [a, productsRoutes];');
-  expect(readFileSync(join(root, 'src/products/interface/routes.ts'), 'utf8')).toContain('.get("/products")');
-  expect(readFileSync(join(root, 'src/products/index.ts'), 'utf8')).toContain('export { productsRoutes }');
+  expect(readFileSync(join(root, 'src/products/routes.ts'), 'utf8')).toContain('.get("/products")');
+  expect(readFileSync(join(root, 'database/migrations/0001_create_products.sql'), 'utf8')).toContain(
+    'CREATE TABLE products (',
+  );
 });
 
 test('a resource goes in the last version', async () => {
-  const root = projectWith(`${version}const v2 = [a];\napp.version(2, ...v2);\n`);
+  const root = projectWith('const v1 = [a];\nconst v2 = [a];\nnew App(config).version(1, ...v1).version(2, ...v2);\n');
 
   await runIn(root, words);
 
   expect(readFileSync(join(root, 'routes/api.ts'), 'utf8')).toMatch(/v1 = \[a\];[^]*v2 = \[a, productsRoutes\];/);
 });
 
-test('a module that exists is never written again', async () => {
+test('a domain that exists is never written again', async () => {
   const root = projectWith(version);
 
   await runIn(root, words);
-  writeFileSync(join(root, 'src/products/index.ts'), 'mine');
+  writeFileSync(join(root, 'src/products/routes.ts'), 'mine');
 
   expect(await runIn(root, words)).toEqual([1, 'src/products exists already: nothing was written.']);
-  expect(readFileSync(join(root, 'src/products/index.ts'), 'utf8')).toBe('mine');
+  expect(readFileSync(join(root, 'src/products/routes.ts'), 'utf8')).toBe('mine');
 });
 
 test('nothing is written for an API whose versions are written in another way', async () => {
@@ -95,7 +96,7 @@ function projectOf(...paths: readonly string[]): string {
   return root;
 }
 
-test('make api writes a module for each POST of the document, and leaves those that exist', async () => {
+test('make api writes a domain for each POST of the document, and leaves those that exist', async () => {
   const root = projectOf('/v1/products', '/v1/orders');
 
   await runIn(root, words);

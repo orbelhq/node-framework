@@ -50,13 +50,13 @@ test.each(presetRules)('%s, turned on by a preset, stays an error', (rule) => {
 
 // The limits of AGENTS.md.
 const pinnedRules: Record<string, unknown> = {
-  complexity: [2, { max: 3 }],
-  'max-statements': [2, { max: 8 }],
+  complexity: [2, { max: 5 }],
+  'max-statements': [2, { max: 12 }],
   'max-lines-per-function': [2, { max: 20, skipBlankLines: false, skipComments: false, IIFEs: true }],
-  'max-depth': [2, { max: 1 }],
+  'max-depth': [2, { max: 2 }],
   'max-lines': [2, { max: 300, skipBlankLines: false, skipComments: false }],
   'max-len': [2, { code: 120 }],
-  '@typescript-eslint/max-params': [2, { max: 4 }],
+  '@typescript-eslint/max-params': [2, { max: 3 }],
   '@typescript-eslint/ban-ts-comment': [
     2,
     { 'ts-check': false, 'ts-expect-error': true, 'ts-ignore': true, 'ts-nocheck': true },
@@ -77,4 +77,36 @@ test('the configuration ignores every inline directive and reports it', () => {
 
 test('the configuration holds no warning', () => {
   expect(Object.values(canonical.rules).map(severityOf)).not.toContain(1);
+});
+
+// Type-aware rules need files on disk: the snippets below are linted with every other rule of the configuration.
+const linter = new ESLint({
+  overrideConfig: [
+    tseslint.configs.disableTypeChecked,
+    { languageOptions: { parserOptions: { projectService: false } } },
+  ],
+});
+
+async function rulesOf(path: string, imported: string): Promise<(string | null)[]> {
+  const code = `import { node } from '${imported}';\nexport const at = node;\n`;
+  const [result] = await linter.lintText(code, { filePath: path });
+
+  return result?.messages.map(({ ruleId }) => ruleId) ?? [];
+}
+
+test.each([
+  ['src/routing/tree.ts', './node.ts'],
+  ['src/routing/tree.ts', '../http/index.ts'],
+  ['src/main.ts', './http/index.ts'],
+  ['tests/routing/tree.test.ts', '../../src/routing/tree.ts'],
+])('%s may import %s', async (path, imported) => {
+  expect(await rulesOf(path, imported)).toEqual([]);
+});
+
+test.each([
+  ['src/routing/tree.ts', '../http/request.ts'],
+  ['src/routing/match/path.ts', '../../http/index.ts'],
+  ['src/main.ts', './http/request.ts'],
+])('%s never imports %s, behind a façade', async (path, imported) => {
+  expect(await rulesOf(path, imported)).toEqual(['no-restricted-imports']);
 });

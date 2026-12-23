@@ -54,7 +54,7 @@ test('a GET answers the ETag of its body, then 304 to who sends it back', async 
 test('a write has no ETag', () => {
   const response = toResponse({ ...show, method: 'POST' }, contextWith({ 'If-None-Match': '*' }), { id: 1 });
 
-  expect([response.status, response.headers.get('ETag')]).toEqual([201, null]);
+  expect([response.status, response.headers.get('ETag')]).toEqual([200, null]);
 });
 
 test('a route without a value answers 204, or the status of its reply', () => {

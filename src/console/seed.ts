@@ -9,12 +9,12 @@ async function seed(app: App): Promise<Output> {
     value: { seeded },
     text:
       counts.length === 0
-        ? 'Nothing to seed: add a seed with app.addSeeds(...) in routes/api.ts.'
+        ? 'Nothing to seed: add a seed with app.seeds(...) in routes/api.ts.'
         : `Seeded ${counts.join(', ')}`,
   };
 }
 
 /** The command that fills the tables. */
 export const seedCommands: readonly Command[] = [
-  { name: 'db seed', description: 'Fill the tables with the seeds of app.addSeeds(...)', run: onApi(seed) },
+  { name: 'db seed', description: 'Fill the tables with the seeds of app.seeds(...)', run: onApi(seed) },
 ];

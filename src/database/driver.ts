@@ -16,15 +16,29 @@ export interface DatabaseDriver {
   readonly name: string;
   /** How a `DATABASE_URL` of this database starts: `postgres`, before the first colon. */
   readonly schemes: readonly string[];
+  /** The types of columns that each database names its own way, and its quote of a name, to write a migration. */
+  readonly columns: { readonly id: string; readonly time: string; readonly quote: string };
   readonly open: (url: string) => Connection;
   /** Opens connections that run several statements at once, when those of `open` refuse to. */
   readonly openForScripts?: (url: string) => Connection;
+  /**
+   * The statements that keep the migrations to one process at a time, on a database that has such a lock. SQLite needs
+   * none: its first write gives a transaction the whole file.
+   */
+  readonly migrationLock?: { readonly take: string; readonly release: string };
   /** Whether each CREATE, ALTER or DROP stays when its transaction fails. */
   readonly keepsSchemaChanges: boolean;
-  /** Whether a constraint refused a write: a unique value, a foreign key or a value that is missing. */
+  /** Whether a constraint refused a write: a value that must be unique, or a foreign key. */
   readonly isConflict: (error: unknown) => boolean;
+  /** Holds a row in a transaction, first of all: no other write changes it until the transaction ends. */
+  readonly lock: (transaction: Queries, table: string, id: number) => Promise<void>;
   /** An id in a query. One too large for the column finds nothing. */
   readonly toId: (id: number) => RawBuilder<number>;
   /** A time in a query, from its text in UTC: `2026-12-22T10:00:00.000Z`. */
   readonly toTime: (time: string) => string;
+}
+
+/** Holds a row until the transaction ends, on a database that has `SELECT ... FOR UPDATE`. */
+export async function lockForUpdate(transaction: Queries, table: string, id: RawBuilder<number>): Promise<void> {
+  await transaction.selectFrom(table).select('id').where('id', '=', id).forUpdate().execute();
 }

@@ -38,12 +38,12 @@ test('a header that the route set is kept', () => {
   expect([headers.get('Cache-Control'), headers.getSetCookie()]).toEqual(['max-age=60', ['a=1', 'b=2']]);
 });
 
-test.each([
-  ['a signed-in client', {}, { Authorization: 'Bearer a' }, 'private, no-cache'],
-  ['a browser with a session', {}, { Cookie: '__Host-orbel_session=a' }, 'private, no-cache'],
-  ['a 401', { status: 401 }, {}, 'no-store'],
-  ['a cookie', { headers: { 'Set-Cookie': 'a=1' } }, {}, 'no-store'],
-])('the response of %s stays out of shared caches', (_case, init, sent, value) => {
+test.each<[string, { init?: ResponseInit; sent?: Record<string, string> }, string]>([
+  ['a signed-in client', { sent: { Authorization: 'Bearer a' } }, 'private, no-cache'],
+  ['a browser with a session', { sent: { Cookie: '__Host-orbel_session=a' } }, 'private, no-cache'],
+  ['a 401', { init: { status: 401 } }, 'no-store'],
+  ['a cookie', { init: { headers: { 'Set-Cookie': 'a=1' } } }, 'no-store'],
+])('the response of %s stays out of shared caches', (_case, { init, sent }, value) => {
   expect(headersOf('/v1/users', new Response(null, init), sent).get('Cache-Control')).toBe(value);
 });
 

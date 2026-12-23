@@ -36,10 +36,10 @@ test('a form gives its texts and its files with their true type, and a field lef
 });
 
 test.each([
-  ['a JSON body', '{}', 'application/json', 415],
-  ['a form without its boundary', 'a', 'multipart/form-data', 400],
-  ['a form cut short', '--b\r\nContent-Disposition: form-data; name="a"', 'multipart/form-data; boundary=b', 400],
-  ['a form too large', 'a'.repeat((10 << 20) + 1), 'multipart/form-data; boundary=b', 413],
-])('%s is refused', async (_case, body, type, status) => {
-  await expect(readForm(post(body, type), fields)).rejects.toMatchObject({ status });
+  ['a JSON body', post('{}', 'application/json'), 415],
+  ['a form without its boundary', post('a', 'multipart/form-data'), 400],
+  ['a form cut short', post('--b\r\nContent-Disposition: form-data; name="a"', 'multipart/form-data; boundary=b'), 400],
+  ['a form too large', post('a'.repeat((10 << 20) + 1), 'multipart/form-data; boundary=b'), 413],
+])('%s is refused', async (_case, request, status) => {
+  await expect(readForm(request, fields)).rejects.toMatchObject({ status });
 });

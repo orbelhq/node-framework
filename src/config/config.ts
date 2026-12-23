@@ -13,16 +13,17 @@ export interface Config {
   readonly version: string;
   /** Where the API runs: `production` unless `APP_ENV` says otherwise. */
   readonly environment: string;
-  /** Serves `/docs` and `/openapi.json`, and shows the message of internal errors. Never on a public server. */
+  /**
+   * Counts in `local`, `development` and `testing` only. Serves `/docs` and `/openapi.json`, and shows the message of
+   * internal errors. Never on a public server.
+   */
   readonly debug: boolean;
   readonly host: string;
   readonly port: number;
-  /** The folder of the tables, in JSON files. */
-  readonly storagePath: string;
-  /** The SQL database, such as `sqlite:storage/database.sqlite`, for its queries and for the tables if asked. */
-  readonly databaseUrl: string | undefined;
-  /** Keeps the tables in the database, that the migrations created, instead of JSON files. */
-  readonly storesInDatabase: boolean;
+  /** The hosts that the API answers, besides this computer. Without one, any host is answered out of debug. */
+  readonly hosts: readonly string[];
+  /** The database of the tables: `sqlite:storage/database.sqlite`, a file, unless `DATABASE_URL` says otherwise. */
+  readonly databaseUrl: string;
   /** The folder of the cache, that holds the sessions too. */
   readonly cachePath: string;
   /** The folder of the files that the clients send. */
@@ -37,6 +38,12 @@ export interface Config {
   readonly trustedProxies: TrustedProxies;
 }
 
+// Names and addresses separated by commas, without a port: `api.example.com, 192.168.1.20`.
+const hostList = /^[\w.:-]+(\s*,\s*[\w.:-]+)*$/;
+
+// Where debug may start: a name that nobody foresaw, such as `prod`, never shows an internal error.
+const debugEnvironments = ['local', 'development', 'testing'];
+
 const Environment = z.object({
   APP_NAME: z.string().default('Orbel API'),
   APP_VERSION: z.string().default('1.0.0'),
@@ -44,10 +51,9 @@ const Environment = z.object({
   APP_DEBUG: z.boolean().default(false),
   HOST: z.string().default('127.0.0.1'),
   PORT: z.int().min(0).max(65_535).default(8000),
+  APP_HOSTS: z.string().regex(hostList).optional(),
   LOG_LEVEL: z.enum(levels).default('info'),
-  STORAGE_PATH: z.string().default('storage/data'),
-  STORAGE_DRIVER: z.enum(['json', 'database']).default('json'),
-  DATABASE_URL: z.string().optional(),
+  DATABASE_URL: z.string().default('sqlite:storage/database.sqlite'),
   CACHE_PATH: z.string().default('storage/cache'),
   UPLOAD_PATH: z.string().default('storage/uploads'),
   SESSION_LIFETIME: z.int().min(1).default(7200),
@@ -57,14 +63,14 @@ const Environment = z.object({
 
 type Variables = Readonly<Record<string, string | undefined>>;
 
-function splitList(text: string): readonly string[] {
+function splitList(text = ''): readonly string[] {
   return text.split(',').flatMap((entry) => entry.trim() || []);
 }
 
 /**
  * The settings of the environment, by default the one of the process; Node.js reads a `.env` file into it with
- * `--env-file`. Throws an error that names every wrong variable. `APP_DEBUG` is ignored unless `APP_ENV` is set to
- * another value than `production`.
+ * `--env-file`. Throws an error that names every wrong variable. `APP_DEBUG` is ignored unless `APP_ENV` is `local`,
+ * `development` or `testing`.
  */
 export function loadConfig(environment: Variables = process.env): Config {
   const { success, data: values, error } = check(Environment, readVariables(environment));
@@ -88,18 +94,17 @@ function toConfig(values: z.infer<typeof Environment>): Config {
     name: values.APP_NAME,
     version: values.APP_VERSION,
     environment: values.APP_ENV,
-    debug: values.APP_DEBUG && values.APP_ENV !== 'production',
+    debug: values.APP_DEBUG && debugEnvironments.includes(values.APP_ENV),
     host: values.HOST,
     port: values.PORT,
-    storagePath: values.STORAGE_PATH,
-    storesInDatabase: values.STORAGE_DRIVER === 'database',
+    hosts: splitList(values.APP_HOSTS),
     databaseUrl: values.DATABASE_URL,
     cachePath: values.CACHE_PATH,
     uploadPath: values.UPLOAD_PATH,
     sessionLifetime: values.SESSION_LIFETIME,
     sessionCookie: values.SESSION_COOKIE,
     logger: new Logger(values.LOG_LEVEL),
-    trustedProxies: new TrustedProxies(splitList(values.TRUSTED_PROXIES ?? '')),
+    trustedProxies: new TrustedProxies(splitList(values.TRUSTED_PROXIES)),
   };
 }
 

@@ -23,13 +23,13 @@ test('a handler gets the input of its contract, validated', async () => {
   const context = await read(contract, '/users?rank=2&x=1', sending('{"name":"Ada","x":1}'));
 
   expect(context).toMatchObject({ id: 'a', address: '127.0.0.1', params: { id: 1 } });
-  expect([context.query, context.body, context.page]).toEqual([{ rank: 2 }, { name: 'Ada' }, { number: 1, size: 20 }]);
+  expect([context.query, context.body, context.page]).toEqual([{ rank: 2 }, { name: 'Ada' }, undefined]);
 });
 
 test('an input that the contract does not declare is not read', async () => {
   const context = await read({}, '/users?page=0', sending('not JSON'));
 
-  expect([context.query, context.body, context.page.number]).toEqual([undefined, undefined, 1]);
+  expect([context.query, context.body, context.page]).toEqual([undefined, undefined, undefined]);
 });
 
 test('a wrong query or body answers 422 with its fields', async () => {
@@ -65,21 +65,16 @@ test('a route that returns a page reads its position', async () => {
   });
 });
 
-test('the location of a resource is under the path of the request', async () => {
-  const { location } = await read({}, '/v1/users/?a=1');
-
-  expect([location(7), location('a/b')]).toEqual(['/v1/users/7', '/v1/users/a%2Fb']);
-});
-
 test('a precondition is checked on the resource as a GET shows it', async () => {
   const stored = { id: 1, name: 'Ada', password: 'x' };
   const headers = { 'If-Match': entityTag('{"data":{"id":1,"name":"Ada"}}') };
-  const { checkPrecondition } = await read({}, '/users/1', { headers });
+  const { precondition } = await read({}, '/users/1', { headers });
+  const check = precondition(User);
   const checkOther = (): void => {
-    checkPrecondition(User, { id: 1, name: 'Changed' });
+    check({ id: 1, name: 'Changed' });
   };
 
-  checkPrecondition(User, stored);
+  check(stored);
   expect(checkOther).toThrow('If-Match does not name the current version');
 });
 

@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import type { SessionStore } from '../../src/cache/index.ts';
 import { App } from '../../src/http/index.ts';
-import type { Router } from '../../src/routing/index.ts';
+import { route, type RouteList } from '../../src/routing/index.ts';
 import { client, testConfig } from '../../src/testing/index.ts';
 import type { Session } from '../../src/sessions/session.ts';
 import { Sessions } from '../../src/sessions/sessions.ts';
@@ -110,23 +110,26 @@ async function newApi(sessionCookie = false): Promise<Api> {
   const app = new App(testConfig({ sessionCookie, sessionLifetime: 60 }));
   const sessions = app.sessions(Account);
 
-  app.version(1, declareMe.bind(undefined, sessions));
+  app.version(1, () => accountRoutes(sessions));
 
   return { app, session: await sessions.start(ada) };
 }
 
-function declareMe(sessions: Sessions<z.infer<typeof Account>>, router: Router): void {
-  router
-    .get('/me')
+function accountRoutes(sessions: Sessions<z.infer<typeof Account>>): RouteList {
+  return route
+    .group('/me')
     .requireSession(sessions)
-    .returns(Account)
-    .handle(({ session }) => session.values);
-  router
-    .post('/me')
-    .requireSession(sessions)
-    .body(Account)
-    .returns(Account)
-    .handle(({ session }) => session.values);
+    .routes((me) => [
+      me
+        .get('')
+        .returns(Account)
+        .handle(({ session }) => session.values),
+      me
+        .post('')
+        .body(Account)
+        .returns(Account)
+        .handle(({ session }) => session.values),
+    ]);
 }
 
 test('a protected route answers 401 before it reads its input, and gives the session to its handler', async () => {
@@ -159,7 +162,7 @@ test('by cookie, a request that changes something needs the CSRF token of the se
   expect((await client(app).get('/v1/me', { Cookie })).status).toBe(200);
   expect((await client(app).post('/v1/me', ada, { Cookie })).status).toBe(403);
   expect([await statusWith('0'.repeat(64)), await statusWith('é'), await statusWith(session.csrfToken)]).toEqual([
-    403, 403, 201,
+    403, 403, 200,
   ]);
 });
 

@@ -10,8 +10,7 @@ test('an empty environment gives a safe server on this computer', () => {
     debug: false,
     host: '127.0.0.1',
     port: 8000,
-    storagePath: 'storage/data',
-    storesInDatabase: false,
+    databaseUrl: 'sqlite:storage/database.sqlite',
     cachePath: 'storage/cache',
     uploadPath: 'storage/uploads',
     sessionLifetime: 7200,
@@ -36,13 +35,7 @@ test('the environment gives each setting', () => {
 });
 
 test('the environment says where the tables are', () => {
-  const environment = { STORAGE_PATH: '/var/lib/api', STORAGE_DRIVER: 'database', DATABASE_URL: 'sqlite:a.sqlite' };
-
-  expect(loadConfig(environment)).toMatchObject({
-    storagePath: '/var/lib/api',
-    storesInDatabase: true,
-    databaseUrl: 'sqlite:a.sqlite',
-  });
+  expect(loadConfig({ DATABASE_URL: 'postgres://db/shop' }).databaseUrl).toBe('postgres://db/shop');
 });
 
 test('the environment says where the uploads are kept', () => {
@@ -59,11 +52,11 @@ test('the environment says how the sessions are kept', () => {
   });
 });
 
-test('debug needs an environment that says it is not production', () => {
+test('debug needs an environment that says it is no public server', () => {
   const debugIn = (environment: Record<string, string>): boolean =>
     loadConfig({ APP_DEBUG: 'true', ...environment }).debug;
 
-  expect([debugIn({ APP_ENV: 'local' }), debugIn({ APP_ENV: 'production' }), debugIn({})]).toEqual([
+  expect([debugIn({ APP_ENV: 'local' }), debugIn({ APP_ENV: 'production' }), debugIn({ APP_ENV: 'prod' })]).toEqual([
     true,
     false,
     false,
@@ -74,6 +67,14 @@ test('the trusted proxies are a list', () => {
   const { trustedProxies } = loadConfig({ TRUSTED_PROXIES: '10.0.0.0/8, 192.168.1.10,' });
 
   expect(trustedProxies.clientAddress('192.168.1.10', '203.0.113.7')).toBe('203.0.113.7');
+});
+
+test('the hosts are a list of names and addresses, without a port scheme or path', () => {
+  const load = (): unknown => loadConfig({ APP_HOSTS: 'https://api.example.com' });
+
+  expect(loadConfig({ APP_HOSTS: 'api.example.com, 192.168.1.20' }).hosts).toEqual(['api.example.com', '192.168.1.20']);
+  expect(loadConfig({}).hosts).toEqual([]);
+  expect(load).toThrow('The APP_HOSTS field');
 });
 
 test('every wrong variable is named', () => {

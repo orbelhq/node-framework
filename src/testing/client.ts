@@ -1,5 +1,7 @@
+import type { Config } from '../config/index.ts';
 import type { HeaderValues } from '../headers/index.ts';
 import type { App } from '../http/index.ts';
+import { testConfig } from './config.ts';
 
 interface Encoded {
   readonly type?: HeaderValues;
@@ -55,5 +57,17 @@ export class Client {
 
 /** A client of the application, for its tests. */
 export function client(app: App): Client {
+  return new Client(app);
+}
+
+/**
+ * A client of an API of its own, whose tables the migrations of the project just created:
+ * `const calls = await testClient(api)`.
+ */
+export async function testClient(build: (config: Config) => App, settings: Partial<Config> = {}): Promise<Client> {
+  const app = build(testConfig(settings));
+
+  await app.database.migrate();
+
   return new Client(app);
 }

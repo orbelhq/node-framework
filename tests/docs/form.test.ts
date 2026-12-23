@@ -5,7 +5,7 @@ import type { Route } from '../../src/routing/index.ts';
 import { requestForm } from '../../src/docs/form.ts';
 
 function formOf(method: Route['method'], contract: Route['contract']): string {
-  return requestForm({ method, path: '/v1/photos/{id}', contract, handle: String }).text.replace(/\s+/g, ' ');
+  return requestForm({ method, path: '/v1/photos/{id:int}', contract, handle: String }).text.replace(/\s+/g, ' ');
 }
 
 test('a value of the path starts with an example, and one of the query is left to the reader', () => {

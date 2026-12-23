@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { App } from '../../src/http/index.ts';
-import type { Router } from '../../src/routing/index.ts';
+import { route, type RouteList } from '../../src/routing/index.ts';
 import { testConfig } from '../../src/testing/index.ts';
 import type { Call, Output } from '../../src/console/command.ts';
 import { frameworkVersion, inspectCommands } from '../../src/console/inspect.ts';
@@ -13,21 +13,23 @@ import { frameworkVersion, inspectCommands } from '../../src/console/inspect.ts'
 const User = z.object({ id: z.int() });
 const show = ({ params }: { readonly params: { readonly id: number } }): { readonly id: number } => params;
 
-function v2(router: Router): void {
-  router
-    .get('/users/{id}')
-    .summary('Show a user')
-    .query(z.object({ sort: z.int() }))
-    .returns(User)
-    .handle(show);
-  router
-    .post('/users')
-    .body(User)
-    .handle(() => undefined);
+function v2(): RouteList {
+  return [
+    route
+      .get('/users/{id:int}')
+      .summary('Show a user')
+      .query(z.object({ sort: z.int() }))
+      .returns(User)
+      .handle(show),
+    route
+      .post('/users')
+      .body(User)
+      .handle(() => undefined),
+  ];
 }
 
 function build(): App {
-  const app = new App(testConfig({ databaseUrl: 'sqlite::memory:', name: 'Shop' }));
+  const app = new App(testConfig({ name: 'Shop' }));
 
   app.version(2, v2);
 
@@ -58,7 +60,6 @@ test('about shows the versions and the settings', async () => {
     node: process.versions.node,
     environment: 'production',
     debug: false,
-    storage: 'json',
     database: 'sqlite',
     routes: 2,
   });
@@ -69,8 +70,8 @@ test('routes shows each route, with its input for a program', async () => {
   const { value, text } = await run('routes');
 
   expect(text?.split('\n').slice(0, 2)).toEqual([
-    'METHOD  PATH            VERSION  HANDLER  SUMMARY',
-    'GET     /v2/users/{id}  2        show     Show a user',
+    'METHOD  PATH                VERSION  HANDLER  SUMMARY',
+    'GET     /v2/users/{id:int}  2        show     Show a user',
   ]);
   expect(value).toMatchObject({
     routes: [

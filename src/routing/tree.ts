@@ -1,4 +1,4 @@
-import { parsePath, type Segment } from './path.ts';
+import { type ParameterKind, parsePath, type Segment } from './path.ts';
 import type { Route } from './route.ts';
 
 /** What tells a route from the others. */
@@ -22,34 +22,57 @@ export interface Match<T> {
   readonly parts: readonly string[];
 }
 
-// An id beyond the integers that JavaScript holds exactly matches no route, instead of another id.
-function isInteger(part: string): boolean {
-  return /^\d+$/.test(part) && Number.isSafeInteger(Number(part));
+// A text never holds a path once decoded: `..%2F..%2Fetc` matches no route.
+function isText(part: string): boolean {
+  return /^[^/\\\p{Cc}]+$/u.test(part) && !/^\.\.?$/.test(part);
 }
+
+// An integer has one writing: `007` is not `7`. One beyond those that JavaScript holds exactly matches no route.
+function isInteger(part: string): boolean {
+  return /^(0|[1-9]\d*)$/.test(part) && Number.isSafeInteger(Number(part));
+}
+
+function isUuid(part: string): boolean {
+  return /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(part);
+}
+
+const accepts = { text: isText, int: isInteger, uuid: isUuid };
 
 /** A place in the tree: the segments that may follow, and the endpoints that end there. */
 class Branch<T> {
   readonly fixed = new Map<string, Branch<T>>();
   readonly endpoints = new Map<string, Endpoint<T>>();
-  integer: Branch<T> | undefined;
-  text: Branch<T> | undefined;
+  #parameter: { readonly segment: Segment & { readonly kind: ParameterKind }; readonly next: Branch<T> } | undefined;
 
   grow({ kind, text }: Segment): Branch<T> {
-    return kind === 'fixed' ? this.#growFixed(text) : (this[kind] ??= new Branch<T>());
+    return kind === 'fixed' ? this.#growFixed(text) : this.#growParameter({ kind, text });
   }
 
-  /** The branches that a segment of a request leads to, the most precise first. */
+  /** The branches that a segment of a request leads to, a fixed one first. */
   follow(part: string): readonly Branch<T>[] {
-    const integer = isInteger(part) ? this.integer : undefined;
-    const text = part === '' ? undefined : this.text;
+    const { segment, next } = this.#parameter ?? {};
+    const taken = segment && accepts[segment.kind](part) ? next : undefined;
 
-    return [this.fixed.get(part), integer, text].filter((branch) => branch !== undefined);
+    return [this.fixed.get(part), taken].filter((branch) => branch !== undefined);
   }
 
   #growFixed(text: string): Branch<T> {
     const next = this.fixed.get(text) ?? new Branch<T>();
 
     this.fixed.set(text, next);
+
+    return next;
+  }
+
+  // Of two parameters at one place, one would never be reached, or by surprise.
+  #growParameter(segment: Segment & { readonly kind: ParameterKind }): Branch<T> {
+    const { segment: held, next } = (this.#parameter ??= { segment, next: new Branch<T>() });
+
+    if (held.kind !== segment.kind || held.text !== segment.text) {
+      throw new TypeError(
+        `The parameter ${segment.text} (${segment.kind}) is ${held.text} (${held.kind}) in another path.`,
+      );
+    }
 
     return next;
   }
@@ -63,12 +86,12 @@ function decodeParts(path: string): readonly string[] | undefined {
   }
 }
 
-// The branches reached stay in their order of preference: a fixed segment, an integer, a text.
+// The branches reached stay in their order of preference: a fixed segment, then a parameter.
 function follow<T>(reached: readonly Branch<T>[], part: string): readonly Branch<T>[] {
   return reached.flatMap((branch) => branch.follow(part));
 }
 
-/** The value of each parameter of the route: a number for an id, a text otherwise. */
+/** The value of each parameter of the route: a number for an `int`, a text otherwise. */
 export function readParams(
   { parameters }: Endpoint<unknown>,
   parts: readonly string[],
@@ -83,9 +106,9 @@ export function readParams(
 }
 
 /**
- * The routes by path. A fixed segment wins over an integer, and an integer over a text, whatever the order of
- * declaration. A search reads one segment at a time: its cost does not grow with the number of routes, except those
- * that share the start of the path under both a fixed segment and a parameter.
+ * The routes by path. A fixed segment wins over a parameter, whatever the order of declaration. A search reads one
+ * segment at a time: its cost does not grow with the number of routes, except those that share the start of the path
+ * under both a fixed segment and a parameter.
  */
 export class RouteTree<T> {
   readonly #root = new Branch<T>();
@@ -100,7 +123,7 @@ export class RouteTree<T> {
     }
 
     const parameters = segments
-      .map(({ kind, text }, index) => ({ name: text, index, integer: kind === 'integer', fixed: kind === 'fixed' }))
+      .map(({ kind, text }, index) => ({ name: text, index, integer: kind === 'int', fixed: kind === 'fixed' }))
       .filter(({ fixed }) => !fixed);
 
     endpoints.set(method, { target, parameters });

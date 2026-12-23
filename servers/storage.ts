@@ -12,7 +12,7 @@ import { z } from 'zod';
 import { Database } from '@orbel/framework/database';
 import { mysql } from '@orbel/framework/mysql';
 import { postgres } from '@orbel/framework/postgres';
-import { ConflictError, MissingRowError, SqlTables, Storage, TakenError } from '@orbel/framework/store';
+import { ConflictError, MissingRowError, Storage, TakenError } from '@orbel/framework/store';
 
 const Order = z.object({
   id: z.int(),
@@ -59,7 +59,7 @@ function folderOf(files: Readonly<Record<string, string>>): string {
   return folder;
 }
 
-const orders = new Storage(new SqlTables(database)).table('orders', Order);
+const orders = new Storage(database).table('orders', Order);
 
 beforeEach(async () => {
   await sql`DROP TABLE IF EXISTS orders, half_done, migrations`.execute(database.queries);
@@ -71,6 +71,15 @@ await test('a migration is applied once', async () => {
 
   assert.deepEqual(await database.migrate(folder), ['0002_more.sql']);
   assert.deepEqual(await database.migrate(folder), []);
+});
+
+await test('of two processes that migrate at once, one applies each file', async () => {
+  const folder = folderOf({ '0001_orders.sql': createOrders, '0002_more.sql': 'CREATE TABLE half_done (id INTEGER)' });
+  const other = new Database(String(process.env['DATABASE_URL']), [postgres, mysql]);
+  const applied = await Promise.all([database.migrate(folder), other.migrate(folder)]);
+
+  await other.close();
+  assert.deepEqual(applied.flat(), ['0002_more.sql']);
 });
 
 await test('a migration that fails is not recorded, and MySQL says what it keeps', async () => {
@@ -117,11 +126,30 @@ await test('an id that no row has is missing, one larger than its column too', a
 });
 
 await test('a unique value is taken for the check, and a conflict for the constraint', async () => {
-  const checked = new Storage(new SqlTables(database)).table('orders', Order, { unique: ['name'] });
+  const checked = new Storage(database).table('orders', Order, { unique: ['name'] });
 
   await orders.create(jazz);
   await assert.rejects(checked.create(jazz), TakenError);
   await assert.rejects(orders.create(jazz), ConflictError);
+});
+
+const byName = new Storage(database).table('orders', Order, { unique: ['name'] });
+
+await test('of two requests that take a value at once, one names the field', async () => {
+  const results = await Promise.allSettled([byName.create(jazz), byName.create(jazz)]);
+  const refused = results.filter(({ status }) => status === 'rejected');
+
+  assert.equal(refused.length, 1);
+  assert.ok((refused[0] as PromiseRejectedResult).reason instanceof TakenError);
+});
+
+await test('of two rules at once, the second gets what the first stored', async () => {
+  const raise = orders.change.bind(orders, 1, ({ rank: current }) => ({ rank: current + 1 }));
+
+  await orders.create(jazz);
+  await Promise.all([raise(), raise(), raise(), raise()]);
+
+  assert.equal((await orders.find(1)).rank, 5);
 });
 
 await test('the pages of a sorted list never overlap', async () => {
