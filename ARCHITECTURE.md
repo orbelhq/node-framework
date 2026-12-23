@@ -87,6 +87,7 @@ The table of AGENTS.md lists the folders of `src/` and what each one holds. A fo
 
 - **A database**: a `DatabaseDriver` of `database/driver.ts`, given to the `App`.
 - **A store of sessions**: a `SessionStore`, given to `app.sessionStore`; `DatabaseSessions` is one.
+- **A log**: a `Logger`, given as `logger` in the settings; `new Logger('info')` writes JSON.
 - **A counter of requests**: a `RateCounter`, given to `throttle`, that several machines share.
 - **A middleware**: `(exchange, next) => Response`, given to `app.use`, to a group or to a route. To refuse a request, throw
   a `Problem`.

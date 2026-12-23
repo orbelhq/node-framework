@@ -94,12 +94,12 @@ test('an API whose idempotent route has no table does not start', async () => {
 });
 
 test('a route that is not idempotent reads no key', async () => {
-  const { database } = new App(testConfig());
+  const { database, config } = new App(testConfig());
   const plain = route
     .get('/a')
     .returns(z.string())
     .handle(() => 'a');
-  const runner = new RouteRunner(plain, () => plain, new IdempotencyKeys(database, 1));
+  const runner = new RouteRunner(plain, () => plain, new IdempotencyKeys(database, 1, config.logger));
   const request = new Request('http://localhost/a', { headers: key });
   const answer = await runner.run({ request, url: new URL(request.url), id: '', address: '', params: {} });
 

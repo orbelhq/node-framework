@@ -11,6 +11,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
   and the keys of the idempotent routes no longer compare the name of the driver, so that a driver under any name works.
   Without it, a driver uses `ON CONFLICT (id)`, as SQLite and PostgreSQL do: one for a database of the family of MySQL
   takes the one of `mysql`.
+- `createConfig({ logger })` takes any object with `debug`, `info`, `warn` and `error`, such as `console` or the logger that a
+  project already uses: `Logger` is an interface, and `new Logger('info')` still makes the one of Orbel.
+  It is called with the message, then the fields: wrap one that takes the fields first, such as pino.
+- A line of the log, at the level `warn`, when an `Idempotency-Key` cannot be given back after an error: its client reads a
+  `409` until the end of the lease.
 
 ### Changed
 

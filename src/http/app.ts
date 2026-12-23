@@ -65,7 +65,7 @@ export class App {
     this.config = config;
     this.database = new Database(config.databaseUrl, drivers, config.databaseMaxConnections);
     this.storage = new Storage(this.database);
-    this.#keys = new IdempotencyKeys(this.database, config.idempotencyLifetime);
+    this.#keys = new IdempotencyKeys(this.database, config.idempotencyLifetime, config.logger);
     this.cache = new Cache(config.cachePath);
     this.#sessionStore = this.cache;
     this.uploads = new Uploads(config.uploadPath);

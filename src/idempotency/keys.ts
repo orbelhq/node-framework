@@ -2,6 +2,7 @@ import { sql } from 'kysely';
 
 import type { Database } from '../database/index.ts';
 import { setHeaders } from '../headers/index.ts';
+import type { Logger } from '../log/index.ts';
 import { Problem } from '../problem/index.ts';
 import type { Route } from '../routing/index.ts';
 import type { Attempt } from './attempt.ts';
@@ -71,11 +72,13 @@ function answerOf(row: Found, attempt: Attempt): Response | undefined {
 export class IdempotencyKeys {
   readonly #database: Database;
   readonly #lifetime: number;
+  readonly #logger: Logger;
 
   /** Keeps each answer for `lifetime` seconds. */
-  constructor(database: Database, lifetime: number) {
+  constructor(database: Database, lifetime: number, logger: Logger) {
     this.#database = database;
     this.#lifetime = lifetime;
+    this.#logger = logger;
   }
 
   get #queries() {
@@ -171,14 +174,13 @@ export class IdempotencyKeys {
     return keptResponse(response);
   }
 
-  // Gives the key back at once. Without its database, the end of the lease does.
+  // Gives the key back at once. Without its database, the end of the lease does: until then, the client reads a 409.
   async #release({ id, owner }: Attempt): Promise<void> {
-    await this.#queries
-      .deleteFrom('idempotency_keys')
-      .where('id', '=', id)
-      .where('owner', '=', owner)
-      .execute()
-      .catch(() => undefined);
+    try {
+      await this.#queries.deleteFrom('idempotency_keys').where('id', '=', id).where('owner', '=', owner).execute();
+    } catch (error) {
+      this.#logger.warn('an Idempotency-Key stays taken until the end of its lease', { error });
+    }
   }
 
   /** Throws when a route is idempotent and the table of its keys cannot be read: each of its requests would fail. */
