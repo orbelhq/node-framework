@@ -33,7 +33,7 @@ const schema = {
 
 const settings = {
   'package.json': '{ "type": "module" }',
-  'tsconfig.json': JSON.stringify({ extends: resolve('tsconfig.json'), include: ['src', 'routes', 'tests'] }),
+  'tsconfig.json': JSON.stringify({ extends: resolve('tsconfig.json'), include: ['src', 'bootstrap', 'tests'] }),
 };
 
 /** The code of the resource, its migration and the API that serves it, by path. */
@@ -50,7 +50,7 @@ function written(): Readonly<Record<string, string>> {
   return {
     ...settings,
     ...Object.fromEntries(resourceFiles(resource)),
-    'routes/api.ts': api,
+    'bootstrap/routes.ts': api,
     'database/migrations/0001_create_product_lines.sql': migration,
   };
 }

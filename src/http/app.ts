@@ -26,10 +26,11 @@ import { chain, Link } from './chain.ts';
 import { compress } from './compress.ts';
 import { ContextReader } from './context.ts';
 import { answerError, outageProblem } from './failure.ts';
-import { addDefaultHeaders, requestId } from './headers.ts';
+import { addDefaultHeaders, logIds, receive } from './headers.ts';
 import { answerMcp, mcpServer } from './mcp.ts';
-import { healthy, readiness } from './probes.ts';
-import { toResponse, uncached } from './reply.ts';
+import { healthy, isRead, readiness } from './probes.ts';
+import { type ProblemRule, Problems } from './problems.ts';
+import { answerUnrouted, ReplyWriter, uncached } from './reply.ts';
 import { checkVersion, type Deprecation, Version, versionedPath } from './version.ts';
 
 /** A request whose route is found. */
@@ -37,7 +38,11 @@ interface RoutedExchange extends Exchange {
   readonly params: AnyContext['params'];
 }
 
-type RouteLink = Link<RoutedExchange>;
+/** A route, with its middlewares around it. */
+interface Endpoint {
+  readonly route: Route;
+  readonly link: Link<RoutedExchange>;
+}
 
 /** What the framework answers itself, before the middlewares. */
 type EntryPoint = (exchange: Exchange) => Response | Promise<Response>;
@@ -56,10 +61,11 @@ export class App {
   /** The files that the clients sent: `app.uploads.store(body.photo, 'avatars')`. */
   readonly uploads: Uploads;
   readonly #routes: Route[] = [];
-  readonly #tree = new RouteTree<RouteLink>();
+  readonly #tree = new RouteTree<Endpoint>();
   readonly #entryPoints: ReadonlyMap<string, EntryPoint>;
   readonly #middlewares: Middleware[] = [];
   readonly #versions = new Map<number, Version>();
+  readonly #problems = new Problems();
   readonly #seeds: Seed[] = [];
   readonly #tools = new RouteTools((exchange) => this.#dispatcher.answer(exchange));
   readonly #dispatcher = this.#link((exchange) => this.#dispatch(exchange));
@@ -163,6 +169,17 @@ export class App {
     return this;
   }
 
+  /**
+   * Says how the errors of the domains are answered, so that a domain names neither HTTP nor Orbel:
+   * `app.problems([OrderNotFound, 404], [OrderClosed, { status: 409, title: 'The order is closed' }])`. The client
+   * reads the message of the error. A class also answers for those that extend it, unless they are listed.
+   */
+  problems(...rules: readonly ProblemRule[]): this {
+    this.#problems.add(rules);
+
+    return this;
+  }
+
   /** Adds the seeds of the modules, that `orbel db seed` runs in order. */
   seeds(...seeds: readonly Seed[]): this {
     this.#seeds.push(...seeds);
@@ -184,19 +201,22 @@ export class App {
   }
 
   #add(route: Route): void {
-    const context = new ContextReader(route);
-    const endpoint = this.#link<RoutedExchange>(async ({ params, ...exchange }) =>
-      answerRoute(route, await context.read(exchange, params)),
-    );
+    const reader = new ContextReader(route);
+    const writer = new ReplyWriter(route, (request, url) => this.#findRead(request, url));
+    const link = this.#link<RoutedExchange>(async ({ params, ...exchange }) => {
+      const context = await reader.read(exchange, params);
 
-    this.#tree.add(route, chain(route.contract.use ?? [], endpoint));
+      return writer.write(context, await route.handle(context));
+    });
+
+    this.#tree.add(route, { route, link: chain(route.contract.use ?? [], link) });
     this.#routes.push(route);
     this.#tools.add(route);
   }
 
   #link<E extends Exchange>(run: (exchange: E) => Response | Promise<Response>): Link<E> {
     return new Link(run, (exchange, error) =>
-      answerError(this.config, exchange, outageProblem(this.database.driver, error)),
+      answerError(this.config, exchange, outageProblem(this.database.driver, this.#problems.of(error))),
     );
   }
 
@@ -208,26 +228,22 @@ export class App {
   /** Answers a request, sent by the IP address `peer`. It never rejects: an error is a response too. */
   async fetch(request: Request, peer = '127.0.0.1'): Promise<Response> {
     const started = performance.now();
-    const exchange = this.#receive(request, peer);
+    const exchange = receive(
+      request,
+      this.config.trustedProxies.clientAddress(peer, request.headers.get('X-Forwarded-For')),
+    );
     const response = await compress(request, await this.#receiver.answer(exchange));
-    const { url, id } = exchange;
 
     addDefaultHeaders(exchange, response);
     this.config.logger.debug('request', {
       method: request.method,
-      path: url.pathname,
+      path: exchange.url.pathname,
       status: response.status,
       milliseconds: Math.round(performance.now() - started),
-      id,
+      ...logIds(exchange),
     });
 
     return request.method === 'HEAD' ? new Response(null, response) : response;
-  }
-
-  #receive(request: Request, peer: string): Exchange {
-    const address = this.config.trustedProxies.clientAddress(peer, request.headers.get('X-Forwarded-For'));
-
-    return { request, url: new URL(request.url), id: requestId(request.headers), address };
   }
 
   // The entry points of the framework answer before the middlewares: a load balancer is never throttled.
@@ -256,12 +272,16 @@ export class App {
     return this.#route(exchange, match);
   }
 
-  #route(exchange: Exchange, { endpoints, parts }: Match<RouteLink>): Response | Promise<Response> {
+  #findRead(request: Request, url: URL): Route | undefined {
+    return this.#tree.match(versionedPath(request, url))?.endpoints.get('GET')?.target.route;
+  }
+
+  #route(exchange: Exchange, { endpoints, parts }: Match<Endpoint>): Response | Promise<Response> {
     const { method } = exchange.request;
     const endpoint = endpoints.get(method === 'HEAD' ? 'GET' : method);
 
     return endpoint
-      ? endpoint.target.answer({ ...exchange, params: readParams(endpoint, parts) })
+      ? endpoint.target.link.answer({ ...exchange, params: readParams(endpoint, parts) })
       : answerUnrouted(method, [...endpoints.keys()]);
   }
 
@@ -274,24 +294,4 @@ export class App {
   close(): Promise<void> {
     return this.database.close();
   }
-}
-
-async function answerRoute(route: Route, context: AnyContext): Promise<Response> {
-  return toResponse(route, context, await route.handle(context));
-}
-
-function isRead({ method }: Request): boolean {
-  return method === 'GET' || method === 'HEAD';
-}
-
-// The methods of a path: OPTIONS lists them, and a 405 does to any other method.
-function answerUnrouted(method: string, methods: readonly string[]): Response {
-  const head = methods.includes('GET') ? ['HEAD'] : [];
-  const headers = { Allow: [...methods, ...head, 'OPTIONS'].sort().join(', ') };
-
-  if (method === 'OPTIONS') {
-    return new Response(null, { status: 204, headers });
-  }
-
-  throw new Problem(405, `The path does not answer ${method}.`, { headers });
 }

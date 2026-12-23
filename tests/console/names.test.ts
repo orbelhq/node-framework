@@ -5,6 +5,7 @@ import { modelAt, namesOf } from '../../src/console/names.ts';
 test('a model of two words names its code, its folder, its table and its sentences', () => {
   expect(namesOf('ProductLine')).toEqual({
     model: 'ProductLine',
+    models: 'ProductLines',
     variable: 'productLines',
     file: 'product-line',
     path: 'product-lines',

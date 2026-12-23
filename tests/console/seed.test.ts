@@ -46,6 +46,6 @@ test('db seed runs the seeds of the API in order, and counts their rows', async 
 test('an API without a seed says how to add one', async () => {
   expect(await run(new App(testConfig()))).toEqual({
     value: { seeded: {} },
-    text: 'Nothing to seed: add a seed with app.seeds(...) in routes/api.ts.',
+    text: 'Nothing to seed: add a seed with app.seeds(...) in bootstrap/routes.ts.',
   });
 });

@@ -3,15 +3,23 @@ import { z } from 'zod';
 
 import { Page } from '../../src/store/index.ts';
 import { Problem } from '../../src/problem/index.ts';
-import { type AnyContext, pageOf, Reply, type Route } from '../../src/routing/index.ts';
+import { type AnyContext, created, pageOf, Reply, type Route, versioned } from '../../src/routing/index.ts';
 import { entityTag } from '../../src/http/etag.ts';
-import { envelope, jsonResponse, problemResponse, toResponse } from '../../src/http/reply.ts';
+import { answerUnrouted, envelope, jsonResponse, problemResponse, ReplyWriter } from '../../src/http/reply.ts';
 
 const User = z.object({ id: z.int() });
 const show: Route = { method: 'GET', path: '/users/{id}', contract: { returns: User }, handle: String };
 
-function contextWith(headers: Record<string, string> = {}): AnyContext {
-  return { request: new Request('http://localhost/', { headers }) } as AnyContext;
+function contextWith(headers: Record<string, string> = {}, path = '/users/1'): AnyContext {
+  const request = new Request(`http://localhost${path}`, { headers });
+
+  return { request, url: new URL(request.url) } as AnyContext;
+}
+
+function toResponse(route: Route, context: AnyContext, answer: unknown): Response {
+  const writer = new ReplyWriter(route, (_request, { pathname }) => (pathname === '/users/1' ? show : undefined));
+
+  return writer.write(context, answer);
 }
 
 test('a value goes in data with its declared fields, a page with its position in meta', () => {
@@ -51,10 +59,51 @@ test('a GET answers the ETag of its body, then 304 to who sends it back', async 
   expect([known.status, known.headers.get('ETag'), await known.text()]).toEqual([304, tag, '']);
 });
 
-test('a write has no ETag', () => {
-  const response = toResponse({ ...show, method: 'POST' }, contextWith({ 'If-None-Match': '*' }), { id: 1 });
+const tagOfAda = entityTag('{"data":{"id":1}}');
 
-  expect([response.status, response.headers.get('ETag')]).toEqual([200, null]);
+test.each([
+  ['PUT', new Reply({ id: 1 }, { status: 200 }), tagOfAda],
+  ['PATCH', { id: 1 }, tagOfAda],
+  ['POST', created({ id: 1 }), tagOfAda],
+  ['POST', created({ id: 2 }), null],
+  ['POST', new Reply({ id: 1 }, { status: 201 }), null],
+  ['POST', { id: 1 }, null],
+  ['DELETE', { id: 1 }, null],
+  ['PUT', new Reply({ id: 1 }, { status: 202 }), null],
+] as const)('a %s that answers %j has the tag of the next GET, if one shows the same', (method, answer, tag) => {
+  const path = method === 'POST' ? '/users' : '/users/1';
+  const response = toResponse({ ...show, method }, contextWith({ 'If-None-Match': '*' }, path), answer);
+
+  expect([response.status === 304, response.headers.get('ETag')]).toEqual([false, tag]);
+});
+
+test('a write that shows another value than the GET has no tag', () => {
+  const contract = { returns: z.object({ id: z.int() }) };
+
+  expect(toResponse({ ...show, method: 'PUT', contract }, contextWith(), { id: 1 }).headers.get('ETag')).toBeNull();
+});
+
+test('the tag of a versioned value is its version', () => {
+  const returns = versioned(User, ({ id }) => `v${String(id)}`);
+  const route: Route = { ...show, contract: { returns: returns as never } };
+
+  expect(toResponse(route, contextWith(), { id: 4 }).headers.get('ETag')).toBe('"v4"');
+  expect(toResponse(route, contextWith({ 'If-None-Match': '"v4"' }), { id: 4 }).status).toBe(304);
+});
+
+test('a 401 always has a challenge', () => {
+  const [plain, basic] = [{}, { 'www-authenticate': 'Basic' }].map((headers) =>
+    problemResponse(new Problem(401, 'Sign in.', { headers })).headers.get('WWW-Authenticate'),
+  );
+
+  expect([plain, basic]).toEqual(['Bearer', 'Basic']);
+});
+
+test('a path tells the methods that it has', () => {
+  const options = answerUnrouted('OPTIONS', ['GET', 'PUT']);
+
+  expect([options.status, options.headers.get('Allow')]).toEqual([204, 'GET, HEAD, OPTIONS, PUT']);
+  expect(() => answerUnrouted('PUT', ['POST'])).toThrow('The path does not answer PUT.');
 });
 
 test('a route without a value answers 204, or the status of its reply', () => {

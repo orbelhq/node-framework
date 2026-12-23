@@ -1,13 +1,14 @@
 import type { z } from 'zod';
 
+import type { RowId } from '../database/index.ts';
 import { check, type JsonSchema, messageOf } from '../validation/index.ts';
 import { ConflictError, MissingRowError, TakenError } from './errors.ts';
 import { Page, pageMeta, type PageRequest } from './page.ts';
 import type { Fields, Query, Rows } from './rows.ts';
 
-/** What every model has: the id that its table gives it. */
+/** What every model has: the number that its table gives it, or the text that its domain does, such as a UUID. */
 export interface Model {
-  readonly id: number;
+  readonly id: RowId;
 }
 
 /** How a table keeps its rows. */
@@ -26,14 +27,14 @@ export interface Selection<T> {
   readonly sort?: (keyof T & string) | `-${keyof T & string}` | undefined;
 }
 
-/** The values of a new row: the fields of the model, without its id. */
-export type NewRow<Input> = Omit<Input, 'id'>;
+/** The values of a new row: the fields of the model, without the id that the table numbers. */
+export type NewRow<Input> = Input extends { readonly id: string } ? Input : Omit<Input, 'id'>;
 
 /** The fields to change. An `undefined` one is left as it is, as a field the client did not send. */
-export type Changes<Input> = { readonly [Name in keyof NewRow<Input>]?: NewRow<Input>[Name] | undefined };
+export type Changes<Input> = { readonly [Name in Exclude<keyof Input, 'id'>]?: Input[Name] | undefined };
 
-/** Refuses the stored row, by an error, when it may not be written over: the `precondition` of a request. */
-export type Precondition<T> = (stored: T) => void;
+/** Refuses the stored row, by an error, when it may not be written over: such as the `precondition` of a request. */
+export type Check<T> = (stored: T) => void;
 
 /** The model of a table: its schema and the JSON Schema of its fields, and those that no two rows share. */
 export interface TableModel<T, Input> extends Required<TableOptions<T>> {
@@ -42,7 +43,7 @@ export interface TableModel<T, Input> extends Required<TableOptions<T>> {
   readonly fields: Readonly<Record<string, JsonSchema>>;
 }
 
-async function checkFree(rows: Rows, where: Fields, id: number | undefined): Promise<void> {
+async function checkFree(rows: Rows, where: Fields, id: RowId | undefined): Promise<void> {
   const holders = await rows.select({ where, sort: 'id' }, { number: 1, size: 2 });
   const isTaken = holders.some((row) => row['id'] !== id);
 
@@ -84,21 +85,24 @@ export class Table<T extends Model, Input = T> {
   }
 
   /** The row of the id. Throws a `MissingRowError` when there is none. */
-  async find(id: number): Promise<T> {
+  async find(id: T['id']): Promise<T> {
     const [row] = await this.#rows.find([id]);
 
     return this.#present(id, row);
   }
 
   /** The rows of the ids that exist, by id, in one read: the authors of a page of books. */
-  async findMany(ids: readonly number[]): Promise<ReadonlyMap<number, T>> {
+  async findMany(ids: readonly T['id'][]): Promise<ReadonlyMap<T['id'], T>> {
     const rows = await this.#rows.find([...new Set(ids)]);
     const models = rows.map((row) => this.#toModel(row));
 
     return new Map(models.map((model) => [model.id, model]));
   }
 
-  /** Stores a new row. Throws a `TakenError` when another row holds one of its unique values. */
+  /**
+   * Stores a new row, with the text `id` that its domain gave it when the table does not number its rows. Throws a
+   * `TakenError` when another row holds one of its unique values.
+   */
   create(values: NewRow<Input>): Promise<T> {
     const sent = this.#sentOf(values);
 
@@ -106,7 +110,7 @@ export class Table<T extends Model, Input = T> {
   }
 
   /** Changes the fields given and keeps the others, once `check` accepts the row. Throws as `find` and `create` do. */
-  update(id: number, changes: Changes<Input>, check?: Precondition<T>): Promise<T> {
+  update(id: T['id'], changes: Changes<Input>, check?: Check<T>): Promise<T> {
     return this.change(id, (stored) => {
       check?.(stored);
 
@@ -118,12 +122,12 @@ export class Table<T extends Model, Input = T> {
    * Applies a rule of the model as one step: it gets the stored row, and gives the fields to change or throws to
    * refuse. Of two requests at once, the second gets what the first stored. The rule may run no query.
    */
-  change(id: number, rule: (stored: T) => Changes<Input>): Promise<T> {
+  change(id: T['id'], rule: (stored: T) => Changes<Input>): Promise<T> {
     return this.#retried(() => this.#rows.locked(id, (rows) => this.#change(rows, id, rule)));
   }
 
   /** Removes the row of the id, once `check` accepts it. Throws a `MissingRowError` when there is none. */
-  delete(id: number, check?: Precondition<T>): Promise<void> {
+  delete(id: T['id'], check?: Check<T>): Promise<void> {
     return this.#rows.locked(id, async (rows) => {
       const [row] = await rows.find([id]);
       const stored = this.#present(id, row);
@@ -154,7 +158,7 @@ export class Table<T extends Model, Input = T> {
     return this.#toModel(await this.#rows.insert(values));
   }
 
-  async #change(rows: Rows, id: number, rule: (stored: T) => Changes<Input>): Promise<T> {
+  async #change(rows: Rows, id: RowId, rule: (stored: T) => Changes<Input>): Promise<T> {
     const [row] = await rows.find([id]);
     const changes = this.#sentOf(rule(this.#present(id, row)));
 
@@ -163,8 +167,8 @@ export class Table<T extends Model, Input = T> {
     return this.#toModel(await rows.update(id, changes));
   }
 
-  async #checkUnique(rows: Rows, values: Fields, id?: number): Promise<void> {
-    const given = this.#model.unique.filter((field) => (values[field] ?? null) !== null);
+  async #checkUnique(rows: Rows, values: Fields, id?: RowId): Promise<void> {
+    const given = ['id', ...this.#model.unique].filter((field) => (values[field] ?? null) !== null);
 
     for (const field of given) {
       await checkFree(rows, { [field]: values[field] }, id);
@@ -194,7 +198,7 @@ export class Table<T extends Model, Input = T> {
     return Object.fromEntries(sent);
   }
 
-  #present(id: number, row: Fields | undefined): T {
+  #present(id: RowId, row: Fields | undefined): T {
     if (row === undefined) {
       throw new MissingRowError(this.#model.name, id);
     }

@@ -9,6 +9,10 @@ function titleOf(status: number): string {
 
 /** What a problem adds to its status and detail. */
 export interface ProblemOptions {
+  /** The URI that names the problem, such as `https://example.com/problems/order-closed` (RFC 9457 §3.1.1). */
+  readonly type?: string | undefined;
+  /** What the problem is, in a few words: the reason phrase of the status by default. */
+  readonly title?: string | undefined;
   /** Members added to the document, which never replace the standard ones. */
   readonly extensions?: Readonly<Record<string, unknown>>;
   /** Headers of the response, such as `Retry-After`. */
@@ -36,8 +40,8 @@ export class Problem extends Error {
   /** The body of the response. */
   document(): Record<string, unknown> {
     const { status, message } = this;
-    const standard = { type: 'about:blank', title: titleOf(status), status, detail: message || undefined };
+    const { type = 'about:blank', title = titleOf(status), extensions } = this.#options;
 
-    return { ...this.#options.extensions, ...standard };
+    return { ...extensions, type, title, status, detail: message || undefined };
   }
 }

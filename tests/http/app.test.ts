@@ -214,7 +214,7 @@ test('each request is logged in debug level, without its query', async () => {
     method: 'GET',
     path: '/v1/users/7',
     status: 200,
-    id: 'abc',
+    request_id: 'abc',
   });
   expect(lines.join('')).not.toContain('secret');
 });

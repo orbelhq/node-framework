@@ -13,12 +13,12 @@ const version = "import { a } from 'a';\nconst v1 = [a];\nnew App(config).versio
 
 const build = (): App => new App(testConfig());
 
-/** A project with this `routes/api.ts`, and with the tools of this repository when it was installed. */
+/** A project with this `bootstrap/routes.ts`, and with the tools of this repository when it was installed. */
 function projectWith(source: string, isInstalled = true): string {
   const root = mkdtempSync(join(tmpdir(), 'orbel-'));
 
-  mkdirSync(join(root, 'routes'), { recursive: true });
-  writeFileSync(join(root, 'routes/api.ts'), source);
+  mkdirSync(join(root, 'bootstrap'), { recursive: true });
+  writeFileSync(join(root, 'bootstrap/routes.ts'), source);
 
   if (isInstalled) {
     symlinkSync(resolve('node_modules'), join(root, 'node_modules'));
@@ -41,7 +41,7 @@ test('a resource is written, formatted and served by version 1', async () => {
 
   expect([code, said.split('\n').length]).toEqual([0, 10]);
   expect(said).toEndWith('bunx orbel migrate');
-  expect(readFileSync(join(root, 'routes/api.ts'), 'utf8')).toContain('const v1 = [a, productsRoutes];');
+  expect(readFileSync(join(root, 'bootstrap/routes.ts'), 'utf8')).toContain('const v1 = [a, productsRoutes];');
   expect(readFileSync(join(root, 'src/products/routes.ts'), 'utf8')).toContain('.get("/products")');
   expect(readFileSync(join(root, 'database/migrations/0001_create_products.sql'), 'utf8')).toContain(
     'CREATE TABLE products (',
@@ -53,7 +53,7 @@ test('a resource goes in the last version', async () => {
 
   await runIn(root, words);
 
-  expect(readFileSync(join(root, 'routes/api.ts'), 'utf8')).toMatch(/v1 = \[a\];[^]*v2 = \[a, productsRoutes\];/);
+  expect(readFileSync(join(root, 'bootstrap/routes.ts'), 'utf8')).toMatch(/v1 = \[a\];[^]*v2 = \[a, productsRoutes\];/);
 });
 
 test('a domain that exists is never written again', async () => {
@@ -105,7 +105,7 @@ test('make api writes a domain for each POST of the document, and leaves those t
 
   expect(code).toBe(0);
   expect(said).toMatch(/Created: src\/orders\/[^]*\nAlready there: products$/);
-  expect(readFileSync(join(root, 'routes/api.ts'), 'utf8')).toContain('[a, productsRoutes, ordersRoutes]');
+  expect(readFileSync(join(root, 'bootstrap/routes.ts'), 'utf8')).toContain('[a, productsRoutes, ordersRoutes]');
 });
 
 test('make api says what it could not write, and fails', async () => {
@@ -115,13 +115,13 @@ test('make api says what it could not write, and fails', async () => {
     1,
     expect.stringMatching(/^Created: src\/products\/[^]*\nNot written: \/v1\/data2: /),
   ]);
-  expect(readFileSync(join(root, 'routes/api.ts'), 'utf8')).toContain('const v2 = [productsRoutes];');
+  expect(readFileSync(join(root, 'bootstrap/routes.ts'), 'utf8')).toContain('const v2 = [productsRoutes];');
 });
 
 test('make api says when the file of the routes is written in another way', async () => {
   const root = projectOf('/v1/products');
 
-  writeFileSync(join(root, 'routes/api.ts'), 'export const mine = 1;\n');
+  writeFileSync(join(root, 'bootstrap/routes.ts'), 'export const mine = 1;\n');
 
   expect(await runIn(root, ['make', 'api'])).toEqual([1, expect.stringMatching(/Not written: \/v1\/products: /)]);
   expect(existsSync(join(root, 'src/products'))).toBe(false);

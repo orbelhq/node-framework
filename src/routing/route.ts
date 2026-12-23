@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 
-import type { PageRequest, Precondition } from '../store/index.ts';
+import type { Check, PageRequest } from '../store/index.ts';
 import type { Output } from './output.ts';
 import { publicPath } from './path.ts';
 
@@ -15,6 +15,8 @@ export interface Exchange {
   readonly id: string;
   /** The IP address of the client, behind the trusted proxies. */
   readonly address: string;
+  /** The trace that the request belongs to, when its `traceparent` names one (W3C Trace Context). */
+  readonly trace?: string | undefined;
 }
 
 /** Answers what follows it in the chain: the next middleware, or the route. It never throws. */
@@ -28,6 +30,23 @@ export interface Authenticator<Session> {
   authenticate(request: Request): Session | Promise<Session>;
 }
 
+/**
+ * The `If-Match` and the `If-None-Match` of a write (RFC 9110 §13.1), so that no client writes over a change that it
+ * has not seen. Refuses with `412` a version that `If-Match` does not name, or that `If-None-Match` does.
+ */
+export interface Precondition {
+  /**
+   * Checks the stored row as a `GET` shows it. The table calls it on the row that it holds:
+   * `users.update(params.id, body, precondition.on(UserResponse))`.
+   */
+  on<T>(output: Output<T>): Check<NoInfer<T>>;
+  /**
+   * Checks the version of a model that has one of its own, which a `versioned` output names. The write that follows
+   * still has to refuse a version that changed in the meantime, as `UPDATE ... WHERE version = ?`.
+   */
+  version(version: number | string): void;
+}
+
 /** What a route reads, already validated: only what its chain declares is there. */
 export interface Input {
   readonly params?: unknown;
@@ -36,6 +55,8 @@ export interface Input {
   readonly session?: unknown;
   /** The page asked by `?page=2&per_page=20`, on a route that returns a page. */
   readonly page?: PageRequest;
+  /** The version that the client read, on a route that checks it. */
+  readonly precondition?: Precondition;
 }
 
 /** The parameter of a path `/users/{id:int}`. */
@@ -47,15 +68,7 @@ export interface ById {
  * What a handler receives: the request, and its input. A handler written apart from its route names what it reads:
  * `Context<{ params: ById; body: UpdateParams }>`.
  */
-export type Context<Given extends Input = Input> = Exchange &
-  Given & {
-    /**
-     * Refuses with `412` a row that `If-Match` does not name as a `GET` shows it, or that `If-None-Match` does
-     * (RFC 9110 §13.1). The table calls it on the row that it holds, so that no client overwrites a change it has
-     * not seen: `users.update(params.id, body, precondition(UserResponse))`.
-     */
-    readonly precondition: <T>(output: Output<T>) => Precondition<NoInfer<T>>;
-  };
+export type Context<Given extends Input = Input> = Exchange & Given;
 
 /** The context of a route whose types are not known, as the application sees every route. */
 export type AnyContext = Context<{ readonly params: Readonly<Record<string, string | number>> } & Input>;
@@ -76,6 +89,10 @@ export interface Contract {
   readonly status?: number;
   /** Who may call the route: any other request answers `401`. */
   readonly session?: Authenticator<unknown>;
+  /** Whether the handler checks `If-Match`, and whether a request must send it. */
+  readonly precondition?: 'optional' | 'required';
+  /** What each header of a success says, by name, in the OpenAPI document. */
+  readonly headers?: Readonly<Record<string, string>>;
   /** Lets an AI agent call the route, as a tool of `POST /mcp`: expose only what an agent should be able to do. */
   readonly mcp?: boolean;
   /** The middlewares of the route, those of its groups first, the first one outermost. */
@@ -126,6 +143,21 @@ export interface Route {
   readonly path: string;
   readonly contract: Contract;
   handle(context: AnyContext): unknown;
+}
+
+// What a contract cannot say, with the reason.
+const contradictions: readonly (readonly [is: (method: Method, contract: Contract) => boolean, reason: string])[] = [
+  [(method, { precondition }) => method === 'GET' && precondition !== undefined, 'only a write checks If-Match'],
+  [(_method, { precondition, mcp }) => precondition === 'required' && mcp === true, 'an AI agent sends no If-Match'],
+];
+
+/** Throws when two parts of the contract of a route contradict each other. */
+export function checkContract({ method, path, contract }: Omit<Route, 'handle'>): void {
+  const contradiction = contradictions.find(([isWrong]) => isWrong(method, contract));
+
+  if (contradiction !== undefined) {
+    throw new TypeError(`${method} ${path}: ${contradiction[1]}.`);
+  }
 }
 
 /** The status that a route answers a success with, unless its handler says another one. */

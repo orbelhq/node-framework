@@ -1,5 +1,8 @@
 import type { Dialect, Kysely, RawBuilder } from 'kysely';
 
+/** The id of a row: the number that its table gives, or the text that its domain does, such as a UUID. */
+export type RowId = number | string;
+
 /** The queries of a database, by Kysely: `queries.$extendTables<{ users: User }>()` types them. */
 export type Queries = Kysely<Record<string, Record<string, unknown>>>;
 
@@ -47,14 +50,14 @@ export interface DatabaseDriver {
    */
   readonly outageOf: (error: unknown) => Outage | undefined;
   /** Holds a row in a transaction, first of all: no other write changes it until the transaction ends. */
-  readonly lock: (transaction: Queries, table: string, id: number) => Promise<void>;
+  readonly lock: (transaction: Queries, table: string, id: RowId) => Promise<void>;
   /** An id in a query. One too large for the column finds nothing. */
-  readonly toId: (id: number) => RawBuilder<number>;
+  readonly toId: (id: RowId) => RawBuilder<RowId>;
   /** A time in a query, from its text in UTC: `2026-12-22T10:00:00.000Z`. */
   readonly toTime: (time: string) => string;
 }
 
 /** Holds a row until the transaction ends, on a database that has `SELECT ... FOR UPDATE`. */
-export async function lockForUpdate(transaction: Queries, table: string, id: RawBuilder<number>): Promise<void> {
+export async function lockForUpdate(transaction: Queries, table: string, id: RawBuilder<RowId>): Promise<void> {
   await transaction.selectFrom(table).select('id').where('id', '=', id).forUpdate().execute();
 }

@@ -1,10 +1,11 @@
+import type { RowId } from '../database/index.ts';
 import { NotFoundError, RefusedError } from '../domain/index.ts';
 
 /** No row of the table has the id: the API answers 404. */
 export class MissingRowError extends NotFoundError {
   override readonly name = 'MissingRowError';
 
-  constructor(table: string, id: number) {
+  constructor(table: string, id: RowId) {
     super(`Nothing in ${table} has the id ${String(id)}.`);
   }
 }

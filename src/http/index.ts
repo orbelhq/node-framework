@@ -1,3 +1,4 @@
 export { App, type Routes } from './app.ts';
+export type { ProblemRule, ProblemType } from './problems.ts';
 export { problemResponse } from './reply.ts';
 export type { Deprecation } from './version.ts';

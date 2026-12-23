@@ -7,7 +7,7 @@
  */
 
 /**
- * The values given in a place of the request, `path`, `query` or `form`, without the inputs left empty.
+ * The values given in a place of the request, `path`, `query`, `header` or `form`, without the inputs left empty.
  *
  * @param {FormData} fields
  * @param {string} place
@@ -65,6 +65,10 @@ function headersOf(fields, token) {
 
   if (fields.has('json')) {
     headers.set('Content-Type', 'application/json');
+  }
+
+  for (const [name, value] of valuesIn(fields, 'header')) {
+    headers.set(name, textOf(value));
   }
 
   return headers;

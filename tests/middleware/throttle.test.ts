@@ -12,7 +12,7 @@ function exchangeOf(address: string): Exchange {
 }
 
 function limitsOf({ headers }: Response): string {
-  return ['Limit', 'Remaining', 'Reset'].map((name) => headers.get(`RateLimit-${name}`)).join(' ');
+  return `${String(headers.get('RateLimit'))} of ${String(headers.get('RateLimit-Policy'))}`;
 }
 
 async function hit(limit: Middleware, address: string, response = new Response()): Promise<string> {
@@ -27,13 +27,13 @@ test('each client has its own count, which starts again with the window', async 
 
   setSystemTime(start);
   expect([await hit(limit, '192.0.2.1'), await hit(limit, '192.0.2.1'), await hit(limit, '192.0.2.1')]).toEqual([
-    '2 1 60',
-    '2 0 60',
+    '"2-per-60s";a=1;w=60 of "2-per-60s";q=2;w=60',
+    '"2-per-60s";a=0;w=60 of "2-per-60s";q=2;w=60',
     '429',
   ]);
-  expect(await hit(limit, '192.0.2.2')).toBe('2 1 60');
+  expect(await hit(limit, '192.0.2.2')).toStartWith('"2-per-60s";a=1;w=60');
   setSystemTime(new Date(start.getTime() + 70_000));
-  expect(await hit(limit, '192.0.2.1')).toBe('2 1 50');
+  expect(await hit(limit, '192.0.2.1')).toStartWith('"2-per-60s";a=1;w=50');
   setSystemTime();
 });
 
@@ -46,7 +46,7 @@ test('a refused client learns when to come back', async () => {
   await expect(limit(exchangeOf('192.0.2.1'), next)).rejects.toMatchObject({
     status: 429,
     message: 'Retry in 1 seconds.',
-    headers: { 'Retry-After': '1', 'RateLimit-Remaining': '0' },
+    headers: { 'Retry-After': '1', RateLimit: '"1-per-1s";a=0;w=1' },
   });
   setSystemTime();
 });
@@ -54,7 +54,7 @@ test('a refused client learns when to come back', async () => {
 test.each([
   ['2001:db8::1', '2001:db8:0:0:ffff::2', '429'],
   ['2001:db8:0:1::1%eth0', '2001:0db8:0000:0001:a:b:c:d', '429'],
-  ['2001:db8::1', '2001:db8:0:1::1', '1 0'],
+  ['2001:db8::1', '2001:db8:0:1::1', '"1-per-3600s";a=0'],
   ['::1', '::2', '429'],
 ])('%s, then %s of a limit of one request', async (first, second, expected) => {
   const limit = throttle({ requests: 1, seconds: 3600 });
@@ -73,10 +73,16 @@ test('a flood of addresses shares one count beyond 100,000 clients', async () =>
   expect([await hit(limit, 'another'), await hit(limit, 'client 5')]).toEqual(['429', '429']);
 });
 
-test('the limit of a route hides the one around it', async () => {
-  const inner = new Response(null, { headers: { 'RateLimit-Limit': '5' } });
+test('the limit of a route is listed beside the one around it, and once', async () => {
+  const [inner, outer] = [throttle({ requests: 5, seconds: 60 }), throttle({ requests: 60, seconds: 60 })];
+  const response = new Response();
 
-  expect(await hit(throttle({ requests: 60, seconds: 60 }), '192.0.2.1', inner)).toBe('5  ');
+  await hit(inner, '192.0.2.1', response);
+  await hit(outer, '192.0.2.1', response);
+  await hit(outer, '192.0.2.1', response);
+
+  expect(response.headers.get('RateLimit-Policy')).toBe('"5-per-60s";q=5;w=60, "60-per-60s";q=60;w=60');
+  expect(response.headers.get('RateLimit')).toMatch(/^"5-per-60s";a=4;w=\d+, "60-per-60s";a=59;w=\d+$/);
 });
 
 test.each([
@@ -102,7 +108,7 @@ test('several instances share the counter that they are given', async () => {
 
   const answers = await Promise.all(instances.map((limit) => hit(limit, '192.0.2.1')));
 
-  expect(answers).toEqual(['1 0 50', '429']);
+  expect(answers).toEqual(['"1-per-60s";a=0;w=50 of "1-per-60s";q=1;w=60', '429']);
   expect(counts).toEqual([until, until]);
   setSystemTime();
 });

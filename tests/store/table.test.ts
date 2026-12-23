@@ -181,3 +181,21 @@ test('a rule gets what the request before it stored', async () => {
   expect(second).toMatchObject({ status: 'rejected', reason: { message: 'Ada is already deactivated.' } });
   await expect(users.change(9, deactivated)).rejects.toThrow('Nothing in users has the id 9.');
 });
+
+const Ticket = z.object({ id: z.uuid(), seat: z.string() });
+const [first, second] = ['0195f3a0-0000-7000-8000-000000000001', '0195f3a0-0000-7000-8000-000000000002'];
+
+test('a model whose id is a text gives it, once', async () => {
+  const storage = await open();
+
+  await sql`CREATE TABLE tickets (id TEXT PRIMARY KEY, seat TEXT NOT NULL)`.execute(storage.queries);
+
+  const tickets = storage.table('tickets', Ticket);
+
+  expect(await tickets.create({ id: first, seat: 'A1' })).toEqual({ id: first, seat: 'A1' });
+  await expect(tickets.create({ id: first, seat: 'A2' })).rejects.toThrow('The id field is already taken.');
+  expect(await tickets.update(first, { seat: 'A3' })).toEqual(await tickets.find(first));
+  expect(await tickets.findMany([first, second])).toEqual(new Map([[first, { id: first, seat: 'A3' }]]));
+  await tickets.delete(first);
+  await expect(tickets.find(first)).rejects.toThrow(`Nothing in tickets has the id ${first}.`);
+});

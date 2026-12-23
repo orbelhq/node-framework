@@ -18,6 +18,27 @@ export function requestId(headers: Headers): string {
   return /^[\w.-]{1,64}$/.test(given) ? given : randomUUID();
 }
 
+// A version, a trace of 16 bytes, a parent of 8 and the flags. The version is not `ff`, no id is all zeros, and only a
+// version after `00` may add something at the end.
+const traceShape = /^(?!ff|00-.{53})[\da-f]{2}-(?!0{32})(?<trace>[\da-f]{32})-(?!0{16})[\da-f]{16}-[\da-f]{2}(-|$)/;
+
+/** The id of the trace that a request belongs to, which a valid `traceparent` names (W3C Trace Context). */
+export function traceId(headers: Headers): string | undefined {
+  return traceShape.exec(headers.get('traceparent') ?? '')?.groups?.['trace'];
+}
+
+/** A request, with what its headers say of it, sent by this IP address. */
+export function receive(request: Request, address: string): Exchange {
+  const { url, headers } = request;
+
+  return { request, url: new URL(url), id: requestId(headers), address, trace: traceId(headers) };
+}
+
+/** What every line of the log of a request carries. */
+export function logIds({ id, trace }: Exchange): Readonly<Record<string, string>> {
+  return { request_id: id, ...(trace !== undefined && { trace_id: trace }) };
+}
+
 function givesSecret({ status, headers }: Response): boolean {
   return status === 401 || headers.has('Set-Cookie');
 }

@@ -12,6 +12,7 @@ import {
   successStatus,
 } from '../routing/index.ts';
 import { hasFile, type JsonSchema, jsonSchemaOf, objectSchemaOf } from '../validation/index.ts';
+import { answeredHeaders, type HeaderParameter, sentHeaders } from './headers.ts';
 
 /** The name and the version of an API, in its document. */
 export interface Info {
@@ -87,11 +88,17 @@ function queryParameters(query: z.ZodType): readonly Parameter[] {
   }));
 }
 
-/** The values that a route takes in its path and its query, with the page of a list. */
-export function parametersOf({ path, contract: { query, returns } }: Route): readonly Parameter[] {
+/** The values that a route takes in its path, its query, with the page of a list, and its headers. */
+export function parametersOf(route: Route): readonly (Parameter | HeaderParameter)[] {
+  const {
+    path,
+    contract: { query, returns },
+  } = route;
   const queries = [query, returns instanceof PageOutput ? PageQuery : undefined];
 
-  return [...pathParameters(path), ...queries.flatMap((schema) => (schema ? queryParameters(schema) : []))];
+  const inQuery = queries.flatMap((schema) => (schema ? queryParameters(schema) : []));
+
+  return [...pathParameters(path), ...inQuery, ...sentHeaders(route)];
 }
 
 function envelopeSchema(returns: Output<unknown>): JsonSchema {
@@ -105,16 +112,20 @@ function successOf(route: Route): JsonSchema {
   const { returns } = route.contract;
   const content = returns && jsonContent(envelopeSchema(returns));
 
-  return { [successStatus(route)]: { description: returns ? 'Success' : 'Success, without a body', ...content } };
+  const description = returns ? 'Success' : 'Success, without a body';
+
+  return { [successStatus(route)]: { description, ...answeredHeaders(route), ...content } };
 }
 
 // The problems that the contract itself makes possible; `default` stands for any other one.
-function problemsOf({ path, contract: { query, body, returns, session } }: Route): JsonSchema {
+function problemsOf({ path, contract: { query, body, returns, session, precondition } }: Route): JsonSchema {
   const possible = [
     { status: 400, reason: body ?? returns instanceof PageOutput },
     { status: 401, reason: session },
     { status: 404, reason: path.includes('{') },
+    { status: 412, reason: precondition },
     { status: 422, reason: query ?? body },
+    { status: 428, reason: precondition === 'required' },
   ];
   const statuses = possible.filter(({ reason }) => Boolean(reason)).map(({ status }) => String(status));
 

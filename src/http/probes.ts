@@ -4,6 +4,11 @@ import type { Exchange } from '../routing/index.ts';
 import { answerError } from './failure.ts';
 import { uncached } from './reply.ts';
 
+/** Whether a request only reads: what the framework answers itself takes no other. */
+export function isRead({ method }: Request): boolean {
+  return method === 'GET' || method === 'HEAD';
+}
+
 /** `/health`: the process answers. */
 export function healthy(): Response {
   return uncached({ data: { status: 'ok' } });

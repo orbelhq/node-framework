@@ -18,7 +18,7 @@ function nested(levels: number): string {
   }, '1');
 }
 
-test.each(['application/json', 'Application/JSON; charset=utf-8', 'application/merge-patch+json'])(
+test.each(['application/json', 'Application/JSON; charset=utf-8', 'application/vnd.shop+json'])(
   'a body of type %s is read',
   async (type) => {
     expect(await readJson(post('{"name":"Ada"}', type))).toEqual({ name: 'Ada' });
@@ -34,6 +34,8 @@ test.each([
   ['an empty form', post('', 'text/plain'), 415],
   ['a body without a type', post('{}'), 415],
   ['a type that only looks like JSON', post('{}', 'application/jsonp'), 415],
+  ['a merge patch', post('{}', 'application/merge-patch+json'), 415],
+  ['a JSON patch', post('[]', 'application/json-patch+json'), 415],
   ['a body cut short', post('{"name":', 'application/json'), 400],
   ['a body that is not UTF-8', post(new Uint8Array([0x22, 0xff, 0x22]), 'application/json'), 400],
   ['a body beyond 128 KiB', post(`"${'a'.repeat(128 << 10)}"`, 'application/json'), 413],
@@ -65,4 +67,27 @@ test('a body too large stops being read', async () => {
     status: 413,
   });
   expect(pull.mock.calls.length).toBeLessThan(10);
+});
+
+test('a PATCH of another type names the one that it takes', async () => {
+  const request = new Request('http://localhost/', { method: 'PATCH', body: 'a' });
+
+  await expect(readJson(request)).rejects.toMatchObject({ headers: { 'Accept-Patch': 'application/json' } });
+});
+
+test.each([
+  ['identity', 200],
+  ['gzip', 415],
+])('a body in the coding %s answers %d', async (coding, status) => {
+  const request = post('{}', 'application/json');
+
+  request.headers.set('Content-Encoding', coding);
+
+  const read = readJson(request).then(
+    () => 200,
+    (error: unknown) => error,
+  );
+  const refusal = expect.objectContaining({ status, headers: { 'Accept-Encoding': 'identity' } }) as unknown;
+
+  expect(await read).toEqual(status === 200 ? status : refusal);
 });

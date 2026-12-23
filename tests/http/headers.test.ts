@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { addDefaultHeaders, requestId } from '../../src/http/headers.ts';
+import { addDefaultHeaders, logIds, receive, requestId, traceId } from '../../src/http/headers.ts';
 
 function headersOf(path: string, response: Response, sent: Record<string, string> = {}): Headers {
   const request = new Request(`http://localhost${path}`, { headers: sent });
@@ -51,4 +51,27 @@ test('a path without version varies on the header that chooses it', () => {
   const vary = headersOf('/users', new Response(null, { headers: { Vary: 'Origin' } })).get('Vary');
 
   expect([vary, headersOf('/v1/users', new Response()).get('Vary')]).toEqual(['Origin, Accept-Version', null]);
+});
+
+const [trace, parent] = ['4bf92f3577b34da6a3ce929d0e0e4736', '00f067aa0ba902b7'];
+
+test.each([
+  [`00-${trace}-${parent}-01`, trace],
+  [`01-${trace}-${parent}-01-more`, trace],
+  [`00-${trace}-${parent}-01-more`, undefined],
+  [`ff-${trace}-${parent}-01`, undefined],
+  [`00-${'0'.repeat(32)}-${parent}-01`, undefined],
+  [`00-${trace}-${'0'.repeat(16)}-01`, undefined],
+  [`00-${trace.toUpperCase()}-${parent}-01`, undefined],
+  ['text', undefined],
+])('traceparent: %s names the trace %p', (traceparent, expected) => {
+  expect(traceId(new Headers({ traceparent }))).toBe(expected);
+});
+
+test('the log of a request has its id, and its trace when it belongs to one', () => {
+  const received = receive(new Request('http://localhost/', { headers: { 'X-Request-Id': 'a' } }), '192.0.2.1');
+
+  expect(received).toMatchObject({ address: '192.0.2.1', id: 'a' });
+  expect(logIds(received)).toEqual({ request_id: 'a' });
+  expect(logIds({ ...received, trace })).toEqual({ request_id: 'a', trace_id: trace });
 });

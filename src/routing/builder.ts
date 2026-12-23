@@ -2,7 +2,18 @@ import type { z } from 'zod';
 
 import type { PageRequest } from '../store/index.ts';
 import type { Output, PageOutput } from './output.ts';
-import type { AnyContext, Authenticator, Contract, Created, Handler, Input, Middleware, Route } from './route.ts';
+import {
+  type AnyContext,
+  type Authenticator,
+  checkContract,
+  type Contract,
+  type Created,
+  type Handler,
+  type Input,
+  type Middleware,
+  type Precondition,
+  type Route,
+} from './route.ts';
 
 /**
  * Says what a route reads and answers, one call for each part. `handle` comes last, since these calls type the handler,
@@ -46,17 +57,32 @@ export class RouteBuilder<Given extends Input, Returned = void> {
   /** Answers this value in `data`; without it the route answers `204`. */
   returns<T>(returns: Output<T>): RouteBuilder<Given, T>;
   returns<T>(returns: Output<T>): RouteBuilder<Given, T> {
-    return this.#with({ returns });
+    return this.#with({ returns: returns as Output<unknown> });
   }
 
   /** Answers `201` with the resource that the handler gives: `created(user)`. */
-  creates<T>(returns: z.ZodType<unknown, T>): RouteBuilder<Given, Created<T>> {
-    return this.#with({ returns, status: 201 });
+  creates<T>(returns: Exclude<Output<T>, PageOutput<T>>): RouteBuilder<Given, Created<T>> {
+    return this.#with({ returns: returns as Output<unknown>, status: 201 });
   }
 
   /** Answers `401` to a request without a session, and gives the session to the handler. */
   requireSession<T>(session: Authenticator<T>): RouteBuilder<Given & { session: T }, Returned> {
     return this.#with({ session });
+  }
+
+  /** Gives `precondition` to the handler. A write that does not say so refuses a request with `If-Match`, unchecked. */
+  precondition(): RouteBuilder<Given & { precondition: Precondition }, Returned> {
+    return this.#with({ precondition: 'optional' });
+  }
+
+  /** Answers `428` to a request without `If-Match` (RFC 6585 §3), and gives `precondition` to the handler. */
+  requirePrecondition(): RouteBuilder<Given & { precondition: Precondition }, Returned> {
+    return this.#with({ precondition: 'required' });
+  }
+
+  /** Describes a header of the success in the OpenAPI document, where those of Orbel, such as `ETag`, are already. */
+  header(name: string, description: string): RouteBuilder<Given, Returned> {
+    return this.#with({ headers: { ...this.#contract.headers, [name]: description } });
   }
 
   /** Lets an AI agent call the route, as a tool of `POST /mcp`: expose only what an agent should be able to do. */
@@ -69,10 +95,12 @@ export class RouteBuilder<Given extends Input, Returned = void> {
     return this.#with({ use: [...(this.#contract.use ?? []), ...middlewares] });
   }
 
-  /** The route, answered by this handler. */
+  /** The route, answered by this handler. Throws when two parts of its contract contradict each other. */
   handle(handler: Handler<Given, Returned>): Route {
     // The contract checks the input before the handler, whose types the application does not know.
     const handle = handler as unknown as (context: AnyContext) => unknown;
+
+    checkContract({ ...this.#address, contract: this.#contract });
 
     return { ...this.#address, contract: this.#contract, handle };
   }

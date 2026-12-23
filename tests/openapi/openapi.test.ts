@@ -84,3 +84,12 @@ test('the methods of a path are together', () => {
 
   expect(paths).toMatchObject({ '/v1/cart': { get: {}, put: {} } });
 });
+
+test('a write that requires If-Match says it, and the refusals that follow', () => {
+  const contract = { returns: User, precondition: 'required' } as const;
+
+  expect(operationOf({ method: 'PUT', path: '/v1/users/{id:int}', contract })).toMatchObject({
+    parameters: [{ name: 'id' }, { name: 'If-Match', in: 'header', required: true }],
+    responses: { 200: { headers: { ETag: {} } }, 412: problem, 428: problem },
+  });
+});

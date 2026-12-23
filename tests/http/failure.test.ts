@@ -45,7 +45,7 @@ test('an internal error is logged, and hidden from the client', async () => {
   const { body, log } = await answer(new Error('password of the database'));
 
   expect(body).toEqual({ type: 'about:blank', title: 'Internal Server Error', status: 500 });
-  expect(JSON.parse(log)).toMatchObject({ level: 'error', method: 'GET', path: '/v1/users', id: 'abc' });
+  expect(JSON.parse(log)).toMatchObject({ level: 'error', method: 'GET', path: '/v1/users', request_id: 'abc' });
   expect([log.includes('password of the database'), log.includes('secret')]).toEqual([true, false]);
 });
 
@@ -79,4 +79,12 @@ test('an error that is no outage stays as it is', () => {
   const error = new Error('no such column');
 
   expect(outageProblem(sqlite, error)).toBe(error);
+});
+
+test('a 405 that names no method is a fault of the code', async () => {
+  const { body, log } = await answer(new Problem(405, 'No.'));
+
+  expect(body).toMatchObject({ status: 500 });
+  expect(log).toContain('A 405 names the methods of its path');
+  expect((await answer(new Problem(405, 'No.', { headers: { allow: 'GET' } }))).body).toMatchObject({ status: 405 });
 });

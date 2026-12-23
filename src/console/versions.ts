@@ -4,21 +4,21 @@ import { join } from 'node:path';
 import { type Call, changed, type Command, type Output, UsageError } from './command.ts';
 import { writeSources } from './files.ts';
 
-/** The only file of routes of a project: its middlewares, and the domains that each version serves. */
-export const apiFile = 'routes/api.ts';
+/** The list of the domains of a project, that each version serves. */
+export const routesFile = 'bootstrap/routes.ts';
 
-/** The code of `routes/api.ts`. Throws out of a project. */
-export function readApi(root: string): string {
-  const path = join(root, apiFile);
+/** The code of `bootstrap/routes.ts`. Throws out of a project. */
+export function readRoutes(root: string): string {
+  const path = join(root, routesFile);
 
   if (!existsSync(path)) {
-    throw new Error(`There is no ${apiFile} here: run the command at the root of the project.`);
+    throw new Error(`There is no ${routesFile} here: run the command at the root of the project.`);
   }
 
   return readFileSync(path, 'utf8');
 }
 
-/** The last version that `routes/api.ts` serves, 0 when it has none. */
+/** The last version that `bootstrap/routes.ts` serves, 0 when it has none. */
 export function lastVersion(source: string): number {
   return Math.max(0, ...Array.from(source.matchAll(/\.version\(\s*(\d+)/g), ([, number]) => Number(number)));
 }
@@ -39,7 +39,7 @@ function callPattern(version: number): RegExp {
 function replaceCode(source: string, pattern: RegExp, replace: (...found: readonly string[]) => string): string {
   if (!pattern.test(source)) {
     throw new Error(
-      `${apiFile} has no such version, as const v1 = [...] and .version(1, ...v1) declare it: nothing was written.`,
+      `${routesFile} has no such version, as const v1 = [...] and .version(1, ...v1) declare it: nothing was written.`,
     );
   }
 
@@ -80,14 +80,14 @@ export function addVersion(source: string, version: number, domains: string): st
 }
 
 function newVersion({ root }: Call): Output {
-  const source = readApi(root);
+  const source = readRoutes(root);
   const last = lastVersion(source);
   const [list, kept] = [`v${String(last + 1)}`, `v${String(last)}`];
   const next = `In the list ${list}, replace only the routes of the domains that break clients; ${kept} keeps working.`;
 
-  writeSources(root, new Map([[apiFile, addVersion(source, last + 1, domainsOf(source, last) ?? '')]]));
+  writeSources(root, new Map([[routesFile, addVersion(source, last + 1, domainsOf(source, last) ?? '')]]));
 
-  return changed({ created: [], updated: [apiFile], next });
+  return changed({ created: [], updated: [routesFile], next });
 }
 
 function readDate(text: string): string {
@@ -118,17 +118,17 @@ function deprecateVersion({ root, words: [version = ''], options }: Call): Outpu
 
   const { sunset } = options;
   const stop = sunset === undefined ? '' : `, sunset: new Date('${readDate(sunset)}')`;
-  const written = replaceCode(readApi(root), callPattern(Number(version)), (code, earlier = '') => {
+  const written = replaceCode(readRoutes(root), callPattern(Number(version)), (code, earlier = '') => {
     const kept = code.slice(0, code.length - earlier.length);
 
     return `${kept}\n    .deprecate(${version}, { since: new Date('${sinceOf(earlier)}')${stop} })`;
   });
 
-  writeSources(root, new Map([[apiFile, written]]));
+  writeSources(root, new Map([[routesFile, written]]));
 
   const headers = `the Deprecation header${sunset === undefined ? '' : ` and Sunset ${sunset}`}`;
 
-  return changed({ created: [], updated: [apiFile], next: `Every v${version} response now carries ${headers}.` });
+  return changed({ created: [], updated: [routesFile], next: `Every v${version} response now carries ${headers}.` });
 }
 
 /** The commands that start and end a version of the API. */

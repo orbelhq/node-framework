@@ -27,9 +27,9 @@ afterEach(() => {
 
 function projectWith(source: string): string {
   const root = mkdtempSync(join(tmpdir(), 'orbel-'));
-  const files = { 'routes/api.ts': source, '.prettierrc.json': '{ "singleQuote": true, "printWidth": 120 }' };
+  const files = { 'bootstrap/routes.ts': source, '.prettierrc.json': '{ "singleQuote": true, "printWidth": 120 }' };
 
-  mkdirSync(join(root, 'routes'), { recursive: true });
+  mkdirSync(join(root, 'bootstrap'), { recursive: true });
   Object.entries(files).forEach(([path, content]) => {
     writeFileSync(join(root, path), content);
   });
@@ -58,8 +58,8 @@ function run(root: string, name: string, given: Given = {}): Output {
   }) as Output;
 }
 
-function readApi(root: string): string {
-  return readFileSync(join(root, 'routes/api.ts'), 'utf8');
+function readRoutes(root: string): string {
+  return readFileSync(join(root, 'bootstrap/routes.ts'), 'utf8');
 }
 
 test('a new version lists the domains of the last one, and is served after it', () => {
@@ -68,15 +68,15 @@ test('a new version lists the domains of the last one, and is served after it', 
   run(root, 'new');
 
   expect(run(root, 'new').value).toEqual({
-    files: ['routes/api.ts'],
+    files: ['bootstrap/routes.ts'],
     next: 'In the list v3, replace only the routes of the domains that break clients; v2 keeps working.',
   });
 
   const first = api.slice(0, api.indexOf('export'));
   const second = first.replace('Version 1', 'Version 2').replace('const v1', 'const v2');
 
-  expect(readApi(root)).toContain(second.replace('/v1.', '/v2: the routes of each domain.'));
-  expect(readApi(root)).toContain(
+  expect(readRoutes(root)).toContain(second.replace('/v1.', '/v2: the routes of each domain.'));
+  expect(readRoutes(root)).toContain(
     '    .version(1, ...v1)\n    .version(2, ...v2)\n    .version(3, ...v3)\n    .seeds(seedUsers);\n',
   );
 });
@@ -99,13 +99,13 @@ test('a version is deprecated from today, until its date', () => {
   expect(run(root, 'deprecate', { words: ['1'] }).text).toEndWith(
     'Every v1 response now carries the Deprecation header.',
   );
-  expect(readApi(root)).toContain(
+  expect(readRoutes(root)).toContain(
     "    .version(1, ...v1)\n    .deprecate(1, { since: new Date('2026-12-21') })\n    .seeds(",
   );
   expect(run(root, 'deprecate', { words: ['1'], options: { sunset: '2027-07-01' } }).text).toContain(
     'Sunset 2027-07-01.',
   );
-  expect(readApi(root)).toContain(
+  expect(readRoutes(root)).toContain(
     "...v1)\n    .deprecate(1, { since: new Date('2026-12-21'), sunset: new Date('2027-07-01') })\n    .seeds(",
   );
 });
@@ -118,7 +118,7 @@ test('a version that was deprecated keeps the day that its clients read', () => 
   setSystemTime(new Date('2027-01-05T10:00:00Z'));
   run(root, 'deprecate', { words: ['1'], options: { sunset: '2027-07-01' } });
 
-  expect(readApi(root)).toContain("{ since: new Date('2026-12-21'), sunset: new Date('2027-07-01') }");
+  expect(readRoutes(root)).toContain("{ since: new Date('2026-12-21'), sunset: new Date('2027-07-01') }");
 });
 
 test.each([
@@ -133,7 +133,7 @@ test.each([
   const call = (): unknown => run(root, name, given);
 
   expect(call).toThrow(message);
-  expect(readApi(root)).toBe('export const mine = 1;\n');
+  expect(readRoutes(root)).toBe('export const mine = 1;\n');
 });
 
 test('a folder without an API is refused', () => {

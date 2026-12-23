@@ -82,3 +82,9 @@ test('a form of the page shows its answer under it, or why there is none', async
   await sent;
   expect(answer.textContent).toBe('TypeError: Failed to fetch');
 });
+
+test('a header of the form is sent, unless it is left empty', () => {
+  const [, { headers }] = requestOf({}, filled(['header.If-Match', '"3"'], ['header.X-None', '']), '');
+
+  expect(Object.fromEntries(new Headers(headers).entries())).toEqual({ accept: 'application/json', 'if-match': '"3"' });
+});

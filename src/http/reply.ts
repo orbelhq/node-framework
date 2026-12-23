@@ -2,9 +2,9 @@ import type { z } from 'zod';
 
 import { Page } from '../store/index.ts';
 import type { HeaderValues } from '../headers/index.ts';
-import type { Problem } from '../problem/index.ts';
-import { type AnyContext, Created, Reply, type Route, successStatus } from '../routing/index.ts';
-import { entityTag, matchesWeakly } from './etag.ts';
+import { Problem } from '../problem/index.ts';
+import { type AnyContext, Created, type Output, Reply, type Route, successStatus } from '../routing/index.ts';
+import { matchesWeakly, shownTag } from './etag.ts';
 
 /** The JSON of a success: the value in `data`, and the position of a page in `meta`. */
 export function envelope(output: Pick<z.ZodType, 'parse'>, value: unknown): string {
@@ -15,30 +15,21 @@ function jsonHeaders(type: string, body: string, more: HeaderValues = {}): Heade
   return { 'Content-Type': type, 'Content-Length': String(Buffer.byteLength(body)), ...more };
 }
 
-/** The response of a problem, as `application/problem+json` (RFC 9457). */
+/** The response of a problem, as `application/problem+json` (RFC 9457). A `401` always has a challenge (RFC 9110). */
 export function problemResponse(problem: Problem): Response {
   const body = JSON.stringify(problem.document());
+  const headers = new Headers(jsonHeaders('application/problem+json', body, problem.headers));
 
-  return new Response(body, {
-    status: problem.status,
-    headers: jsonHeaders('application/problem+json', body, problem.headers),
-  });
+  if (problem.status === 401 && !headers.has('WWW-Authenticate')) {
+    headers.set('WWW-Authenticate', 'Bearer');
+  }
+
+  return new Response(body, { status: problem.status, headers: [...headers] });
 }
 
 /** A JSON response. */
 export function jsonResponse(body: string, { status, headers }: Reply<unknown>['init']): Response {
   return new Response(body, { status, headers: jsonHeaders('application/json', body, headers) });
-}
-
-// A client that sends back the ETag of what it holds gets a 304 without the body when nothing changed.
-function cachedResponse(context: AnyContext, body: string, init: Reply<unknown>['init']): Response {
-  const tag = entityTag(body);
-
-  if (matchesWeakly(context.request.headers.get('If-None-Match'), tag)) {
-    return new Response(null, { status: 304, headers: { ETag: tag } });
-  }
-
-  return jsonResponse(body, { ...init, headers: { ETag: tag, ...init.headers } });
 }
 
 // The path of a resource that a request of `/v1/users` created: `/v1/users/7`.
@@ -54,27 +45,95 @@ function toReply(route: Route, { url }: AnyContext, answer: unknown): Reply<unkn
   return answer instanceof Reply ? answer : new Reply(answer, { status: successStatus(route) });
 }
 
-function isCacheable({ method }: Route, { status }: Reply<unknown>['init']): boolean {
-  return method === 'GET' && status === 200;
+interface TaggedInit {
+  readonly status: number;
+  readonly headers: HeaderValues & { readonly ETag: string };
 }
 
-function writeReply(route: Route, context: AnyContext, { value, init }: Reply<unknown>): Response {
-  const { returns } = route.contract;
+// A tag that the handler gives itself stays.
+function withTag({ status, headers }: Reply<unknown>['init'], tag: string): TaggedInit {
+  return { status, headers: { ETag: tag, ...headers } };
+}
 
-  if (returns === undefined) {
-    return new Response(null, init);
+// The writes whose success shows the resource of their path.
+const changes: ReadonlySet<string> = new Set(['PUT', 'PATCH']);
+
+function urlCreated(url: URL, { status, headers }: Reply<unknown>['init']): URL | undefined {
+  return status === 201 ? new URL(headers?.['Location'] ?? '', url) : undefined;
+}
+
+/** Finds the `GET` route that a request would reach at a URL. */
+export type FindRead = (request: Request, url: URL) => Route | undefined;
+
+/** Writes what the handler of a route returned, with the `ETag` of the resource that it shows (RFC 9110 §8.8.3). */
+export class ReplyWriter {
+  readonly #route: Route;
+  readonly #findRead: FindRead;
+
+  constructor(route: Route, findRead: FindRead) {
+    this.#route = route;
+    this.#findRead = findRead;
   }
 
-  const body = envelope(returns, value);
+  /** The response of an answer. A `Response` is copied, as its headers may be read-only. */
+  write(context: AnyContext, answer: unknown): Response {
+    return answer instanceof Response
+      ? new Response(answer.body, answer)
+      : this.#writeReply(context, toReply(this.#route, context, answer));
+  }
 
-  return isCacheable(route, init) ? cachedResponse(context, body, init) : jsonResponse(body, init);
+  #writeReply(context: AnyContext, reply: Reply<unknown>): Response {
+    const { returns } = this.#route.contract;
+
+    if (returns === undefined) {
+      return new Response(null, reply.init);
+    }
+
+    const body = envelope(returns, reply.value);
+
+    if (!this.#showsResource(returns, context, reply.init)) {
+      return jsonResponse(body, reply.init);
+    }
+
+    return this.#writeTagged(context, body, withTag(reply.init, shownTag(returns, reply.value, body)));
+  }
+
+  // A client that sends back the tag of what it holds gets a 304 without the body when nothing changed.
+  #writeTagged({ request }: AnyContext, body: string, init: TaggedInit): Response {
+    const { ETag } = init.headers;
+
+    return this.#route.method === 'GET' && matchesWeakly(request.headers.get('If-None-Match'), ETag)
+      ? new Response(null, { status: 304, headers: { ETag } })
+      : jsonResponse(body, init);
+  }
+
+  // Whether a success shows what a GET of the resource does, so that its tag is the one of the next GET.
+  #showsResource(returns: Output<unknown>, { request, url }: AnyContext, init: Reply<unknown>['init']): boolean {
+    if (this.#route.method === 'GET') {
+      return init.status === 200;
+    }
+
+    const shown = this.#urlShown(url, init);
+
+    return shown !== undefined && this.#findRead(request, shown)?.contract.returns === returns;
+  }
+
+  // Where the resource of a success is. The answer of an action or of a DELETE is no version of its path.
+  #urlShown(url: URL, init: Reply<unknown>['init']): URL | undefined {
+    return init.status === 200 && changes.has(this.#route.method) ? url : urlCreated(url, init);
+  }
 }
 
-/** The response of what a handler returned. A `Response` is copied, as its headers may be read-only. */
-export function toResponse(route: Route, context: AnyContext, answer: unknown): Response {
-  return answer instanceof Response
-    ? new Response(answer.body, answer)
-    : writeReply(route, context, toReply(route, context, answer));
+/** The methods of a path, that has no such route: `OPTIONS` lists them, and a `405` does to any other method. */
+export function answerUnrouted(method: string, methods: readonly string[]): Response {
+  const head = methods.includes('GET') ? ['HEAD'] : [];
+  const headers = { Allow: [...methods, ...head, 'OPTIONS'].sort().join(', ') };
+
+  if (method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers });
+  }
+
+  throw new Problem(405, `The path does not answer ${method}.`, { headers });
 }
 
 /** A document of the framework itself, such as `/openapi.json`, that no cache keeps. */

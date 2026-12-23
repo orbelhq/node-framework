@@ -1,6 +1,6 @@
 import { type RawBuilder, sql, type SqlBool } from 'kysely';
 
-import type { Database, Queries } from '../database/index.ts';
+import type { Database, Queries, RowId } from '../database/index.ts';
 import type { Columns } from './columns.ts';
 import { ConflictError } from './errors.ts';
 import type { PageRequest } from './page.ts';
@@ -24,10 +24,12 @@ export interface Mapping {
   readonly columns: Columns;
 }
 
+type Insertion = ReturnType<ReturnType<Queries['insertInto']>['values']>;
+
 /** The database, or a transaction of it. */
 export type Source = Pick<Database, 'driver' | 'queries'>;
 
-/** The rows of a table of the database, that a migration created with an integer key `id`. */
+/** The rows of a table of the database, that a migration created with a key `id`, an integer or a text. */
 export class Rows {
   readonly #database: Source;
   readonly #mapping: Mapping;
@@ -53,7 +55,7 @@ export class Rows {
   }
 
   /** The rows of the ids that exist. */
-  async find(ids: readonly number[]): Promise<readonly Fields[]> {
+  async find(ids: readonly RowId[]): Promise<readonly Fields[]> {
     // SQL has no empty list.
     if (ids.length === 0) {
       return [];
@@ -96,18 +98,28 @@ export class Rows {
     return this.#one(await this.#insert(this.#mapping.columns.write(values)));
   }
 
-  async #one(id: number): Promise<Fields> {
+  async #one(id: RowId): Promise<Fields> {
     const [row] = await this.find([id]);
 
     return row ?? {};
   }
 
-  // MySQL gives the last id, and the others the row.
-  async #insert(values: Fields): Promise<number> {
-    const { queries } = this.#database;
-    const insertion = queries.insertInto(this.#mapping.name).values(values);
+  async #insert(values: Fields): Promise<RowId> {
+    const insertion = this.#database.queries.insertInto(this.#mapping.name).values(values);
+    const { id } = values;
 
-    if (!queries.getExecutor().adapter.supportsReturning) {
+    if (typeof id === 'string') {
+      await insertion.execute();
+
+      return id;
+    }
+
+    return this.#numbered(insertion);
+  }
+
+  // MySQL gives the last id, and the others the row.
+  async #numbered(insertion: Insertion): Promise<number> {
+    if (!this.#database.queries.getExecutor().adapter.supportsReturning) {
       return Number((await insertion.executeTakeFirstOrThrow()).insertId);
     }
 
@@ -115,7 +127,7 @@ export class Rows {
   }
 
   /** Changes the fields given of a row that exists, and gives it whole. */
-  async update(id: number, values: Fields): Promise<Fields> {
+  async update(id: RowId, values: Fields): Promise<Fields> {
     const { queries, driver } = this.#database;
     const written = this.#mapping.columns.write(values);
 
@@ -128,14 +140,14 @@ export class Rows {
   }
 
   /** Removes a row that exists. */
-  async delete(id: number): Promise<void> {
+  async delete(id: RowId): Promise<void> {
     const { queries, driver } = this.#database;
 
     await queries.deleteFrom(this.#mapping.name).where('id', '=', driver.toId(id)).execute();
   }
 
   /** Runs a write on a row that no other write changes meanwhile, with the rows to read and write there. */
-  locked<R>(id: number, work: (rows: Rows) => Promise<R>): Promise<R> {
+  locked<R>(id: RowId, work: (rows: Rows) => Promise<R>): Promise<R> {
     const { queries, driver } = this.#database;
     const { name } = this.#mapping;
     const run = async (transaction: Queries): Promise<R> => {

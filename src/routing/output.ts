@@ -20,11 +20,45 @@ export class PageOutput<P> {
   }
 }
 
+/** Shows a model that has a version of its own, which its `ETag` names. */
+export class VersionedOutput<T> {
+  readonly #shown: z.ZodType<unknown, T>;
+  readonly #versionOf: (value: T) => number | string;
+
+  constructor(shown: z.ZodType<unknown, T>, versionOf: (value: T) => number | string) {
+    this.#shown = shown;
+    this.#versionOf = versionOf;
+  }
+
+  versionOf(value: T): number | string {
+    return this.#versionOf(value);
+  }
+
+  jsonSchema(): JsonSchema {
+    return jsonSchemaOf(this.#shown, 'output');
+  }
+
+  parse(value: T): unknown {
+    return this.#shown.parse(value);
+  }
+}
+
 /**
- * What a route answers: a schema, or a page of one. The value goes through it, so only the fields that it declares are
- * sent, and one that breaks it is an error of the server.
+ * What a route answers: a schema, a page of one, or a schema with the version of what it shows. The value goes through
+ * it, so only the fields that it declares are sent, and one that breaks it is an error of the server.
  */
-export type Output<T> = z.ZodType<unknown, T> | PageOutput<T>;
+export type Output<T> = z.ZodType<unknown, T> | PageOutput<T> | VersionedOutput<T>;
+
+/**
+ * A model that has a version of its own, such as an aggregate, whose `ETag` is this version, `"3"`, and not that of its
+ * JSON: `const OrderResponse = versioned(z.object({ ... }), (order: Order) => order.version)`.
+ */
+export function versioned<T>(
+  shown: z.ZodType<unknown, T>,
+  versionOf: (value: NoInfer<T>) => number | string,
+): VersionedOutput<T> {
+  return new VersionedOutput(shown, versionOf);
+}
 
 /** A page of values, answered in `data` with its position in `meta`: `.returns(pageOf(UserResponse))`. */
 export function pageOf<T>(row: z.ZodType<unknown, T>): PageOutput<Page<T>> {
@@ -33,7 +67,7 @@ export function pageOf<T>(row: z.ZodType<unknown, T>): PageOutput<Page<T>> {
 
 /** The JSON Schema of what a route answers in `data`. */
 export function outputSchema(output: Output<unknown>): JsonSchema {
-  return output instanceof PageOutput ? output.jsonSchema() : jsonSchemaOf(output, 'output');
+  return output instanceof z.ZodType ? jsonSchemaOf(output, 'output') : output.jsonSchema();
 }
 
 /** The query of a page. The bounds keep the offset an integer that the database holds. */

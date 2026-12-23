@@ -1,6 +1,6 @@
 export { RouteBuilder } from './builder.ts';
 export { flatten, Group, route, type RouteList } from './group.ts';
-export { type Output, outputSchema, PageOutput, pageOf, PageQuery } from './output.ts';
+export { type Output, outputSchema, PageOutput, pageOf, PageQuery, versioned, VersionedOutput } from './output.ts';
 export { parsePath, type PathParams, pathSchemas, publicPath, type Segment } from './path.ts';
 export {
   type AnyContext,
@@ -18,6 +18,7 @@ export {
   type Middleware,
   type Next,
   operationName,
+  type Precondition,
   Reply,
   type Route,
   successStatus,
