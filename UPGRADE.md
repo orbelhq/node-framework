@@ -2,6 +2,11 @@
 
 The versions `0.x` may break: each release says here what a project changes. `CHANGELOG.md` lists everything else.
 
+## From 0.1.0-alpha.7 to the next version
+
+- In a query, `1` and `0` are no longer booleans: a client sends `true` or `false`. Of a repeated key, the last value counts
+  and no longer the first one, unless the field is a list.
+
 ## From 0.1.0-alpha.6 to 0.1.0-alpha.7
 
 Nothing to change. A test that checks that the `200` of an action has no `ETag` now finds one, when the route

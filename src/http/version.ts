@@ -27,9 +27,14 @@ export function hasVersion(path: string): boolean {
   return /^\/v\d+(\/|$)/.test(path);
 }
 
+/** The path of a URL, whose slash at the end counts for nothing. */
+export function barePath({ pathname }: URL): string {
+  return pathname.replace(/\/$/, '');
+}
+
 /** The path that a request asks for: `Accept-Version: 1` stands for the prefix `/v1` of a path that has none. */
-export function versionedPath({ headers }: Request, { pathname }: URL): string {
-  const path = pathname.replace(/\/$/, '');
+export function versionedPath({ headers }: Request, url: URL): string {
+  const path = barePath(url);
   const version = String(headers.get('Accept-Version')).replace(/^v/, '');
 
   return hasVersion(path) || !/^\d+$/.test(version) ? path : `/v${version}${path}`;

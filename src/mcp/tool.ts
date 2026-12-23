@@ -71,9 +71,9 @@ function partOf({ kind, text }: Segment, given: Fields): string {
   return encodeURIComponent(kind === 'fixed' ? text : argumentOf(kind, text, given));
 }
 
-// A list repeats its key: `?tag=a&tag=b`.
+// A list repeats its key: `?tag=a&tag=b`. A null is nothing.
 function queryPairs(name: string, value: unknown): [string, string][] {
-  return [value].flat().map((one): [string, string] => [name, toText(one)]);
+  return [value ?? []].flat().map((one): [string, string] => [name, toText(one)]);
 }
 
 function pick(given: Fields, { properties }: Properties): readonly (readonly [string, unknown])[] {

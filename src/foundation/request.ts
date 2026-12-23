@@ -9,9 +9,21 @@ const hostPattern = /^([\w.-]+|\[[\da-f:.]+\])(:\d{1,5})?$/i;
 // A client may name the whole URL, as it does for a proxy: its host then counts, and not the header (RFC 9112 §3.2.2).
 const absoluteTarget = /^https?:\/\/([^/?]*)/i;
 
-/** The host that a request asks for, with its port; HTTP/1.0 may leave it out. */
-export function requestedHost({ url, headers }: IncomingMessage): string {
-  return absoluteTarget.exec(String(url))?.[1] ?? headers.host ?? 'localhost';
+// A part `.` or `..`, encoded or not, and a `\\`, that a URL reads as a slash: a proxy would have checked another path.
+const ambiguousPath = /^[^?]*(\\|\/(\.|%2e){1,2}([/?]|$))/i;
+
+/** The host that a request names, with its port; HTTP/1.0 may leave it out. */
+export function namedHost({ url, headers }: IncomingMessage): string | undefined {
+  return absoluteTarget.exec(String(url))?.[1] ?? headers.host;
+}
+
+function requestedHost(message: IncomingMessage): string {
+  return namedHost(message) ?? 'localhost';
+}
+
+// Of two hosts, a proxy could have checked one and the API read the other (RFC 9112 §3.2).
+function namesOneHost({ headersDistinct }: IncomingMessage): boolean {
+  return (headersDistinct['host'] ?? []).length <= 1;
 }
 
 /** The path that a request asks for, with its query. */
@@ -38,9 +50,20 @@ export function malformed(message: IncomingMessage): Problem | undefined {
     return new Problem(501, 'The API does not answer TRACE.');
   }
 
-  const targets = [isHost(requestedHost(message)), asksServer(message) || requestedPath(message).startsWith('/')];
+  const targets = [
+    namesOneHost(message),
+    isHost(requestedHost(message)),
+    asksServer(message) || requestedPath(message).startsWith('/'),
+  ];
 
-  return targets.every(Boolean) ? undefined : new Problem(400, 'The Host header or the path is not valid.');
+  return targets.every(Boolean) ? ambiguous(message) : new Problem(400, 'The Host header or the path is not valid.');
+}
+
+// A URL would drop these parts, and serve another path than the one that was asked for.
+function ambiguous(message: IncomingMessage): Problem | undefined {
+  const path = requestedPath(message);
+
+  return ambiguousPath.test(path) ? new Problem(404, `No route matches ${JSON.stringify(path)}.`) : undefined;
 }
 
 function toHeaders(message: IncomingMessage): Headers {

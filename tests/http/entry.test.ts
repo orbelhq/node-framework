@@ -40,3 +40,7 @@ test('each request is logged at the level of the settings', async () => {
   await client(app).get('/health');
   expect(JSON.parse(lines.join(''))).toMatchObject({ level: 'info', message: 'request', path: '/health' });
 });
+
+test('a slash at the end of an entry point counts for nothing', async () => {
+  expect((await client(new App(testConfig())).get('/health/')).status).toBe(200);
+});

@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { z } from 'zod';
 
 import { BodyReader, QueryReader, readPage } from '../../src/http/input.ts';
+import type { Problem } from '../../src/problem/index.ts';
 
 function posted(body: string | FormData): Request {
   const headers = typeof body === 'string' ? { 'Content-Type': 'application/json' } : {};
@@ -42,4 +43,19 @@ test('a body is JSON, or a form when it has a file', async () => {
 test('a page has bounds', async () => {
   expect(await readPage(new URL('http://localhost/?page=2&per_page=5'))).toEqual({ number: 2, size: 5 });
   await expect(readPage(new URL('http://localhost/?page=0'))).rejects.toMatchObject({ status: 400 });
+});
+
+test('a NUL character is refused with its field, wherever it is', async () => {
+  const body = new BodyReader(z.object({ lines: z.array(z.object({ name: z.string() })) }));
+  const query = new QueryReader(z.object({ q: z.string() }));
+
+  const refused = (await body
+    .read(posted('{"lines":[{"name":"a\\u0000b"}]}'))
+    .catch((error: unknown) => error)) as Problem;
+
+  expect(refused.document()).toMatchObject({
+    status: 422,
+    errors: { 'lines.0.name': ['The lines.0.name field must not contain the NUL character.'] },
+  });
+  await expect(query.read(new URL('http://localhost/?q=a%00'))).rejects.toMatchObject({ status: 422 });
 });

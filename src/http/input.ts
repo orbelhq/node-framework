@@ -10,6 +10,7 @@ import {
   jsonSchemaOf,
   messageOf,
   messagesByField,
+  nulFields,
   objectSchemaOf,
 } from '../validation/index.ts';
 import { readJson } from './body.ts';
@@ -23,7 +24,17 @@ function refusal(error: z.ZodError): Problem {
   return whole ? new Problem(400, whole.message) : invalid(messagesByField(error));
 }
 
+function refuseNul(value: unknown): void {
+  const errors = nulFields(value);
+
+  if (Object.keys(errors).length > 0) {
+    throw invalid(errors);
+  }
+}
+
 async function accept(schema: z.ZodType, value: unknown): Promise<unknown> {
+  refuseNul(value);
+
   const { success, data: accepted, error } = await checkInput(schema, value);
 
   if (!success) {

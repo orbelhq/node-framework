@@ -27,6 +27,15 @@ test('a message is answered in JSON, and a notification without a body', async (
   expect([note.status, await note.text()]).toEqual([202, '']);
 });
 
+test('a message that is not JSON gets an error of the protocol', async () => {
+  const answer = await send({ headers: json, body: '{' });
+
+  expect([answer.status, await answer.json()]).toEqual([
+    400,
+    { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } },
+  ]);
+});
+
 test.each<[string, RequestInit & { origin?: string }, number]>([
   ['a GET', { method: 'GET' }, 405],
   ['a text', { body: '{}' }, 415],

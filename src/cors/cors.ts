@@ -15,12 +15,18 @@ const exposed = [
 ].join(', ');
 
 // What an allowed preflight answers. The browser keeps it for 10 minutes.
-function preflightHeaders(request: Request): HeaderValues {
-  return {
-    'Access-Control-Allow-Methods': 'GET, HEAD, POST, PUT, PATCH, DELETE',
-    'Access-Control-Allow-Headers': request.headers.get('Access-Control-Request-Headers') ?? '',
-    'Access-Control-Max-Age': '600',
-  };
+function preflightAnswer({ headers }: Request): Response {
+  const asked = headers.get('Access-Control-Request-Headers');
+
+  return new Response(null, {
+    status: 204,
+    headers: {
+      'Access-Control-Allow-Methods': String(headers.get('Access-Control-Request-Method')),
+      ...(asked !== null && { 'Access-Control-Allow-Headers': asked }),
+      'Access-Control-Max-Age': '600',
+      Vary: 'Access-Control-Request-Method, Access-Control-Request-Headers',
+    },
+  });
 }
 
 function isPreflight({ method, headers }: Request): boolean {
@@ -49,6 +55,10 @@ class CorsPolicy {
     return this.#origins.has(String(origin)) ? { ...this.#shared, 'Access-Control-Allow-Origin': String(origin) } : {};
   }
 
+  allows({ headers }: Request): boolean {
+    return this.#origins.has('*') || this.#origins.has(String(headers.get('Origin')));
+  }
+
   apply(request: Request, response: Response): Response {
     setHeaders(response, this.grant(request.headers.get('Origin')));
 
@@ -69,8 +79,5 @@ export function cors(options: CorsOptions): Middleware {
   const policy = new CorsPolicy(options);
 
   return async ({ request }, next) =>
-    policy.apply(
-      request,
-      isPreflight(request) ? new Response(null, { status: 204, headers: preflightHeaders(request) }) : await next(),
-    );
+    policy.apply(request, isPreflight(request) && policy.allows(request) ? preflightAnswer(request) : await next());
 }

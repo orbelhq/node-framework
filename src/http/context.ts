@@ -34,10 +34,10 @@ export class ContextReader {
     };
   }
 
-  // One after the other: a query that is refused leaves the body unread.
+  // One after the other: a page or a query that is refused leaves the body unread.
   async #readInput({ request, url }: Exchange): Promise<Pick<Input, 'query' | 'page' | 'body'>> {
-    const query = await this.#query?.read(url);
     const page = this.#route.contract.returns instanceof PageOutput && { page: await readPage(url) };
+    const query = await this.#query?.read(url);
 
     return { query, ...page, body: await this.#body?.read(request) };
   }
