@@ -21,7 +21,7 @@ and `latest` stays on the last stable version.
 The workflow only publishes: an owner of the package moves a tag by hand.
 
 ```bash
-npm dist-tag add @orbel/framework@0.1.0-alpha.8 latest
+npm dist-tag add @orbel/framework@0.1.0-alpha.9 latest
 npm dist-tag rm @orbel/framework next
 ```
 
