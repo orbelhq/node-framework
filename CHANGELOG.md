@@ -5,6 +5,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- The `200` of an action, such as `POST /v1/orders/{id}/pay`, has the `ETag` of the new version when it shows a model with a
+  version of its own, `versioned(schema)`: the client changes it again without a `GET` in between. The OpenAPI document
+  says so.
+
 ## [0.1.0-alpha.6] - 2026-12-23
 
 ### Added

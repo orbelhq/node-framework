@@ -1,5 +1,6 @@
 import type { HeaderValues } from '../headers/index.ts';
 import type { JsonSchema } from '../validation/index.ts';
+import { VersionedOutput } from './output.ts';
 import { type Route, successStatus } from './route.ts';
 
 /** A header that a request sends. */
@@ -35,9 +36,21 @@ export function sentHeaders({ contract: { precondition, idempotent = false } }: 
     .map(({ name, required, description }) => ({ name, in: 'header', required, description, schema: text }));
 }
 
-// The success of a GET, of a change and of a creation names a version. That of an action or of a DELETE does not.
-function hasTag({ method, contract: { returns } }: Route, status: number): boolean {
-  return returns !== undefined && (status === 201 || (status === 200 && method !== 'POST' && method !== 'DELETE'));
+/**
+ * Whether the success of an action, such as `POST /orders/{id}/pay`, names the new version of a model. The tag of any
+ * other body would be that of no resource, and the next `If-Match` would be refused.
+ */
+export function namesVersion({ method, contract: { returns } }: Route, status: number): boolean {
+  return method === 'POST' && status === 200 && returns instanceof VersionedOutput;
+}
+
+// The methods whose 200 shows the resource of their path. That of a DELETE is no version of it.
+const showing: ReadonlySet<string> = new Set(['GET', 'PUT', 'PATCH']);
+
+function hasTag(route: Route, status: number): boolean {
+  const showsResource = status === 201 || (status === 200 && showing.has(route.method));
+
+  return namesVersion(route, status) || (showsResource && route.contract.returns !== undefined);
 }
 
 // What Orbel adds to a success of some statuses.
