@@ -34,6 +34,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- On MariaDB, two processes that migrate at once wait for each other: it refused the wait of the lock, and both applied the
+  same files.
 - A message to `/mcp` that is not JSON gets the error `-32700` of the protocol, and a tool that receives `null` for a part
   of its query leaves it out.
 - The `Location` of a new resource names the version that `Accept-Version` asked for.
