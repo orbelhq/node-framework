@@ -41,6 +41,15 @@ test('a migration is applied once', async () => {
   expect(await textOf(root, 'migrate')).toBe('Nothing to migrate.');
 });
 
+test('the table of the idempotent routes has its migration, which applies', async () => {
+  const root = newProject();
+
+  expect(await textOf(root, 'make migration idempotency')).toBe(
+    'Created: database/migrations/0001_create_idempotency_keys.sql\nCreate its table: bunx orbel migrate',
+  );
+  expect(await textOf(root, 'migrate')).toBe('Applied: 0001_create_idempotency_keys.sql');
+});
+
 test('a migration needs a name', async () => {
   await expect(textOf(newProject(), 'make migration')).rejects.toThrow('write it as create_posts');
 });

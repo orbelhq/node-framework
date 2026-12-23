@@ -1,18 +1,24 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { beforeEach, expect, test } from 'bun:test';
 import { sql } from 'kysely';
 
-import { Database, type DatabaseDriver } from '../../src/database/index.ts';
+import { Database, type DatabaseDriver, writeMigration } from '../../src/database/index.ts';
 import { sqlite } from '../../src/database/sqlite.ts';
 import type { Attempt } from '../../src/idempotency/attempt.ts';
 import { IdempotencyKeys } from '../../src/idempotency/keys.ts';
+import { keysTable } from '../../src/idempotency/table.ts';
 
 let database = new Database('sqlite::memory:');
 let keys = new IdempotencyKeys(database, 60);
 
-async function createTables({ queries }: Database): Promise<void> {
-  await sql`CREATE TABLE idempotency_keys (id VARCHAR(64) PRIMARY KEY, fingerprint VARCHAR(64) NOT NULL,
-    owner VARCHAR(32) NOT NULL, response TEXT NOT NULL, expires_at BIGINT NOT NULL)`.execute(queries);
-  await sql`CREATE TABLE orders (id INTEGER PRIMARY KEY)`.execute(queries);
+async function createTables(created: Database): Promise<void> {
+  const folder = mkdtempSync(join(tmpdir(), 'orbel-'));
+
+  writeMigration(folder, 'create_idempotency_keys', keysTable(sqlite));
+  await created.migrate(folder);
+  await sql`CREATE TABLE orders (id INTEGER PRIMARY KEY)`.execute(created.queries);
 }
 
 beforeEach(async () => {
@@ -39,6 +45,12 @@ async function count(table: string): Promise<number> {
 
   return Number(rows[0]?.n);
 }
+
+test('a table that is missing says how to create it', async () => {
+  await keys.checkTable();
+  await sql`DROP TABLE idempotency_keys`.execute(database.queries);
+  await expect(keys.checkTable()).rejects.toThrow('run orbel make migration idempotency, then orbel migrate.');
+});
 
 test('the work of a key runs once, and its answer is given again', async () => {
   for (const owner of ['a', 'b']) {

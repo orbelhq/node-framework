@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import { migrationsFolder, nextMigration } from '../database/index.ts';
-import { type Call, type Change, changed, type Command, type Output, UsageError } from './command.ts';
+import { type Call, type Change, changed, type Command, migrateNext, type Output, UsageError } from './command.ts';
 import { parseDocument, type Resource, resourcesOf, type Refused } from './document.ts';
 import { parseFields } from './fields.ts';
 import { writeSources } from './files.ts';
@@ -30,7 +30,7 @@ function writeResource({ root, build }: Call, resource: Resource): Change {
 
   writeSources(root, new Map([...files, [routesFile, register(readRoutes(root), resource)]]));
 
-  return { created: [...files.keys()], updated: [routesFile], next: 'Create its table: bunx orbel migrate' };
+  return { created: [...files.keys()], updated: [routesFile], next: migrateNext };
 }
 
 function makeResource(call: Call): Output {

@@ -84,7 +84,12 @@ const runtimeMessage = 'The code runs on Node.js: use node: modules.';
 /** Bun runs the tools; Node.js runs the code. */
 export const runtimeImports = [{ name: 'bun', message: runtimeMessage }];
 export const runtimeModules = { group: ['bun:*', '!bun:test'], message: runtimeMessage };
-export const runtimeGlobals = [{ name: 'Bun', message: runtimeMessage }];
+const runtimeGlobals = [{ name: 'Bun', message: runtimeMessage }];
+
+/** The rule of the globals that a file never uses, by their name nor as `globalThis.fetch`. */
+export function withoutGlobals(...globals: readonly object[]): Linter.RuleEntry {
+  return ['error', { globals: [...runtimeGlobals, ...globals], checkGlobalObject: true, globalObjects: ['global'] }];
+}
 
 const rules: Linter.RulesRecord = {
   complexity: ['error', { max: 5 }],
@@ -100,7 +105,7 @@ const rules: Linter.RulesRecord = {
   ],
   'no-restricted-syntax': ['error', ...strictSyntax],
   'no-restricted-properties': ['error', ...skippedTests],
-  'no-restricted-globals': ['error', ...runtimeGlobals],
+  'no-restricted-globals': withoutGlobals(),
   'no-restricted-imports': ['error', { paths: runtimeImports, patterns: [runtimeModules] }],
 };
 

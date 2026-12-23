@@ -59,6 +59,27 @@ test('a GET answers the ETag of its body, then 304 to who sends it back', async 
   expect([known.status, known.headers.get('ETag'), await known.text()]).toEqual([304, tag, '']);
 });
 
+test('a 304 has the headers of the 200 that a cache keeps, and none of its body', () => {
+  const kept = {
+    'Cache-Control': 'public, max-age=60',
+    'Content-Location': '/users/1',
+    Expires: 'Wed, 23 Dec 2026 12:00:00 GMT',
+    Vary: 'Accept-Language',
+  };
+  const answer = new Reply({ id: 1 }, { status: 200, headers: kept });
+  const known = toResponse(show, contextWith({ 'If-None-Match': '*' }), answer);
+
+  expect(known.status).toBe(304);
+  expect(known.headers.toJSON()).toEqual(new Headers({ ...kept, ETag: tagOfAda }).toJSON());
+});
+
+test('a tag that the handler gives stays alone, whatever its case', () => {
+  const answer = new Reply({ id: 1 }, { status: 200, headers: { etag: '"mine"' } });
+
+  expect(toResponse(show, contextWith(), answer).headers.get('ETag')).toBe('"mine"');
+  expect(toResponse(show, contextWith({ 'If-None-Match': '"mine"' }), answer).status).toBe(304);
+});
+
 const tagOfAda = entityTag('{"data":{"id":1}}');
 
 test.each([

@@ -87,19 +87,8 @@ export class RouteBuilder<Given extends Input, Returned = void> {
    * the key serves again.
    *
    * The handler runs in a transaction of the database, which also keeps its answer, for `IDEMPOTENCY_LIFETIME`
-   * seconds: do not answer a secret, and call no slow service. The table is one of your migrations, for SQLite and
-   * PostgreSQL; on MySQL, whose `TEXT` ends at 64 KB, the response is a `MEDIUMTEXT`:
-   *
-   * ```sql
-   * CREATE TABLE idempotency_keys (
-   *     id VARCHAR(64) PRIMARY KEY,
-   *     fingerprint VARCHAR(64) NOT NULL,
-   *     owner VARCHAR(32) NOT NULL,
-   *     response TEXT NOT NULL,
-   *     expires_at BIGINT NOT NULL
-   * );
-   * CREATE INDEX idempotency_keys_expires_at ON idempotency_keys (expires_at);
-   * ```
+   * seconds: do not answer a secret, and call no slow service. `orbel make migration idempotency` writes the migration
+   * of its table, without which the API does not start.
    *
    * A key belongs to the `account` of the session, or else to the `Authorization` that the client sends.
    *

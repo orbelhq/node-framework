@@ -66,6 +66,9 @@ export interface Change {
   readonly next: string;
 }
 
+/** What follows a command that writes the migration of a table. */
+export const migrateNext = 'Create its table: bunx orbel migrate';
+
 /** The output of a command that changes the code of the project. */
 export function changed({ created, updated, next }: Change): Output & { readonly value: object } {
   const lines = [...created.map((file) => `Created: ${file}`), ...updated.map((file) => `Updated: ${file}`), next];

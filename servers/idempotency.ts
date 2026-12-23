@@ -1,5 +1,8 @@
 // The idempotent routes on a real server, PostgreSQL or MySQL, that DATABASE_URL names.
 import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { sql } from 'kysely';
@@ -10,6 +13,9 @@ import { mysql } from '@orbel/framework/mysql';
 import { postgres } from '@orbel/framework/postgres';
 import { client, testConfig } from '@orbel/framework/testing';
 
+import { writeMigration } from '../src/database/index.ts';
+import { keysTable } from '../src/idempotency/index.ts';
+
 const app = new App(testConfig({ databaseUrl: String(process.env['DATABASE_URL']) }), [postgres, mysql]);
 const { queries, driver } = app.database;
 const Payment = z.object({ id: z.int(), cents: z.int() });
@@ -17,10 +23,12 @@ const payments = app.storage.table('payments', Payment);
 
 await sql`DROP TABLE IF EXISTS idempotency_keys`.execute(queries);
 await sql`DROP TABLE IF EXISTS payments`.execute(queries);
-await sql`CREATE TABLE idempotency_keys
-  (id VARCHAR(64) PRIMARY KEY, fingerprint VARCHAR(64) NOT NULL, owner VARCHAR(32) NOT NULL, response TEXT NOT NULL,
-  expires_at BIGINT NOT NULL)`.execute(queries);
+await sql`DROP TABLE IF EXISTS migrations`.execute(queries);
 await sql`CREATE TABLE payments (id ${sql.raw(driver.columns.id)}, cents INT)`.execute(queries);
+
+const folder = mkdtempSync(join(tmpdir(), 'orbel-'));
+
+writeMigration(folder, 'create_idempotency_keys', keysTable(driver));
 
 app.routes(() => [
   route
@@ -48,6 +56,12 @@ async function pay(cents: number, key: string): Promise<number> {
 async function total(): Promise<number> {
   return (await payments.paginate({ number: 1, size: 1 })).meta.total;
 }
+
+await test('the API starts once the migration of its table is applied', async () => {
+  await assert.rejects(app.open(), /orbel make migration idempotency/);
+  await app.database.migrate(folder);
+  await app.open();
+});
 
 await test('the requests that share a key write one row', async () => {
   const statuses = await Promise.all(Array.from({ length: 8 }, () => pay(5, 'a')));

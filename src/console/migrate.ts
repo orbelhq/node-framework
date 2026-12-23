@@ -2,7 +2,8 @@ import { join } from 'node:path';
 
 import { type Migration, migrationsFolder, writeMigration } from '../database/index.ts';
 import type { App } from '../http/index.ts';
-import { type Call, changed, type Command, onApi, type Output, table } from './command.ts';
+import { keysTable } from '../idempotency/index.ts';
+import { type Call, changed, type Command, migrateNext, onApi, type Output, table } from './command.ts';
 
 async function migrate({ database }: App, { root }: Call): Promise<Output> {
   const applied = await database.migrate(join(root, migrationsFolder));
@@ -27,6 +28,12 @@ function makeMigration({ root, words: [name = ''] }: Call): Output {
   return changed({ created: [`${migrationsFolder}/${file}`], updated: [], next: '' });
 }
 
+function makeIdempotency({ database: { driver } }: App, { root }: Call): Output {
+  const file = writeMigration(join(root, migrationsFolder), 'create_idempotency_keys', keysTable(driver));
+
+  return changed({ created: [`${migrationsFolder}/${file}`], updated: [], next: migrateNext });
+}
+
 /** The commands of the database: its migrations, one `.sql` file each. */
 export const migrateCommands: readonly Command[] = [
   { name: 'migrate', description: 'Apply the migrations of database/migrations that wait', run: onApi(migrate) },
@@ -39,5 +46,10 @@ export const migrateCommands: readonly Command[] = [
     name: 'make migration',
     description: 'Create the next migration of database/migrations: make migration create_posts',
     run: makeMigration,
+  },
+  {
+    name: 'make migration idempotency',
+    description: 'Create the migration of the table of the idempotent routes, for the database of DATABASE_URL',
+    run: onApi(makeIdempotency),
   },
 ];

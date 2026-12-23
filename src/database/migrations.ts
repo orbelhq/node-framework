@@ -124,12 +124,14 @@ export function nextMigration(folder: string, name: string): string {
   return `${String(next).padStart(4, '0')}_${name}.sql`;
 }
 
-/** Writes the next migration of a folder, and gives its file. */
-export function writeMigration(folder: string, name: string): string {
+/** Writes the next migration of a folder, with its statements if they are known, and gives its file. */
+export function writeMigration(folder: string, name: string, script = ''): string {
   const file = nextMigration(folder, name);
 
   mkdirSync(folder, { recursive: true });
-  writeFileSync(join(folder, file), `-- ${name}: applied once by orbel migrate, in a transaction.\n`, { flag: 'wx' });
+  writeFileSync(join(folder, file), `-- ${name}: applied once by orbel migrate, in a transaction.\n${script}`, {
+    flag: 'wx',
+  });
 
   return file;
 }

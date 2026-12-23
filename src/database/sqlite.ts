@@ -122,7 +122,7 @@ export const sqlite: DatabaseDriver = {
   name: 'sqlite',
   schemes: ['sqlite'],
   // Without AUTOINCREMENT, a new row may take the id of a deleted one.
-  columns: { id: 'INTEGER PRIMARY KEY AUTOINCREMENT', time: 'TEXT', quote: '"' },
+  columns: { id: 'INTEGER PRIMARY KEY AUTOINCREMENT', time: 'TEXT', longText: 'TEXT', quote: '"' },
   open,
   isConflict,
   outageOf,
