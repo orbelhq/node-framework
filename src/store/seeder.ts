@@ -16,8 +16,7 @@ export class Seeder {
   }
 
   /**
-   * Creates some rows under a name, one after the other, each from the fake values and its number, from 1. It stops at
-   * the first one refused:
+   * Creates some rows under a name, one after the other, each from the fake values and its number, from 1:
    * `seeder.add('users', 20, (fake) => users.create({ name: fake.name() }))`.
    */
   async add(name: string, count: number, create: (fake: Fake, number: number) => Promise<unknown>): Promise<void> {

@@ -36,6 +36,11 @@ export class RouteBuilder<Given extends Input, Returned = void> {
     return this.#with({ body });
   }
 
+  /** Takes a body of this many bytes at most, where JSON has 128 KiB and a form 10 MB: `maxBody(1 << 20)`. */
+  maxBody(maxBody: number): RouteBuilder<Given, Returned> {
+    return this.#with({ maxBody });
+  }
+
   /** Answers a page of values, that the handler reads with `page`. */
   returns<T>(returns: PageOutput<T>): RouteBuilder<Given & { page: PageRequest }, T>;
   /** Answers this value in `data`; without it the route answers `204`. */

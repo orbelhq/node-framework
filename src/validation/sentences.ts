@@ -20,7 +20,7 @@ const formats: Readonly<Record<string, string>> = {
   datetime: 'must be a date and time such as 2026-12-31T20:00:00Z',
 };
 
-const units: Readonly<Record<string, string>> = { string: ' characters', array: ' values', file: ' bytes' };
+const units: Readonly<Record<string, string>> = { string: ' characters', array: ' items', file: ' bytes' };
 
 interface Bound {
   readonly origin: string;

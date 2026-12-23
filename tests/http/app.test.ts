@@ -53,7 +53,7 @@ test('a route answers under the prefix of its version, or with Accept-Version', 
 
   expect(await direct.json()).toEqual({ data: { id: 7, name: 'Ada' } });
   expect([chosen.status, chosen.headers.get('Vary')]).toEqual([200, 'Accept-Version']);
-  expect(app.routes.map(({ path }) => path)).toEqual(['/v1/users/{id:int}', '/v1/users', '/v1/broken']);
+  expect(app.endpoints.map(({ path }) => path)).toEqual(['/v1/users/{id:int}', '/v1/users', '/v1/broken']);
 });
 
 test('HEAD answers the headers of GET, without its body', async () => {

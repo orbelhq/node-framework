@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 // For a file or a folder that does not exist: there is nothing to read.
@@ -42,8 +42,12 @@ export class PrivateFiles {
     }
   }
 
-  /** Removes a file. One that is already gone is no error. */
-  remove(name: string): Promise<void> {
-    return rm(join(this.#folder, name), { force: true });
+  /** Removes a file, and tells whether it was there: of two calls at once, one alone gets `true`. */
+  async remove(name: string): Promise<boolean> {
+    const removed = await unlink(join(this.#folder, name))
+      .then(() => true)
+      .catch(nothingWhenMissing);
+
+    return removed === true;
   }
 }

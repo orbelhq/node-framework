@@ -97,3 +97,9 @@ test('a row is held until the transaction ends', async () => {
 
   expect(texts).toEqual(['select `id` from `users` where `id` = ? for update']);
 });
+
+test('a server that is busy, or that broke the connection, is an outage', () => {
+  const codes = ['ECONNREFUSED', 'ER_LOCK_DEADLOCK', 'PROTOCOL_CONNECTION_LOST', 'ER_BAD_FIELD_ERROR'];
+
+  expect(codes.map((code) => mysql.outageOf({ code }))).toEqual(['busy', 'busy', 'lost', undefined]);
+});

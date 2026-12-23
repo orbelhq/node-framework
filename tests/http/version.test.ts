@@ -47,3 +47,12 @@ test('a version announces its end once it is deprecated', async () => {
   version.deprecate({ since, sunset: new Date('2027-07-01T00:00:00Z') });
   expect(await announcedBy(version)).toEqual(['@1797811200', 'Thu, 01 Jul 2027 00:00:00 GMT']);
 });
+
+test('a version cannot stop before it is deprecated', () => {
+  const [since, sunset] = [new Date('2026-12-21'), new Date('2026-12-20')];
+  const deprecate = (): void => {
+    new Version().deprecate({ since, sunset });
+  };
+
+  expect(deprecate).toThrow('sunset comes before since');
+});

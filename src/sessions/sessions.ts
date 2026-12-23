@@ -22,23 +22,27 @@ function keyOf(token: string): string {
   return `session.${createHash('sha256').update(token).digest('hex')}`;
 }
 
+const wrongToken = 'The token is invalid or expired.';
+
 // RFC 6750 §3: a request without a token learns the scheme only, one with a wrong token why it is refused.
 function unauthorized(token: string): Problem {
   const [detail, challenge] =
     token === ''
-      ? ['Send a session token.', 'Bearer']
-      : ['The session token is wrong or expired.', 'Bearer error="invalid_token"'];
+      ? ['A bearer token is required.', 'Bearer']
+      : [wrongToken, `Bearer error="invalid_token", error_description="${wrongToken}"`];
 
   return new Problem(401, detail, { headers: { 'WWW-Authenticate': challenge } });
 }
 
 function isSame(expected: string, given: string): boolean {
-  return expected.length === given.length && timingSafeEqual(Buffer.from(expected), Buffer.from(given));
+  const [one, other] = [Buffer.from(expected), Buffer.from(given)];
+
+  return one.byteLength === other.byteLength && timingSafeEqual(one, other);
 }
 
 // A browser sends the cookie by itself, even for the page of another site: only a page of the client knows the token.
 function checkCsrf({ method, headers }: Request, { csrfToken }: Session<unknown>): void {
-  if (!['GET', 'HEAD'].includes(method) && !isSame(csrfToken, String(headers.get('X-CSRF-Token')))) {
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && !isSame(csrfToken, String(headers.get('X-CSRF-Token')))) {
     throw new Problem(403, 'The X-CSRF-Token header is missing or does not match the session.');
   }
 }
@@ -76,14 +80,15 @@ export class Sessions<T> implements Authenticator<Session<T>> {
   }
 
   /**
-   * Gives a session a new token, with the same values: do it when its rights change. The old token stops working. On an
-   * error, the old session goes on alone.
+   * Gives a session a new token, with the same values: do it when its rights change. The old token stops working.
+   * Throws a `401` when the session has ended meanwhile, so that a token gives one other at most. On an error, the old
+   * session goes on alone.
    */
   async rotate(session: Session<T>): Promise<Session<T>> {
     const rotated = await this.start(session.values);
 
     try {
-      await this.end(session);
+      await this.#close(session);
     } catch (error) {
       await this.end(rotated);
       throw error;
@@ -92,9 +97,17 @@ export class Sessions<T> implements Authenticator<Session<T>> {
     return rotated;
   }
 
+  async #close({ token }: Session<T>): Promise<void> {
+    const wasOpen = await this.#settings.store.delete(keyOf(token));
+
+    if (!wasOpen) {
+      throw unauthorized(token);
+    }
+  }
+
   /** Ends a session: its token stops working. One that has already ended is no error. */
-  end({ token }: Session<T>): Promise<void> {
-    return this.#settings.store.delete(keyOf(token));
+  async end({ token }: Session<T>): Promise<void> {
+    await this.#settings.store.delete(keyOf(token));
   }
 
   /** The `Set-Cookie` header that gives the session to a browser, for an API with `SESSION_COOKIE=true`. */

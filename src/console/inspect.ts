@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 
 import type { App } from '../http/index.ts';
 import type { Route } from '../routing/index.ts';
-import { jsonSchemaOf } from '../validation/index.ts';
+import { inputSchema } from '../mcp/index.ts';
 import { type Call, type Command, onApi, type Output, table } from './command.ts';
 
 /** The version of the framework, as its package gives it. */
@@ -14,14 +14,14 @@ export function frameworkVersion(): string {
 }
 
 function showAbout(app: App): Output {
-  const { config, routes } = app;
+  const { config, endpoints } = app;
   const value = {
     orbel: frameworkVersion(),
     node: process.versions.node,
     environment: config.environment,
     debug: config.debug,
     database: app.database.driver.name,
-    routes: routes.length,
+    routes: endpoints.length,
   };
 
   const lines = Object.entries(value).map(([name, setting]) => `${name.padEnd(11)}  ${String(setting)}`);
@@ -29,15 +29,24 @@ function showAbout(app: App): Output {
   return { value, text: lines.join('\n') };
 }
 
-function versionOf(path: string): number {
-  return Number(path.split('/')[1]?.slice(1));
+function versionOf(path: string): number | null {
+  const [, version] = /^\/v(\d+)\//.exec(path) ?? [];
+
+  return version === undefined ? null : Number(version);
 }
 
-function inputOf({ contract: { query, body } }: Route): Readonly<Record<string, unknown>> {
-  return { query: query && jsonSchemaOf(query, 'input'), body: body && jsonSchemaOf(body, 'input') };
+interface Described {
+  readonly method: string;
+  readonly path: string;
+  readonly version: number | null;
+  readonly handler: string;
+  readonly summary: string;
+  readonly tool: boolean;
+  /** The JSON Schema of what the route takes: its path, its query and its body. */
+  readonly input: object;
 }
 
-function describe(route: Route): Readonly<Record<string, unknown>> {
+function describe(route: Route): Described {
   const { method, path, contract } = route;
 
   return {
@@ -46,18 +55,19 @@ function describe(route: Route): Readonly<Record<string, unknown>> {
     version: versionOf(path),
     handler: route.handle.name,
     summary: contract.summary ?? '',
-    ...inputOf(route),
+    tool: contract.mcp === true,
+    input: inputSchema(route),
   };
 }
 
-const columns = ['method', 'path', 'version', 'handler', 'summary'];
+const columns = ['method', 'path', 'version', 'handler', 'summary'] as const;
 
-function rowOf(route: Readonly<Record<string, unknown>>): readonly string[] {
-  return columns.map((column) => String(route[column]));
+function rowOf(route: Described): readonly string[] {
+  return columns.map((column) => String(route[column] ?? ''));
 }
 
-function showRoutes({ routes }: App): Output {
-  const described = routes.map(describe);
+function showRoutes({ endpoints }: App): Output {
+  const described = endpoints.map(describe);
   const head = columns.map((column) => column.toUpperCase());
 
   return { value: { routes: described }, text: table([head, ...described.map(rowOf)]) };

@@ -1,4 +1,5 @@
 import type { Config } from '../config/index.ts';
+import type { DatabaseDriver, Outage } from '../database/index.ts';
 import { NotFoundError, RefusedError } from '../domain/index.ts';
 import { Problem } from '../problem/index.ts';
 import type { Exchange } from '../routing/index.ts';
@@ -29,6 +30,23 @@ function messageOf(error: unknown): string {
 
 function internalProblem(error: unknown, debug: boolean): Problem {
   return new Problem(500, debug ? messageOf(error) : '', { cause: error });
+}
+
+const outages: Readonly<Record<Outage, (cause: unknown) => Problem>> = {
+  busy: (cause) =>
+    new Problem(503, 'The API is busy. Try again in a moment.', { cause, headers: { 'Retry-After': '1' } }),
+  // Without `Retry-After`: a client that sends its POST again could make the change twice.
+  lost: (cause) =>
+    new Problem(503, 'The API lost its connection to the data. Read what is stored before you send a change again.', {
+      cause,
+    }),
+};
+
+/** The `503` of a query that the database could not answer, any other error as it is. */
+export function outageProblem({ outageOf }: DatabaseDriver, error: unknown): unknown {
+  const outage = outageOf(error);
+
+  return outage === undefined ? error : outages[outage](error);
 }
 
 function toProblem(error: unknown, debug: boolean): Problem {

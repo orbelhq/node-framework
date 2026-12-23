@@ -1,10 +1,11 @@
 import { expect, test } from 'bun:test';
 
 import { createConfig, Logger } from '../../src/config/index.ts';
+import { sqlite } from '../../src/database/sqlite.ts';
 import { NotFoundError, RefusedError } from '../../src/domain/index.ts';
 import { ConflictError, MissingRowError, TakenError } from '../../src/store/index.ts';
 import { Problem } from '../../src/problem/index.ts';
-import { answerError, invalid } from '../../src/http/failure.ts';
+import { answerError, invalid, outageProblem } from '../../src/http/failure.ts';
 
 const request = new Request('http://localhost/v1/users?token=secret');
 const exchange = { request, url: new URL(request.url), id: 'abc', address: '127.0.0.1' };
@@ -60,4 +61,22 @@ test('the cause of a 503 is logged, and its detail is answered', async () => {
 
   expect(body).toMatchObject({ status: 503, detail: 'Later.' });
   expect(log).toContain('queue down');
+});
+
+test.each([
+  ['busy', '1', 'The API is busy. Try again in a moment.'],
+  ['lost', null, 'The API lost its connection to the data. Read what is stored before you send a change again.'],
+] as const)('a database that is %s is a 503', async (outage, retryAfter, detail) => {
+  const problem = outageProblem({ ...sqlite, outageOf: () => outage }, new Error('server is gone'));
+  const { body, log } = await answer(problem);
+
+  expect(body).toMatchObject({ status: 503, detail });
+  expect(new Headers((problem as Problem).headers).get('Retry-After')).toBe(retryAfter);
+  expect(log).toContain('server is gone');
+});
+
+test('an error that is no outage stays as it is', () => {
+  const error = new Error('no such column');
+
+  expect(outageProblem(sqlite, error)).toBe(error);
 });

@@ -97,24 +97,18 @@ function readDate(text: string): string {
     throw new UsageError('Give the date the version stops answering as YYYY-MM-DD: --sunset=2027-07-01');
   }
 
+  if (date.getTime() <= Date.now()) {
+    throw new UsageError('The version must stop answering after today.');
+  }
+
   return text;
 }
 
-interface Dates {
-  readonly code: string;
-  /** What the clients read of them. */
-  readonly headers: string;
-}
+// The clients have read the first date: a version that was already deprecated keeps it.
+function sinceOf(earlier: string): string {
+  const [, date = new Date().toISOString().slice(0, 10)] = /since: new Date\('([\d-]+)'\)/.exec(earlier) ?? [];
 
-function datesOf(sunset: string | undefined): Dates {
-  const since = `since: new Date('${new Date().toISOString().slice(0, 10)}')`;
-
-  return sunset === undefined
-    ? { code: `{ ${since} }`, headers: 'the Deprecation header' }
-    : {
-        code: `{ ${since}, sunset: new Date('${readDate(sunset)}') }`,
-        headers: `the Deprecation header and Sunset ${sunset}`,
-      };
+  return date;
 }
 
 function deprecateVersion({ root, words: [version = ''], options }: Call): Output {
@@ -122,13 +116,17 @@ function deprecateVersion({ root, words: [version = ''], options }: Call): Outpu
     throw new UsageError('Give the version to deprecate: orbel version deprecate --sunset=2027-07-01 1');
   }
 
-  const { code: dates, headers } = datesOf(options['sunset']);
-  const pattern = callPattern(Number(version));
-  const written = replaceCode(readApi(root), pattern, (code, earlier = '') => {
-    return `${code.slice(0, code.length - earlier.length)}\n    .deprecate(${version}, ${dates})`;
+  const { sunset } = options;
+  const stop = sunset === undefined ? '' : `, sunset: new Date('${readDate(sunset)}')`;
+  const written = replaceCode(readApi(root), callPattern(Number(version)), (code, earlier = '') => {
+    const kept = code.slice(0, code.length - earlier.length);
+
+    return `${kept}\n    .deprecate(${version}, { since: new Date('${sinceOf(earlier)}')${stop} })`;
   });
 
   writeSources(root, new Map([[apiFile, written]]));
+
+  const headers = `the Deprecation header${sunset === undefined ? '' : ` and Sunset ${sunset}`}`;
 
   return changed({ created: [], updated: [apiFile], next: `Every v${version} response now carries ${headers}.` });
 }

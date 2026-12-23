@@ -57,17 +57,22 @@ export class QueryReader {
 export class BodyReader {
   readonly #schema: z.ZodType;
   readonly #form: FieldsReader | undefined;
+  readonly #largest: number | undefined;
 
-  constructor(schema: z.ZodType) {
+  /** Reads a body of `largest` bytes at most, or of the limit of its type. */
+  constructor(schema: z.ZodType, largest?: number) {
     const json = jsonSchemaOf(schema, 'input');
 
     this.#schema = schema;
+    this.#largest = largest;
     this.#form = hasFile(json) ? new FieldsReader(json) : undefined;
   }
 
   /** The body of a request. Throws a `422` that names every wrong field, or a `400` for another shape. */
   async read(request: Request): Promise<unknown> {
-    return accept(this.#schema, await (this.#form ? readForm(request, this.#form) : readJson(request)));
+    const sent = this.#form ? readForm(request, this.#form, this.#largest) : readJson(request, this.#largest);
+
+    return accept(this.#schema, await sent);
   }
 }
 

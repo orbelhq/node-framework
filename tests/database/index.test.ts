@@ -8,6 +8,7 @@ test('the module database exports these names and no other', () => {
     'lockForUpdate',
     'migrationsFolder',
     'nextMigration',
+    'outagesOf',
     'writeMigration',
   ]);
 });

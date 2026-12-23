@@ -91,6 +91,31 @@ function requestHeaders(headers: Headers): Headers {
   return kept;
 }
 
+function fieldsOf(schema: z.ZodType | undefined): Properties {
+  return schema && isObject(jsonSchemaOf(schema, 'input')) ? propertiesOf(schema) : none;
+}
+
+function pageProperties({ returns }: Route['contract']): Properties {
+  return returns instanceof PageOutput ? propertiesOf(PageQuery) : none;
+}
+
+function join(parts: readonly Properties[]): Properties {
+  return {
+    properties: Object.assign({}, ...parts.map(({ properties }) => properties)) as Properties['properties'],
+    required: parts.flatMap(({ required }) => required),
+  };
+}
+
+/** The JSON Schema of the input of a route, tool or not: its path, its query and the fields of its body. */
+export function inputSchema({ path, contract }: Route): Fields {
+  const { query, body } = contract;
+
+  return {
+    type: 'object',
+    ...join([pathProperties(path), fieldsOf(query), pageProperties(contract), fieldsOf(body)]),
+  };
+}
+
 /** A route that an agent calls by name, with one object for its path, its query and its body. */
 export class Tool {
   readonly route: Route;
@@ -100,25 +125,24 @@ export class Tool {
   readonly #body: Properties;
 
   constructor(route: Route) {
-    const { query, returns } = route.contract;
-    const page = returns instanceof PageOutput ? propertiesOf(PageQuery) : none;
+    const { contract, path } = route;
 
     this.route = route;
     this.name = operationName(route);
-    this.#segments = parsePath(route.path);
-    this.#query = merge(this.name, [propertiesOf(query), page]);
-    this.#body = bodyProperties(this.name, route.contract.body);
+    this.#segments = parsePath(path);
+    this.#query = join([propertiesOf(contract.query), pageProperties(contract)]);
+    this.#body = bodyProperties(this.name, contract.body);
+    checkNames(this.name, [pathProperties(path), propertiesOf(contract.query), pageProperties(contract), this.#body]);
   }
 
   /** The tool as `tools/list` shows it. */
   describe(): Fields {
     const { method, path, contract } = this.route;
-    const parts = [pathProperties(path), this.#query, this.#body];
 
     return {
       name: this.name,
       description: contract.summary ?? `${method} ${publicPath(path)}`,
-      inputSchema: { type: 'object', ...merge(this.name, parts) },
+      inputSchema: inputSchema(this.route),
       annotations: {
         readOnlyHint: method === 'GET',
         destructiveHint: method === 'DELETE',
@@ -155,15 +179,10 @@ function bodyProperties(name: string, body: z.ZodType | undefined): Properties {
   return propertiesOf(body);
 }
 
-function merge(name: string, parts: readonly Properties[]): Properties {
+function checkNames(name: string, parts: readonly Properties[]): void {
   const names = parts.flatMap(({ properties }) => Object.keys(properties));
 
   if (new Set(names).size < names.length) {
     throw new TypeError(`The tool ${name} has two arguments of the same name.`);
   }
-
-  return {
-    properties: Object.assign({}, ...parts.map(({ properties }) => properties)) as Properties['properties'],
-    required: parts.flatMap(({ required }) => required),
-  };
 }

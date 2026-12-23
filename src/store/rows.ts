@@ -1,6 +1,6 @@
 import { type RawBuilder, sql, type SqlBool } from 'kysely';
 
-import type { Database } from '../database/index.ts';
+import type { Database, Queries } from '../database/index.ts';
 import type { Columns } from './columns.ts';
 import { ConflictError } from './errors.ts';
 import type { PageRequest } from './page.ts';
@@ -25,7 +25,7 @@ export interface Mapping {
 }
 
 /** The database, or a transaction of it. */
-type Source = Pick<Database, 'driver' | 'queries'>;
+export type Source = Pick<Database, 'driver' | 'queries'>;
 
 /** The rows of a table of the database, that a migration created with an integer key `id`. */
 export class Rows {
@@ -35,6 +35,11 @@ export class Rows {
   constructor(database: Source, mapping: Mapping) {
     this.#database = database;
     this.#mapping = mapping;
+  }
+
+  /** Whether other changes are part of the same transaction. */
+  get isShared(): boolean {
+    return this.#database.queries.isTransaction;
   }
 
   #matching(where: Fields): RawBuilder<SqlBool> {
@@ -133,13 +138,13 @@ export class Rows {
   locked<R>(id: number, work: (rows: Rows) => Promise<R>): Promise<R> {
     const { queries, driver } = this.#database;
     const { name } = this.#mapping;
-    const run = async (transaction: Database['queries']): Promise<R> => {
+    const run = async (transaction: Queries): Promise<R> => {
       await driver.lock(transaction, name, id);
 
       return work(new Rows({ queries: transaction, driver }, this.#mapping));
     };
 
-    return this.write(() => queries.transaction().execute(run));
+    return this.write(() => (queries.isTransaction ? run(queries) : queries.transaction().execute(run)));
   }
 
   /**

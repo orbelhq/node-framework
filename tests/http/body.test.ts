@@ -11,6 +11,13 @@ function post(body: string | Uint8Array<ArrayBuffer> | ReadableStream | null, ty
   return request;
 }
 
+/** Objects and arrays inside one another, on this many levels. */
+function nested(levels: number): string {
+  return Array.from({ length: levels }).reduce<string>((inner, _, level) => {
+    return level % 2 === 0 ? `[${inner}]` : `{"a":${inner}}`;
+  }, '1');
+}
+
 test.each(['application/json', 'Application/JSON; charset=utf-8', 'application/merge-patch+json'])(
   'a body of type %s is read',
   async (type) => {
@@ -29,13 +36,24 @@ test.each([
   ['a type that only looks like JSON', post('{}', 'application/jsonp'), 415],
   ['a body cut short', post('{"name":', 'application/json'), 400],
   ['a body that is not UTF-8', post(new Uint8Array([0x22, 0xff, 0x22]), 'application/json'), 400],
-  ['a body beyond 1 MB', post(`"${'a'.repeat(1 << 20)}"`, 'application/json'), 413],
+  ['a body beyond 128 KiB', post(`"${'a'.repeat(128 << 10)}"`, 'application/json'), 413],
+  ['a body of 33 levels', post(nested(33), 'application/json'), 400],
 ])('%s is refused', async (_case, request, status) => {
   await expect(readJson(request)).rejects.toMatchObject({ status });
 });
 
-test('a body of exactly 1 MB is read', async () => {
-  expect(await readJson(post(`"${'a'.repeat((1 << 20) - 2)}"`, 'application/json'))).toHaveLength((1 << 20) - 2);
+test('a body of exactly 128 KiB is read, and of 32 levels', async () => {
+  const largest = 128 << 10;
+
+  expect(await readJson(post(`"${'a'.repeat(largest - 2)}"`, 'application/json'))).toHaveLength(largest - 2);
+  expect(JSON.stringify(await readJson(post(nested(32), 'application/json')))).toBe(nested(32));
+});
+
+test('a route may take a body of another size', async () => {
+  expect(await readJson(post('"12345678"', 'application/json'), 10)).toBe('12345678');
+  await expect(readJson(post('"123456789"', 'application/json'), 10)).rejects.toMatchObject({
+    message: 'The request body is larger than 10 bytes.',
+  });
 });
 
 test('a body too large stops being read', async () => {

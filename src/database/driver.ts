@@ -10,6 +10,17 @@ export interface Connection {
   readonly runScript: (transaction: Queries, script: string) => Promise<void>;
 }
 
+/** Why a database could not answer: it is `busy` or down, or its connection was `lost` before the answer. */
+export type Outage = 'busy' | 'lost';
+
+/** Sorts the codes of the errors of a driver by their outage. */
+export function outagesOf(busy: readonly unknown[], lost: readonly unknown[]): ReadonlyMap<unknown, Outage> {
+  return new Map([
+    ...['ECONNREFUSED', 'ENOTFOUND', ...busy].map((code) => [code, 'busy'] as const),
+    ...['ECONNRESET', 'EPIPE', 'ETIMEDOUT', ...lost].map((code) => [code, 'lost'] as const),
+  ]);
+}
+
 /** What differs from a database to another. SQLite is included; the project gives the others that it uses. */
 export interface DatabaseDriver {
   /** The name that `orbel about` shows. */
@@ -18,7 +29,7 @@ export interface DatabaseDriver {
   readonly schemes: readonly string[];
   /** The types of columns that each database names its own way, and its quote of a name, to write a migration. */
   readonly columns: { readonly id: string; readonly time: string; readonly quote: string };
-  readonly open: (url: string) => Connection;
+  readonly open: (url: string, maxConnections?: number) => Connection;
   /** Opens connections that run several statements at once, when those of `open` refuse to. */
   readonly openForScripts?: (url: string) => Connection;
   /**
@@ -30,6 +41,11 @@ export interface DatabaseDriver {
   readonly keepsSchemaChanges: boolean;
   /** Whether a constraint refused a write: a value that must be unique, or a foreign key. */
   readonly isConflict: (error: unknown) => boolean;
+  /**
+   * Why the database could not answer a query, if it is not the query itself: `busy` when nothing changed, and `lost`
+   * when the connection broke, so that a write may be made or not.
+   */
+  readonly outageOf: (error: unknown) => Outage | undefined;
   /** Holds a row in a transaction, first of all: no other write changes it until the transaction ends. */
   readonly lock: (transaction: Queries, table: string, id: number) => Promise<void>;
   /** An id in a query. One too large for the column finds nothing. */

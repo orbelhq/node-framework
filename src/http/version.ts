@@ -26,6 +26,10 @@ export class Version {
 
   /** Sets the headers `Deprecation` (RFC 9745) and `Sunset` (RFC 8594). */
   deprecate({ since, sunset }: Deprecation): void {
+    if (sunset !== undefined && sunset < since) {
+      throw new RangeError('A version stops answering after the day it is deprecated: sunset comes before since.');
+    }
+
     const deprecation = `@${String(Math.floor(since.getTime() / 1000))}`;
 
     this.#headers = { Deprecation: deprecation, ...(sunset && { Sunset: sunset.toUTCString() }) };

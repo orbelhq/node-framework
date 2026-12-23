@@ -4,7 +4,7 @@ import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlit
 
 import { sql, type SqliteDatabase, SqliteDialect, type SqliteStatement } from 'kysely';
 
-import type { Connection, DatabaseDriver } from './driver.ts';
+import { type Connection, type DatabaseDriver, outagesOf } from './driver.ts';
 
 // A write waits up to 5 seconds for another process to finish its own, instead of failing at once.
 const busyTimeout = 5000;
@@ -89,6 +89,9 @@ function open(url: string): Connection {
   };
 }
 
+// Another process writes for longer than the time to wait.
+const outages = outagesOf([5, 261, 517], []);
+
 function isConflict(error: unknown): boolean {
   return conflicts.has((error as { readonly errcode?: unknown }).errcode);
 }
@@ -101,6 +104,7 @@ export const sqlite: DatabaseDriver = {
   columns: { id: 'INTEGER PRIMARY KEY AUTOINCREMENT', time: 'TEXT', quote: '"' },
   open,
   isConflict,
+  outageOf: (error) => outages.get((error as { readonly errcode?: unknown }).errcode),
   keepsSchemaChanges: false,
   // Its first write gives a transaction the whole file: SQLite has no SELECT ... FOR UPDATE.
   lock: async (transaction, table, id) => {

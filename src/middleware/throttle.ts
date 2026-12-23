@@ -9,6 +9,8 @@ export interface ThrottleOptions {
   readonly requests: number;
   /** The length of the window, in seconds. */
   readonly seconds: number;
+  /** Where the requests are counted: each limit has its own. */
+  readonly counter?: RateCounter;
 }
 
 // Beyond this many clients in a window, the new ones share one count: a flood of addresses cannot fill the memory.
@@ -26,15 +28,27 @@ function networkOf(address: string): string {
     .join(':');
 }
 
-/** Counts the requests of each client in the current window only. */
-class Counter {
-  readonly #counts = new Map<string, number>();
-  #window = 0;
+/**
+ * Counts the requests of the clients of one limit. The memory of the process is the default; several instances of an
+ * API share a store, such as Redis.
+ */
+export interface RateCounter {
+  /**
+   * Adds a request to the count of a client, and gives it. A count ends at `until`, in seconds since 1970: another
+   * `until` is another count. Two requests at once must both count.
+   */
+  hit(client: string, until: number): number | Promise<number>;
+}
 
-  hit(client: string, window: number): number {
-    if (window !== this.#window) {
+/** Counts the requests of each client in the current window only. */
+class MemoryCounter implements RateCounter {
+  readonly #counts = new Map<string, number>();
+  #until = 0;
+
+  hit(client: string, until: number): number {
+    if (until !== this.#until) {
       this.#counts.clear();
-      this.#window = window;
+      this.#until = until;
     }
 
     return this.#increment(this.#isCounted(client) ? client : 'others');
@@ -54,18 +68,18 @@ class Counter {
 }
 
 class Throttle {
-  readonly #counter = new Counter();
-  readonly #options: ThrottleOptions;
+  readonly #options: Required<ThrottleOptions>;
 
   constructor(options: ThrottleOptions) {
-    this.#options = options;
+    this.#options = { counter: new MemoryCounter(), ...options };
   }
 
   async answer({ address }: Exchange, next: Next): Promise<Response> {
-    const { requests, seconds } = this.#options;
+    const { requests, seconds, counter } = this.#options;
     const now = Math.floor(Date.now() / 1000);
-    const count = this.#counter.hit(isIPv6(address) ? networkOf(address) : address, Math.floor(now / seconds));
-    const reset = String(seconds - (now % seconds));
+    const left = seconds - (now % seconds);
+    const count = await counter.hit(isIPv6(address) ? networkOf(address) : address, now + left);
+    const reset = String(left);
     const limits = {
       'RateLimit-Limit': String(requests),
       'RateLimit-Remaining': String(Math.max(0, requests - count)),
@@ -91,8 +105,8 @@ function isCount(value: number): boolean {
 
 /**
  * Limits each client, by IP address, to a number of requests per window: `throttle({ requests: 60, seconds: 60 })`.
- * Beyond, it answers `429` with `Retry-After`. The counts live in the memory of the process: they are exact for one
- * instance of the API.
+ * Beyond, it answers `429` with `Retry-After`. The counts live in the memory of the process, exact for one
+ * instance of the API, unless `counter` is a store that the instances share.
  */
 export function throttle(options: ThrottleOptions): Middleware {
   if (![options.requests, options.seconds].every(isCount)) {

@@ -86,7 +86,7 @@ What a route reads and answers is written once: it validates the input, types th
 | Caching     | An `ETag` on each `GET`, `304`, and `If-Match` against lost updates                                                 |
 | Versions    | `/v1`, or `Accept-Version: 1`; `Deprecation` and `Sunset`                                                           |
 | Routes      | `route.get('/users/{id:int}')`, with types in the path; `route.group('/me').requireSession(sessions)`               |
-| Storage     | `app.storage.table('users', User)`: pages, filters, unique fields, and rules that hold the row they change          |
+| Storage     | `app.storage.table('users', User)`: pages, filters, unique fields, rules that hold their row, transactions          |
 | Database    | SQLite in a file without any setup, PostgreSQL or MySQL by `DATABASE_URL`, `.sql` migrations, and Kysely            |
 | Compression | gzip for a JSON or text response from 1 KB, when the client accepts it                                              |
 | Middlewares | `cors({ origins })`, `throttle({ requests, seconds })`, and your own functions                                      |

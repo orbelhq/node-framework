@@ -110,12 +110,24 @@ test('a version is deprecated from today, until its date', () => {
   );
 });
 
+test('a version that was deprecated keeps the day that its clients read', () => {
+  const root = projectWith(api);
+
+  setSystemTime(new Date('2026-12-21T10:00:00Z'));
+  run(root, 'deprecate', { words: ['1'] });
+  setSystemTime(new Date('2027-01-05T10:00:00Z'));
+  run(root, 'deprecate', { words: ['1'], options: { sunset: '2027-07-01' } });
+
+  expect(readApi(root)).toContain("{ since: new Date('2026-12-21'), sunset: new Date('2027-07-01') }");
+});
+
 test.each([
   ['new', {}, 'has no such version'],
   ['deprecate', { words: ['1'] }, 'has no such version'],
   ['deprecate', {}, 'Give the version to deprecate'],
   ['deprecate', { words: ['1'], options: { sunset: '2027-02-30' } }, 'as YYYY-MM-DD'],
   ['deprecate', { words: ['1'], options: { sunset: 'soon' } }, 'as YYYY-MM-DD'],
+  ['deprecate', { words: ['1'], options: { sunset: '2020-01-01' } }, 'must stop answering after today'],
 ])('%s with %j writes nothing when it cannot', (name, given, message) => {
   const root = projectWith('export const mine = 1;\n');
   const call = (): unknown => run(root, name, given);

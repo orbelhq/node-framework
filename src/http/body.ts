@@ -1,7 +1,10 @@
 import { Problem } from '../problem/index.ts';
 
-// The largest JSON body read, 1 MB.
-const largestJson = 1 << 20;
+// The largest JSON body read, 128 KiB, unless the route takes another one.
+const largestJson = 128 << 10;
+
+// The most arrays and objects inside one another.
+const mostLevels = 32;
 
 /** The media type of a body, without its parameters. */
 export function mediaType(request: Request): string {
@@ -78,14 +81,14 @@ function parse(text: string): unknown {
  * The JSON body of a request, not checked yet: an empty one is an empty object. A body of another type is refused
  * before it is read, as a form of another site would send one without asking the browser first.
  */
-export async function readJson(request: Request): Promise<unknown> {
+export async function readJson(request: Request, largest = largestJson): Promise<unknown> {
   const media = mediaType(request);
 
   if (!/^(application\/(.+\+)?json)?$/.test(media)) {
     throw unsupportedMedia('application/json');
   }
 
-  return parseTyped(await readBody(request, largestJson, decodeText), media);
+  return parseTyped(await readBody(request, largest, decodeText), media);
 }
 
 function parseTyped(text: string, media: string): unknown {
@@ -97,5 +100,23 @@ function parseTyped(text: string, media: string): unknown {
     throw unsupportedMedia('application/json');
   }
 
-  return parse(text);
+  return checkDepth(parse(text));
+}
+
+function checkDepth(body: unknown): unknown {
+  let level: readonly unknown[] = [body];
+
+  for (let depth = 0; level.some(isNest); depth += 1) {
+    if (depth === mostLevels) {
+      throw new Problem(400, `The request body nests more than ${String(mostLevels)} arrays or objects.`);
+    }
+
+    level = level.filter(isNest).flatMap((nest) => Object.values(nest) as unknown[]);
+  }
+
+  return body;
+}
+
+function isNest(value: unknown): value is object {
+  return typeof value === 'object' && value !== null;
 }

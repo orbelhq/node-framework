@@ -11,8 +11,8 @@ export interface SessionStore {
   get(key: string): Promise<unknown>;
   /** Keeps a JSON value for a number of seconds. */
   set(key: string, value: unknown, seconds: number): Promise<void>;
-  /** Removes a key, if it is there. */
-  delete(key: string): Promise<void>;
+  /** Removes a key, and tells whether it was there: of two calls at once, one alone gets `true`. */
+  delete(key: string): Promise<boolean>;
 }
 
 interface Entry {
@@ -88,10 +88,11 @@ export class Cache implements SessionStore {
     await this.#files.write(nameOf(key), JSON.stringify(entry));
   }
 
-  /** Removes a key, once its value has changed. A key that is not there is no error. */
-  async delete(key: string): Promise<void> {
+  /** Removes a key, once its value has changed, and tells whether it was there. */
+  delete(key: string): Promise<boolean> {
     this.#loads.delete(key);
-    await this.#files.remove(nameOf(key));
+
+    return this.#files.remove(nameOf(key));
   }
 
   /**
