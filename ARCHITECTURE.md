@@ -87,3 +87,22 @@ The table of AGENTS.md lists the folders of `src/` and what each one holds. A fo
 - **A middleware**: `(exchange, next) => Response`, given to `app.use`, to a group or to a route. To refuse a request, throw
   a `Problem`.
 - **A command**: a line of a list of `console/`, with its tests. Its run returns a value and a text, and never prints.
+
+## What Orbel does not do, and why
+
+Each line is a choice, the same in every language when it is about HTTP
+([the common table](https://github.com/orbelhq/.github/blob/main/docs/architecture/REFERENCE-SCHEMA.md)). A proposal that
+adds one of them starts by showing what changed in its reason.
+
+| Left out                                           | Why                                                                                                                                                                                |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `406 Not Acceptable`, XML                          | There is one representation, JSON. RFC 9110 §12.4.1 lets a server send it whatever `Accept` says                                                                                   |
+| `Last-Modified`, `If-Modified-Since`               | An `ETag` says more: a date is precise to the second, and two changes in one second would look the same                                                                            |
+| `Accept-Language`                                  | The messages are in English. A client shows its own text, from the `type` of a problem and the names of the wrong fields                                                           |
+| JSON Patch (RFC 6902), JSON Merge Patch (RFC 7396) | The fields of the first are not those of the resource, and a `null` of the second removes one: neither goes through the schema of the body. A `PATCH` sends the fields that change |
+| Decorators, `reflect-metadata`                     | Node.js does not run a decorator, and the types that it would read are gone once it runs. A route is a value, which the compiler checks                                            |
+| A container that builds the objects                | `routes.ts` of a flat domain, or `module.ts`, calls the constructors: the compiler says what is missing, and a reader sees what depends on what                                    |
+| Relations between models, lazy loading             | A read that hides queries is slow without a sign of it. A join is written with Kysely, in the `service.ts` or the `infrastructure/` of its domain                                  |
+| A bus of events, a queue                           | A use case calls another one. Work that must survive a crash belongs to a queue that the project chooses, behind a port                                                            |
+| Plugins                                            | A middleware, a driver, a store and a counter are functions and objects that the project gives (see Extension points)                                                              |
+| Another validator beside Zod                       | One schema gives the check, the type and the OpenAPI document: two libraries would give two truths                                                                                 |

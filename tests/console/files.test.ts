@@ -24,6 +24,6 @@ test('without Prettier, the files stay and the error says what to run', () => {
     writeSources(root, new Map([['a.ts', 'const a   = 1']]));
   };
 
-  expect(write).toThrow('bunx prettier --write .');
+  expect(write).toThrow('npx prettier --write .');
   expect(readFileSync(join(root, 'a.ts'), 'utf8')).toBe('const a   = 1');
 });

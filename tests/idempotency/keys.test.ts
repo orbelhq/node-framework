@@ -138,6 +138,6 @@ test('a table of keys that is missing says how to create it', async () => {
   await expect(keys.check([create])).resolves.toBeUndefined();
   await sql`DROP TABLE idempotency_keys`.execute(database.queries);
   await expect(keys.check([create])).rejects.toThrow(
-    'POST /orders is idempotent and needs the table idempotency_keys: bunx orbel make migration idempotency',
+    'POST /orders is idempotent and needs the table idempotency_keys: npx orbel make migration idempotency',
   );
 });

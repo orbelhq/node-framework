@@ -55,7 +55,7 @@ test('a check passes when each of its steps does', () => {
 test('a step that fails shows its output, and the next ones still run', () => {
   const checked = runIn(projectWith({ ...passing, types: 'echo wrong type; exit 3' }), 'check');
 
-  expect(checked).toMatchObject({ value: { passed: false, steps: { 1: { passed: false, exit_code: 3 } } }, code: 1 });
+  expect(checked).toMatchObject({ value: { passed: false, steps: { 1: { passed: false } } }, code: 1 });
   expect(lines).toHaveLength(6);
   expect(lines[1]).toStartWith('✗ types\n');
   expect(lines[1]).toContain('wrong type');

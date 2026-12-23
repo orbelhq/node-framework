@@ -23,16 +23,15 @@ const steps = ['format', 'types', 'lint', 'guard', 'test', 'audit'];
 interface Checked {
   readonly name: string;
   readonly passed: boolean;
-  readonly exit_code: number;
   readonly output: string;
 }
 
 function checkStep({ root, print }: Call, name: string): Checked {
-  const { code, output } = runProcess(root, ['bun', 'run', name], 'pipe');
+  const { code, output } = runProcess(root, ['node', '--run', name], 'pipe');
 
   print(code === 0 ? `✓ ${name}` : `✗ ${name}\n${output.trimEnd()}`);
 
-  return { name, passed: code === 0, exit_code: code, output };
+  return { name, passed: code === 0, output };
 }
 
 // Every step runs, even after a failure: one call shows all there is to fix.

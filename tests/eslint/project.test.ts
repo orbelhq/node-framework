@@ -177,3 +177,8 @@ test.each(['service.ts', 'controller.ts', 'application/place-order.ts', 'http/co
     expect(await rulesOf('export const userData = 1;', `src/orders/${file}`)).toEqual(['no-restricted-syntax']);
   },
 );
+
+test('the JavaScript that a build writes is left out', async () => {
+  expect(await linter.isPathIgnored('dist/src/main.js')).toBe(true);
+  expect(await linter.isPathIgnored('src/main.ts')).toBe(false);
+});

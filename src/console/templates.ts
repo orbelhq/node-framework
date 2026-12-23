@@ -176,8 +176,10 @@ export const {{model}} = z.object({
 
 export type {{model}} = z.infer<typeof {{model}}>;
 `,
-  'tests/feature/{{path}}.test.ts': `import { type Client, testClient } from '@orbel/framework/testing';
-import { expect, test } from 'bun:test';
+  'tests/feature/{{path}}.test.ts': `import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { type Client, testClient } from '@orbel/framework/testing';
 
 import { api } from '../../bootstrap/routes.ts';
 
@@ -196,12 +198,14 @@ async function apiWithOne(): Promise<Client> {
 test('one is created with its location', async () => {
   const response = await (await apiWithOne()).post(path, first);
 
-  expect([response.status, response.headers.get('Location')]).toEqual([201, \`\${path}/2\`]);
-  expect(await response.json()).toEqual({ data: { id: 2, ...first } });
+  assert.deepEqual([response.status, response.headers.get('Location')], [201, \`\${path}/2\`]);
+  assert.deepEqual(await response.json(), { data: { id: 2, ...first } });
 });
 
 test('all are listed with their page', async () => {
-  expect(await (await (await apiWithOne()).get(\`\${path}?sort=-id\`)).json()).toEqual({
+  const response = await (await apiWithOne()).get(\`\${path}?sort=-id\`);
+
+  assert.deepEqual(await response.json(), {
     data: [{ id: 1, ...first }],
     meta: { page: 1, per_page: 20, total: 1, last_page: 1 },
   });
@@ -210,7 +214,7 @@ test('all are listed with their page', async () => {
 test('a change keeps the fields that were not sent', async () => {
   const response = await (await apiWithOne()).patch(\`\${path}/1\`, { {{change}} });
 
-  expect(await response.json()).toEqual({ data: { id: 1, ...first, {{change}} } });
+  assert.deepEqual(await response.json(), { data: { id: 1, ...first, {{change}} } });
 });
 
 test('a write on a version that the client did not read is refused', async () => {
@@ -219,21 +223,21 @@ test('a write on a version that the client did not read is refused', async () =>
 
   await calls.patch(\`\${path}/1\`, { {{change}} }, { 'If-Match': tag });
 
-  expect((await calls.delete(\`\${path}/1\`, { 'If-Match': tag })).status).toBe({{late}});
+  assert.equal((await calls.delete(\`\${path}/1\`, { 'If-Match': tag })).status, {{late}});
 });
 
 test('a deleted one is gone', async () => {
   const calls = await apiWithOne();
   const deleted = await calls.delete(\`\${path}/1\`);
 
-  expect([deleted.status, (await calls.get(\`\${path}/1\`)).status]).toEqual([204, 404]);
+  assert.deepEqual([deleted.status, (await calls.get(\`\${path}/1\`)).status], [204, 404]);
 });
 
 test('a wrong field is refused by name', async () => {
   const response = await (await apiWithOne()).post(path, { ...first, {{changed}}: {{wrong}} });
+  const { errors } = (await response.json()) as { errors: object };
 
-  expect(response.status).toBe(422);
-  expect(await response.json()).toHaveProperty('errors.{{changed}}');
+  assert.deepEqual([response.status, Object.keys(errors)], [422, ['{{changed}}']]);
 });
 `,
 };
