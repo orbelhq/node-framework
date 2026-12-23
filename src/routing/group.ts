@@ -9,7 +9,7 @@ export type RouteList = readonly (Route | RouteList)[];
 type Declared<Path extends string, Guard extends Input> = RouteBuilder<Guard & { params: PathParams<Path> }>;
 
 /** The routes under a prefix, that share its guards. */
-export class Group<Prefix extends string, Guard extends Input> {
+class Group<Prefix extends string, Guard extends Input> {
   readonly #prefix: Prefix;
   readonly #contract: Contract;
 
