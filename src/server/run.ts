@@ -60,10 +60,10 @@ async function stopSignal(): Promise<void> {
   await promise;
 }
 
-/** Removes the values of the cache whose time is over. A cache that fails is a warning: the API still answers. */
-export function pruneCache({ cache, config: { logger } }: App): void {
-  cache.prune().catch((error: unknown) => {
-    logger.warn('the cache cannot be pruned', { error });
+/** Removes what has expired. A failure is a warning: the API still answers. */
+export function prune(app: App): void {
+  app.prune().catch((error: unknown) => {
+    app.config.logger.warn('what has expired cannot be removed', { error });
   });
 }
 
@@ -74,7 +74,7 @@ export function pruneCache({ cache, config: { logger } }: App): void {
 export async function run(app: App): Promise<void> {
   const server = await listen(app);
 
-  const pruning = setInterval(pruneCache, pruneInterval, app);
+  const pruning = setInterval(prune, pruneInterval, app);
 
   await stopSignal();
   clearInterval(pruning);

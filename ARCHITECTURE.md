@@ -28,6 +28,7 @@ node:http → createListener (server/listener.ts, server/request.ts): a Request,
   5. the middlewares of the route   → Deprecation and Sunset of its version, those of its groups, then its own
   6. requireSession                 → 401 without a valid token, 403 for the cookie without X-CSRF-Token (sessions/)
   7. If-Match of a write             → 412 when the route does not check it, 428 when it requires it (http/precondition.ts)
+     Idempotency-Key of .idempotent()→ 400 without one; a key that got its answer gives it after 8 (idempotency/)
   8. read the input (http/input.ts) → the path, the query and the body by their Zod schemas: 400, 413, 415, 422
   9. call the handler               → what it returns, or a Reply, or a refusal that it throws
  10. write the reply (http/reply.ts)→ the output by its schema, in {"data": ...}; 201 with Location for created, 204 for
@@ -36,6 +37,23 @@ Any error (http/failure.ts)         → application/problem+json: a Problem as i
                                       (http/problems.ts), a refusal of domain by its kind (409,
                                       404, 422), a database that is busy or down 503, any other one a logged 500
 ```
+
+## A request sent twice
+
+A route with `.idempotent()` keeps its answers in the table `idempotency_keys` (`idempotency/keys.ts`), inside its
+middlewares and its session: a client is signed in before it gets an answer kept for it. The row is named by a hash of the
+account of the session (or else of `Authorization`), the method, the path and the key.
+
+1. The claim stores the row, committed at once, for a lease of 60 seconds: the same request answers `409`.
+2. The handler runs in a transaction that holds the row. The answer is written there, beside what the handler writes: a
+   crash leaves both or none.
+3. An error or a `5xx` rolls all of it back and gives the key up. After a crash, the end of the lease does.
+
+`Database.transaction` keeps its connection in an `AsyncLocalStorage`: a table that was made when the application started
+writes in the transaction of the request that uses it. A handler that outlasts its lease still holds its row: another
+request waits for it on the lock, then reads its answer. SQLite has one connection, so a transaction makes the other queries
+of the process wait: it must not wait for one of them itself, such as a load that another request started with
+`cache.remember`.
 
 ## Modules
 

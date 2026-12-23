@@ -29,8 +29,8 @@ test('a write that fails leaves the row it held as it was', async () => {
 
   await rows.insert({ name: 'a' });
 
-  const failure = rows.locked(1, async (held) => {
-    await held.update(1, { name: 'b' });
+  const failure = rows.locked(1, async () => {
+    await rows.update(1, { name: 'b' });
     throw new Error('stopped');
   });
 

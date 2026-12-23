@@ -80,6 +80,35 @@ export class RouteBuilder<Given extends Input, Returned = void> {
     return this.#with({ precondition: 'required' });
   }
 
+  /**
+   * Runs a `POST` or a `PATCH` once, however many times its client sends it with the same `Idempotency-Key`: the others
+   * get the answer of the first (draft-ietf-httpapi-idempotency-key-header). `400` without a key, `409` while the first
+   * one runs, `422` when the key came with another request. An error and a `5xx` are not kept: nothing was written, and
+   * the key serves again.
+   *
+   * The handler runs in a transaction of the database, which also keeps its answer, for `IDEMPOTENCY_LIFETIME`
+   * seconds: do not answer a secret, and call no slow service. The table is one of your migrations, for SQLite and
+   * PostgreSQL; on MySQL, whose `TEXT` ends at 64 KB, the response is a `MEDIUMTEXT`:
+   *
+   * ```sql
+   * CREATE TABLE idempotency_keys (
+   *     id VARCHAR(64) PRIMARY KEY,
+   *     fingerprint VARCHAR(64) NOT NULL,
+   *     owner VARCHAR(32) NOT NULL,
+   *     response TEXT NOT NULL,
+   *     expires_at BIGINT NOT NULL
+   * );
+   * CREATE INDEX idempotency_keys_expires_at ON idempotency_keys (expires_at);
+   * ```
+   *
+   * A key belongs to the `account` of the session, or else to the `Authorization` that the client sends.
+   *
+   * @experimental It follows a draft of the IETF, and may change in a minor release.
+   */
+  idempotent(): RouteBuilder<Given, Returned> {
+    return this.#with({ idempotent: true });
+  }
+
   /** Describes a header of the success in the OpenAPI document, where those of Orbel, such as `ETag`, are already. */
   header(name: string, description: string): RouteBuilder<Given, Returned> {
     return this.#with({ headers: { ...this.#contract.headers, [name]: description } });

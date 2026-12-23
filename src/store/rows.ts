@@ -26,15 +26,12 @@ export interface Mapping {
 
 type Insertion = ReturnType<ReturnType<Queries['insertInto']>['values']>;
 
-/** The database, or a transaction of it. */
-export type Source = Pick<Database, 'driver' | 'queries'>;
-
 /** The rows of a table of the database, that a migration created with a key `id`, an integer or a text. */
 export class Rows {
-  readonly #database: Source;
+  readonly #database: Database;
   readonly #mapping: Mapping;
 
-  constructor(database: Source, mapping: Mapping) {
+  constructor(database: Database, mapping: Mapping) {
     this.#database = database;
     this.#mapping = mapping;
   }
@@ -146,17 +143,17 @@ export class Rows {
     await queries.deleteFrom(this.#mapping.name).where('id', '=', driver.toId(id)).execute();
   }
 
-  /** Runs a write on a row that no other write changes meanwhile, with the rows to read and write there. */
-  locked<R>(id: RowId, work: (rows: Rows) => Promise<R>): Promise<R> {
-    const { queries, driver } = this.#database;
-    const { name } = this.#mapping;
-    const run = async (transaction: Queries): Promise<R> => {
-      await driver.lock(transaction, name, id);
+  /** Runs a write on a row that no other write changes meanwhile. */
+  locked<R>(id: RowId, work: () => Promise<R>): Promise<R> {
+    const { driver } = this.#database;
 
-      return work(new Rows({ queries: transaction, driver }, this.#mapping));
-    };
+    return this.write(() =>
+      this.#database.transaction(async () => {
+        await driver.lock(this.#database.queries, this.#mapping.name, id);
 
-    return this.write(() => (queries.isTransaction ? run(queries) : queries.transaction().execute(run)));
+        return work();
+      }),
+    );
   }
 
   /**

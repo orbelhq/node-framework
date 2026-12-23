@@ -31,6 +31,8 @@ export interface Config {
   readonly uploadPath: string;
   /** Seconds a session lasts. */
   readonly sessionLifetime: number;
+  /** Seconds an idempotent route keeps an answer, `IDEMPOTENCY_LIFETIME`. */
+  readonly idempotencyLifetime: number;
   /** Lets a browser send its session in a cookie: a request that changes something then needs `X-CSRF-Token`. */
   readonly sessionCookie: boolean;
   readonly logger: Logger;
@@ -57,6 +59,7 @@ const Environment = z.object({
   CACHE_PATH: z.string().default('storage/cache'),
   UPLOAD_PATH: z.string().default('storage/uploads'),
   SESSION_LIFETIME: z.int().min(1).default(7200),
+  IDEMPOTENCY_LIFETIME: z.int().min(1).default(86_400),
   SESSION_COOKIE: z.boolean().default(false),
   TRUSTED_PROXIES: z.string().optional(),
 });
@@ -103,6 +106,7 @@ function toConfig(values: z.infer<typeof Environment>): Config {
     cachePath: values.CACHE_PATH,
     uploadPath: values.UPLOAD_PATH,
     sessionLifetime: values.SESSION_LIFETIME,
+    idempotencyLifetime: values.IDEMPOTENCY_LIFETIME,
     sessionCookie: values.SESSION_COOKIE,
     logger: new Logger(values.LOG_LEVEL),
     trustedProxies: new TrustedProxies(splitList(values.TRUSTED_PROXIES)),

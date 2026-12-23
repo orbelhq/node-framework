@@ -5,6 +5,7 @@ import type { Config } from '../config/index.ts';
 import { Database, type DatabaseDriver } from '../database/index.ts';
 import { docsPage, docsScript } from '../docs/index.ts';
 import { Uploads } from '../files/index.ts';
+import { IdempotencyKeys } from '../idempotency/index.ts';
 import { type McpServer, RouteTools } from '../mcp/index.ts';
 import { openApiDocument } from '../openapi/index.ts';
 import { Problem } from '../problem/index.ts';
@@ -24,13 +25,13 @@ import { type Seed, Seeder, Storage } from '../store/index.ts';
 import type { JsonSchema } from '../validation/index.ts';
 import { chain, Link } from './chain.ts';
 import { compress } from './compress.ts';
-import { ContextReader } from './context.ts';
 import { answerError, outageProblem } from './failure.ts';
 import { addDefaultHeaders, logIds, receive } from './headers.ts';
 import { answerMcp, mcpServer } from './mcp.ts';
 import { healthy, isRead, readiness } from './probes.ts';
 import { type ProblemRule, Problems } from './problems.ts';
-import { answerUnrouted, ReplyWriter, uncached } from './reply.ts';
+import { answerUnrouted, uncached } from './reply.ts';
+import { RouteRunner } from './runner.ts';
 import { checkVersion, type Deprecation, Version, versionedPath } from './version.ts';
 
 /** A request whose route is found. */
@@ -67,6 +68,7 @@ export class App {
   readonly #versions = new Map<number, Version>();
   readonly #problems = new Problems();
   readonly #seeds: Seed[] = [];
+  readonly #keys: IdempotencyKeys;
   readonly #tools = new RouteTools((exchange) => this.#dispatcher.answer(exchange));
   readonly #dispatcher = this.#link((exchange) => this.#dispatch(exchange));
   readonly #receiver = this.#link((exchange) => this.#answer(exchange));
@@ -79,6 +81,7 @@ export class App {
     this.config = config;
     this.database = new Database(config.databaseUrl, drivers, config.databaseMaxConnections);
     this.storage = new Storage(this.database);
+    this.#keys = new IdempotencyKeys(this.database, config.idempotencyLifetime);
     this.cache = new Cache(config.cachePath);
     this.#sessionStore = this.cache;
     this.uploads = new Uploads(config.uploadPath);
@@ -189,25 +192,12 @@ export class App {
 
   /** Runs the seeds, and gives how many rows each table received. When a row is refused, none is stored. */
   seed(): Promise<Readonly<Record<string, number>>> {
-    return this.storage.transaction(async (storage) => {
-      const seeder = new Seeder(storage);
-
-      for (const fill of this.#seeds) {
-        await fill(seeder);
-      }
-
-      return seeder.counts;
-    });
+    return Seeder.run(this.storage, this.#seeds);
   }
 
   #add(route: Route): void {
-    const reader = new ContextReader(route);
-    const writer = new ReplyWriter(route, (request, url) => this.#findRead(request, url));
-    const link = this.#link<RoutedExchange>(async ({ params, ...exchange }) => {
-      const context = await reader.read(exchange, params);
-
-      return writer.write(context, await route.handle(context));
-    });
+    const runner = new RouteRunner(route, this.#findRead.bind(this), this.#keys);
+    const link = this.#link<RoutedExchange>(({ params, ...exchange }) => runner.run(exchange, params));
 
     this.#tree.add(route, { route, link: chain(route.contract.use ?? [], link) });
     this.#routes.push(route);
@@ -288,6 +278,18 @@ export class App {
   /** Throws when the database does not answer: a server that starts then stops at once. */
   open(): Promise<void> {
     return this.database.ping();
+  }
+
+  /**
+   * Deletes what has expired and that nothing reads again: the entries of the cache, then the keys of the idempotent
+   * routes. `run` does it every hour; `orbel cache prune` does it for an API that never stays up that long.
+   */
+  async prune(): Promise<void> {
+    await this.cache.prune();
+
+    if (this.#routes.some(({ contract }) => contract.idempotent)) {
+      await this.#keys.deleteExpired();
+    }
   }
 
   /** Closes the database, once the last request is answered. */

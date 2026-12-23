@@ -1,0 +1,93 @@
+import { expect, test } from 'bun:test';
+import { sql } from 'kysely';
+import { z } from 'zod';
+
+import { App } from '../../src/http/index.ts';
+import { RouteRunner } from '../../src/http/runner.ts';
+import { IdempotencyKeys } from '../../src/idempotency/index.ts';
+import { created, route, type RouteList } from '../../src/routing/index.ts';
+import { client, testConfig } from '../../src/testing/index.ts';
+
+const Order = z.object({ id: z.int(), name: z.string() });
+
+async function newApp(): Promise<App> {
+  const app = new App(testConfig());
+
+  await sql`CREATE TABLE idempotency_keys (id VARCHAR(64) PRIMARY KEY, fingerprint VARCHAR(64) NOT NULL,
+    owner VARCHAR(32) NOT NULL, response TEXT NOT NULL, expires_at BIGINT NOT NULL)`.execute(app.database.queries);
+  await sql`CREATE TABLE orders (id INTEGER PRIMARY KEY, name TEXT)`.execute(app.database.queries);
+
+  return app.routes(ordersRoutes);
+}
+
+function ordersRoutes(app: App): RouteList {
+  const orders = app.storage.table('orders', Order);
+  const create = route
+    .post('/orders')
+    .body(z.object({ name: z.string() }))
+    .creates(Order);
+  const ping = route.post('/pings').requireSession(app.sessions(z.object({})));
+
+  return [
+    create.idempotent().handle(async ({ body }) => created(await orders.create(body))),
+    ping.idempotent().handle(() => undefined),
+  ];
+}
+
+const key = { 'Idempotency-Key': 'a' };
+
+test('a request sent twice writes one row, in a table made before its transaction', async () => {
+  const calls = client(await newApp());
+  const first = await calls.post('/orders', { name: 'a' }, key);
+  const second = await calls.post('/orders', { name: 'a' }, key);
+
+  expect([first.status, second.status]).toEqual([201, 201]);
+  expect(second.headers.get('Location')).toBe('/orders/1');
+  expect(await second.json()).toEqual({ data: { id: 1, name: 'a' } });
+  expect((await calls.post('/orders', { name: 'b' }, key)).status).toBe(422);
+  expect((await calls.post('/orders', { name: 'b' })).status).toBe(400);
+});
+
+test('requests at once with one key write one row', async () => {
+  const app = await newApp();
+  const calls = client(app);
+  const answers = await Promise.all([1, 2, 3].map(() => calls.post('/orders', { name: 'a' }, key)));
+  const kept = await sql`SELECT * FROM orders`.execute(app.database.queries);
+
+  expect(answers.every(({ status }) => status === 201 || status === 409)).toBe(true);
+  expect(kept.rows).toHaveLength(1);
+});
+
+test('a client is signed in before it gets an answer kept for it', async () => {
+  const app = await newApp();
+  const calls = client(app);
+  const { token } = await app.sessions(z.object({})).start('1', {});
+  const signed = { ...key, Authorization: `Bearer ${token}` };
+
+  expect((await calls.post('/pings', undefined, signed)).status).toBe(204);
+  expect((await calls.post('/pings', undefined, signed)).status).toBe(204);
+  expect((await calls.post('/pings', undefined, key)).status).toBe(401);
+});
+
+test('the expired keys are deleted when a route is idempotent', async () => {
+  const app = await newApp();
+
+  await sql`INSERT INTO idempotency_keys VALUES ('k', 'f', '', 'x', 1)`.execute(app.database.queries);
+  await app.prune();
+  expect((await sql`SELECT * FROM idempotency_keys`.execute(app.database.queries)).rows).toEqual([]);
+  // Without such a route, the project has no table of keys.
+  await new App(testConfig()).prune();
+});
+
+test('a route that is not idempotent reads no key', async () => {
+  const { database } = new App(testConfig());
+  const plain = route
+    .get('/a')
+    .returns(z.string())
+    .handle(() => 'a');
+  const runner = new RouteRunner(plain, () => plain, new IdempotencyKeys(database, 1));
+  const request = new Request('http://localhost/a', { headers: key });
+  const answer = await runner.run({ request, url: new URL(request.url), id: '', address: '' }, {});
+
+  expect(await answer.json()).toEqual({ data: 'a' });
+});

@@ -43,10 +43,16 @@ test('the environment says where the uploads are kept', () => {
 });
 
 test('the environment says how the sessions are kept', () => {
-  const environment = { CACHE_PATH: '/var/cache/api', SESSION_LIFETIME: '60', SESSION_COOKIE: 'true' };
+  const environment = {
+    CACHE_PATH: '/var/cache/api',
+    SESSION_LIFETIME: '60',
+    SESSION_COOKIE: 'true',
+    IDEMPOTENCY_LIFETIME: '9',
+  };
 
   expect(loadConfig(environment)).toMatchObject({
     cachePath: '/var/cache/api',
+    idempotencyLifetime: 9,
     sessionLifetime: 60,
     sessionCookie: true,
   });

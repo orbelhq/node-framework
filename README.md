@@ -92,6 +92,7 @@ What a route reads and answers is written once: it validates the input, types th
 | Middlewares | `cors({ origins })`, `throttle({ requests, seconds })`, and your own functions                                                                            |
 | Files       | `.body(z.object({ photo: z.file().mime(['image/png']) }))`, kept by `app.uploads`: `store`, `locate`, `delete`                                            |
 | Sessions    | `app.sessions(Account)`: Bearer tokens stored as hashes, or a cookie with a CSRF token for a browser; typed values                                        |
+| Sent twice  | `.idempotent()`, experimental: one write per `Idempotency-Key`, whose answer is kept in the same transaction                                              |
 | Cache       | `app.cache.remember('rates', 60, fetchRates)`, in files of `storage/cache` that every process of the machine shares                                       |
 | OpenAPI     | The 3.1 document, on `/openapi.json`, and a page to try the routes on `/docs`, with `APP_DEBUG=true`                                                      |
 | AI agents   | `.mcp()` makes a route a tool of `POST /mcp` (MCP), with its session and its validation                                                                   |

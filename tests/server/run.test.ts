@@ -6,7 +6,7 @@ import { type Config, createConfig, Logger } from '../../src/config/index.ts';
 import { App } from '../../src/http/index.ts';
 import { route, type RouteList } from '../../src/routing/index.ts';
 import { testConfig } from '../../src/testing/index.ts';
-import { listen, pruneCache, run, shutdown } from '../../src/server/run.ts';
+import { listen, prune, run, shutdown } from '../../src/server/run.ts';
 
 const slow = Promise.withResolvers<Response>();
 
@@ -98,6 +98,6 @@ test('the cache loses what is over, and one that fails is a warning', async () =
   const logger = new Logger('info', warned.resolve);
   const app = new App(testConfig({ cachePath: import.meta.path, logger }));
 
-  pruneCache(app);
-  expect(await warned.promise).toContain('the cache cannot be pruned');
+  prune(app);
+  expect(await warned.promise).toContain('what has expired cannot be removed');
 });

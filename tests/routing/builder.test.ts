@@ -106,3 +106,12 @@ test('a contract that contradicts itself is refused where it is written', () => 
       .handle(() => undefined),
   ).toThrow('an AI agent sends no If-Match');
 });
+
+test.each([
+  ['PUT', 'only a POST or a PATCH is idempotent by a key'],
+  ['POST', 'an AI agent sends no Idempotency-Key'],
+] as const)('a %s is not idempotent by a key for an agent: %s', (method, reason) => {
+  const write = new RouteBuilder({ method, path: '/users' }, {}).mcp().idempotent();
+
+  expect(() => write.handle(() => undefined)).toThrow(reason);
+});

@@ -15,6 +15,19 @@ export class Seeder {
     this.storage = storage;
   }
 
+  /** Runs the seeds in order, and gives how many rows each table received. When a row is refused, none is stored. */
+  static run(storage: Storage, seeds: readonly Seed[]): Promise<Readonly<Record<string, number>>> {
+    return storage.transaction(async () => {
+      const seeder = new Seeder(storage);
+
+      for (const fill of seeds) {
+        await fill(seeder);
+      }
+
+      return seeder.counts;
+    });
+  }
+
   /**
    * Creates some rows under a name, one after the other, each from the fake values and its number, from 1:
    * `seeder.add('users', 20, (fake) => users.create({ name: fake.name() }))`.

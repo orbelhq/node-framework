@@ -11,4 +11,13 @@ export const cacheCommands: readonly Command[] = [
       return { value: { cleared: true }, text: 'Cache cleared.' };
     }),
   },
+  {
+    name: 'cache prune',
+    description: 'Delete the expired entries of the cache and idempotency keys, for cron',
+    run: onApi(async (app) => {
+      await app.prune();
+
+      return { value: { pruned: true }, text: 'Expired entries deleted.' };
+    }),
+  },
 ];
