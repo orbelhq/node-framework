@@ -44,3 +44,16 @@ test('each request is logged at the level of the settings', async () => {
 test('a slash at the end of an entry point counts for nothing', async () => {
   expect((await client(new App(testConfig())).get('/health/')).status).toBe(200);
 });
+
+test('the project gives the logger that it already uses', async () => {
+  const records: string[] = [];
+  const say = (message: string): void => {
+    records.push(message);
+  };
+  const logger = { debug: say, info: say, warn: say, error: say };
+  const app = new App(testConfig({ logger, accessLevel: 'info' })).checks(() => Promise.reject(new Error('down')));
+
+  await app.fetch(new Request('http://localhost/ready'));
+
+  expect(records).toEqual(['internal error', 'request']);
+});

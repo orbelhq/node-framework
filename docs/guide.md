@@ -302,7 +302,9 @@ and empty uploads. With `DATABASE_URL` on PostgreSQL or MySQL, create once a sec
   ```
 
 - The log is JSON, a line for each record, on the standard error. `ACCESS_LOG_LEVEL=info` shows a line for each request
-  when `LOG_LEVEL` is `info`.
+  when `LOG_LEVEL` is `info`. A project that already has a logger gives it in `src/main.ts`:
+  `run(api({ ...loadConfig(), logger }))`, an object with `debug`, `info`, `warn` and `error`, as `console` is. Each takes the
+  message, then the fields: wrap one that takes the fields first, such as pino.
 - `throttle` counts in the memory of the process: with several instances, give it a `counter` that they share. The sessions are files of `CACHE_PATH`, on one machine: with several, `app.sessionStore(new DatabaseSessions(app.database))`, before `app.version`, keeps them in the table `sessions`, which a migration creates.
 - `READ_HEADER_TIMEOUT`, `READ_TIMEOUT`, `WRITE_TIMEOUT` and `IDLE_TIMEOUT` cut the slow clients.
 - `node --enable-source-maps` shows the TypeScript of Orbel in a stack.

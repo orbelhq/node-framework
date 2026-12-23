@@ -7,13 +7,16 @@ import { sql } from 'kysely';
 import { Database, type DatabaseDriver, writeMigration } from '../../src/database/index.ts';
 import { sqlite } from '../../src/database/sqlite.ts';
 import type { Attempt } from '../../src/idempotency/attempt.ts';
+import { Logger } from '../../src/log/index.ts';
 import type { Problem } from '../../src/problem/index.ts';
 import { IdempotencyKeys } from '../../src/idempotency/keys.ts';
 import { route } from '../../src/routing/index.ts';
 import { keysTable } from '../../src/idempotency/table.ts';
 
 let database = new Database('sqlite::memory:');
-let keys = new IdempotencyKeys(database, 60);
+const lines: string[] = [];
+const logger = new Logger('info', (line) => lines.push(line));
+let keys = new IdempotencyKeys(database, 60, logger);
 
 async function createTables(created: Database): Promise<void> {
   const folder = mkdtempSync(join(tmpdir(), 'orbel-'));
@@ -25,7 +28,8 @@ async function createTables(created: Database): Promise<void> {
 
 beforeEach(async () => {
   database = new Database('sqlite::memory:');
-  keys = new IdempotencyKeys(database, 60);
+  keys = new IdempotencyKeys(database, 60, logger);
+  lines.length = 0;
   await createTables(database);
 });
 
@@ -99,13 +103,15 @@ test.each([
   expect(await count('orders')).toBe(0);
 });
 
-test('a key that cannot be given back hides no error of its request', async () => {
+test('a key that cannot be given back is a line of the log, and hides no error of its request', async () => {
   await sql`CREATE TRIGGER kept BEFORE DELETE ON idempotency_keys BEGIN SELECT RAISE(ABORT, 'full'); END`.execute(
     database.queries,
   );
 
   await expect(keys.answer(attempt('a'), () => Promise.reject(new Error('stopped')))).rejects.toThrow('stopped');
   expect(await count('idempotency_keys')).toBe(1);
+  expect(lines).toHaveLength(1);
+  expect(JSON.parse(String(lines[0]))).toMatchObject({ level: 'warn', error: { message: 'full' } });
 });
 
 test('the driver says how the row of another attempt is left alone', async () => {
@@ -119,14 +125,14 @@ test('the driver says how the row of another attempt is left alone', async () =>
 
   await createTables(liked);
 
-  const taking = new IdempotencyKeys(liked, 60).answer(attempt('a'), ordering(201));
+  const taking = new IdempotencyKeys(liked, 60, logger).answer(attempt('a'), ordering(201));
 
   // The server of `bun run servers` runs it: SQLite only shows that it is another statement.
   await expect(taking).rejects.toThrow('near "duplicate": syntax error');
 });
 
 test('the expired keys leave alone', async () => {
-  const past = new IdempotencyKeys(database, -1);
+  const past = new IdempotencyKeys(database, -1, logger);
 
   await past.answer(attempt('a'), ordering(201));
   await keys.answer({ ...attempt('b'), id: 'live' }, ordering(201));

@@ -12,12 +12,23 @@ function describe(value: unknown): unknown {
   return value instanceof Error ? { name: value.name, message: value.message, stack: value.stack } : value;
 }
 
-/** Writes each record as one line of JSON. */
-export class Logger {
+type Write = (message: string, fields?: LogFields) => void;
+
+/**
+ * Where an API writes its log: `new Logger('info')`, `console`, or the one that the project already uses. It is called
+ * with the message, then the fields: wrap one that takes the fields first, such as pino.
+ */
+export interface Logger {
+  readonly debug: Write;
+  readonly info: Write;
+  readonly warn: Write;
+  readonly error: Write;
+}
+
+class JsonLogger implements Logger {
   readonly #lowest: number;
   readonly #write: (line: string) => unknown;
 
-  /** Writes the level given and those above it, on the standard error by default. */
   constructor(level: Level, write: (line: string) => unknown = (line) => process.stderr.write(line)) {
     this.#lowest = levels.indexOf(level);
     this.#write = write;
@@ -49,3 +60,9 @@ export class Logger {
     this.#write(`${JSON.stringify(record, (_key, value: unknown) => describe(value))}\n`);
   }
 }
+
+/**
+ * Writes each record as one line of JSON: those of the level given and above it, on the standard error unless `write`
+ * says otherwise.
+ */
+export const Logger: new (level: Level, write?: (line: string) => unknown) => Logger = JsonLogger;

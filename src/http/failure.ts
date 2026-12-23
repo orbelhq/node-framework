@@ -18,10 +18,10 @@ function refusalProblem(error: unknown): Problem | undefined {
     return invalid({ [error.field]: [error.message] });
   }
 
-  return error instanceof NotFoundError ? new Problem(404, error.message) : conflictProblem(error);
-}
+  if (error instanceof NotFoundError) {
+    return new Problem(404, error.message);
+  }
 
-function conflictProblem(error: unknown): Problem | undefined {
   return error instanceof RefusedError ? new Problem(409, error.message) : undefined;
 }
 
@@ -50,21 +50,17 @@ export function outageProblem({ outageOf }: DatabaseDriver, error: unknown): unk
   return outage === undefined ? error : outages[outage](error);
 }
 
-// A 405 without the methods of its path is a fault of the code (RFC 9110 §15.5.6).
-function isMute({ status, headers }: Problem): boolean {
-  return status === 405 && !new Headers(headers).has('Allow');
-}
-
-function meantProblem(problem: Problem, debug: boolean): Problem {
-  return isMute(problem)
-    ? internalProblem(new Error("A 405 names the methods of its path: { headers: { Allow: 'GET' } }."), debug)
-    : problem;
-}
-
 function toProblem(error: unknown, debug: boolean): Problem {
-  return error instanceof Problem
-    ? meantProblem(error, debug)
-    : (refusalProblem(error) ?? internalProblem(error, debug));
+  if (!(error instanceof Problem)) {
+    return refusalProblem(error) ?? internalProblem(error, debug);
+  }
+
+  // A 405 without the methods of its path is a fault of the code (RFC 9110 §15.5.6).
+  if (error.status === 405 && !new Headers(error.headers).has('Allow')) {
+    return internalProblem(new Error("A 405 names the methods of its path: { headers: { Allow: 'GET' } }."), debug);
+  }
+
+  return error;
 }
 
 // The status that the log shows for a request whose client left before its answer, as proxies write it.

@@ -46,7 +46,7 @@ function hasMappedStack({ stack }: Error): boolean {
   return /node_modules\/@orbel\/framework\/src\/database\/\w+\.ts:\d+/.test(String(stack));
 }
 
-const calls = client(new App(testConfig(), [postgres, mysql]).version(1, payRoutes));
+const calls = client(new App(testConfig({ logger: console }), [postgres, mysql]).version(1, payRoutes));
 const paid = await calls.post('/v1/orders/7/payments', { amount: 5 });
 
 assert.deepEqual([paid.status, paid.headers.get('Location')], [201, '/v1/payments/70']);

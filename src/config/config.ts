@@ -53,6 +53,7 @@ export interface Config {
   /** Lets a browser send its session in a cookie: a request that changes something then needs `X-CSRF-Token`. */
   readonly sessionCookie: boolean;
   readonly timeouts: Timeouts;
+  /** Where the API writes its log. One of the project has its own level: `LOG_LEVEL` is the one of `Logger`. */
   readonly logger: Logger;
   /** The level of the line that each request writes, `ACCESS_LOG_LEVEL`: `debug`, so that production has none. */
   readonly accessLevel: Level;
