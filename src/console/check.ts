@@ -23,6 +23,15 @@ const testWords = [
   'tests/**/*.test.ts',
 ];
 
+// On Windows, npm is a batch file, which only the shell starts.
+function audit(root: string): Ended {
+  return runProcess(
+    root,
+    process.platform === 'win32' ? ['cmd', '/d', '/c', 'npm', 'audit'] : ['npm', 'audit'],
+    'pipe',
+  );
+}
+
 // The framework holds the steps, so that a project cannot loosen them.
 const steps: ReadonlyMap<string, Step> = new Map([
   ['format', tool('prettier/bin/prettier.cjs', '--check', '.')],
@@ -30,7 +39,7 @@ const steps: ReadonlyMap<string, Step> = new Map([
   ['lint', tool('eslint/bin/eslint.js', '--flag', 'unstable_native_nodejs_ts_config', '--max-warnings', '0', '.')],
   ['guard', guard],
   ['test', (root) => runProcess(root, [process.execPath, ...testWords], 'pipe')],
-  ['audit', (root) => runProcess(root, ['npm', 'audit'], 'pipe')],
+  ['audit', audit],
 ]);
 
 interface Checked {
