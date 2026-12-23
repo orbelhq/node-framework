@@ -58,6 +58,7 @@ export class App {
   readonly #mcpServer: McpServer<Exchange>;
   #entry = this.#core;
   #sessionStore: SessionStore;
+  #hasSessions = false;
 
   /** Builds an API with its settings, and the drivers of the databases it uses besides SQLite. */
   constructor(config: Config, drivers: readonly DatabaseDriver[] = []) {
@@ -80,14 +81,23 @@ export class App {
   sessions<T>(values: z.ZodType<T>): Sessions<T> {
     const { sessionLifetime: lifetime, sessionCookie: acceptsCookie } = this.config;
 
+    this.#hasSessions = true;
+
     return new Sessions(values, { store: this.#sessionStore, lifetime, acceptsCookie });
   }
 
   /**
    * Keeps the sessions in a store that several machines share, instead of the cache:
-   * `app.sessionStore(new DatabaseSessions(app.database))`. Call it before the versions, whose routes open sessions.
+   * `app.sessionStore(new DatabaseSessions(app.database))`. Call it before the versions, whose routes open sessions:
+   * it throws once `sessions` was called, as those would stay in the cache.
    */
   sessionStore(store: SessionStore): this {
+    if (this.#hasSessions) {
+      throw new TypeError(
+        'The store of the sessions is given after app.sessions(): call app.sessionStore() before it.',
+      );
+    }
+
     this.#sessionStore = store;
 
     return this;

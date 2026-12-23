@@ -11,10 +11,6 @@ import { {{model}}Service } from './service.ts';
 export function {{variable}}Routes(app: App): RouteList {
   const {{variable}} = new {{model}}Controller(new {{model}}Service(app.storage));
 
-  return [reads({{variable}}), writes({{variable}})];
-}
-
-function reads({{variable}}: {{model}}Controller): RouteList {
   return [
     route
       .get('/{{path}}')
@@ -23,11 +19,6 @@ function reads({{variable}}: {{model}}Controller): RouteList {
       .returns(pageOf({{model}}Response))
       .handle({{variable}}.list),
     route.get('/{{path}}/{id:int}').summary('Show {{one}}').returns({{model}}Response).handle({{variable}}.show),
-  ];
-}
-
-function writes({{variable}}: {{model}}Controller): RouteList {
-  return [
     route
       .post('/{{path}}')
       .summary('Create {{one}}')

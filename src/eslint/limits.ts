@@ -2,6 +2,8 @@ import js from '@eslint/js';
 import type { Linter } from 'eslint';
 import tseslint from 'typescript-eslint';
 
+import { orbelRules } from './lines.ts';
+
 const vagueWords = ['data', 'items?', 'temp', 'tmp', 'helpers?', 'managers?', 'utils?', 'foo', 'bar', 'baz'];
 const lowerWords = vagueWords.join('|');
 const upperWords = lowerWords.toUpperCase();
@@ -112,7 +114,7 @@ export const detour = {
 const rules: Linter.RulesRecord = {
   complexity: ['error', { max: 5 }],
   'max-statements': ['error', { max: 12 }],
-  'max-lines-per-function': ['error', { max: 20, skipBlankLines: false, skipComments: false, IIFEs: true }],
+  'orbel/max-lines-per-function': ['error', { max: 20 }],
   'max-depth': ['error', { max: 2 }],
   'max-lines': ['error', { max: 300, skipBlankLines: false, skipComments: false }],
   'max-len': ['error', { code: 120 }],
@@ -132,21 +134,27 @@ const rules: Linter.RulesRecord = {
   'no-restricted-imports': ['error', { paths: runtimeImports, patterns: [runtimeModules, detour] }],
 };
 
+const withoutDirectives: Linter.Config = {
+  linterOptions: {
+    noInlineConfig: true,
+    reportUnusedDisableDirectives: 'error',
+    reportUnusedInlineConfigs: 'error',
+  },
+};
+
 /** The limits of the code, the same in the framework and in a project, for the TypeScript files under a root. */
 export function limits(root: string): Linter.Config[] {
   return [
-    {
-      linterOptions: {
-        noInlineConfig: true,
-        reportUnusedDisableDirectives: 'error',
-        reportUnusedInlineConfigs: 'error',
-      },
-    },
+    withoutDirectives,
     js.configs.recommended,
     // TypeScript checks the JavaScript too, so it has the rules of every other file.
     { ...(tseslint.configs.eslintRecommended as Linter.Config), files: ['**/*.js'] },
     ...(tseslint.configs.strictTypeChecked as Linter.Config[]),
     ...(tseslint.configs.stylisticTypeChecked as Linter.Config[]),
-    { languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: root } }, rules },
+    {
+      plugins: orbelRules,
+      languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: root } },
+      rules,
+    },
   ];
 }

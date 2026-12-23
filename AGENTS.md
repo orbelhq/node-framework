@@ -32,7 +32,7 @@ in `src/`.
 | -------------------------------------------------------------------------------------------------------- | --------- | ---------------------------------------------- |
 | Cyclomatic complexity of a function                                                                      | 5         | ESLint `complexity`                            |
 | Statements in a function                                                                                 | 12        | ESLint `max-statements`                        |
-| Lines of a function                                                                                      | 20        | ESLint `max-lines-per-function`                |
+| Lines of a function                                                                                      | 20        | ESLint `orbel/max-lines-per-function`          |
 | Nesting of blocks (`if`, loops, `switch`, `try`) in a function                                           | 2         | ESLint `max-depth`                             |
 | Nesting with a function literal in a function (a closure counts as a block)                              | 2         | ESLint `no-restricted-syntax`                  |
 | Vague names: `data`, `item(s)`, `temp`, `tmp`, `helper(s)`, `manager(s)`, `util(s)`, `foo`, `bar`, `baz` | 0         | ESLint `no-restricted-syntax`, guard for files |
@@ -43,6 +43,8 @@ in `src/`.
 
 - The limits hold for tests too. An `else if` continues its `if` and does not nest. A test file is flat: a
   `describe` around a `test` nests a function literal for nothing, so name the cases instead.
+- A list of routes declares and decides nothing: when a function typed `RouteList` returns one, `return [...]`, the lines
+  of the list do not count, unless a function is written in it. Never split a list to fit.
 - A vague word counts as a whole name or a word of one, wherever the name is declared: `userData`, `$data`,
   `RAW_DATA`, `#helper`, `progressBar`; not `database` nor `TEMPLATE`. Object keys and type members are not
   checked: they spell the wire contract (`data`, `meta`). `src/data/` has the name of the module in the reference schema. Destructure under a name of role: `const { data: user }`.
