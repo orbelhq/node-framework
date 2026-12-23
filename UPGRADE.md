@@ -2,6 +2,11 @@
 
 The versions `0.x` may break: each release says here what a project changes. `CHANGELOG.md` lists everything else.
 
+## From 0.1.0-alpha.6 to 0.1.0-alpha.7
+
+Nothing to change. A test that checks that the `200` of an action has no `ETag` now finds one, when the route
+`.returns(versioned(...))`.
+
 ## From 0.1.0-alpha.5 to 0.1.0-alpha.6
 
 | Before                                                                  | After                                                                                     |

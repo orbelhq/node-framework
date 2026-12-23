@@ -5,6 +5,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.7] - 2026-12-23
+
 ### Changed
 
 - The `200` of an action, such as `POST /v1/orders/{id}/pay`, has the `ETag` of the new version when it shows a model with a
