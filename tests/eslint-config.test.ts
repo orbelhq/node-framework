@@ -1,9 +1,12 @@
 import { expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
+import { isDeepStrictEqual } from 'node:util';
 
 import js from '@eslint/js';
 import { ESLint, type Linter } from 'eslint';
 import tseslint from 'typescript-eslint';
+
+import { dynamicImport } from '../src/eslint/limits.ts';
 
 interface ResolvedConfig {
   rules: Record<string, unknown>;
@@ -28,12 +31,28 @@ const tracked = execFileSync('git', ['ls-files', '--cached', '--others', '--excl
 const paths = [...new Set([...tracked, 'src/main.ts', 'src/routing/tree.ts', 'tests/routing/tree.test.ts'])];
 const canonical = await resolve('src/routing/tree.ts');
 
-test.each(paths)('%s is linted, with the same rules as every other file', async (path) => {
-  const resolved = await resolve(path);
+// The only file with an exception: it loads the seeds of a project, whose names it reads in a folder.
+const loader = 'src/http/seeds.ts';
 
-  expect(await eslint.isPathIgnored(path)).toBe(false);
-  expect(withoutImports(resolved.rules)).toEqual(withoutImports(canonical.rules));
+test('the file that loads the seeds may import dynamically, and has every other rule', async () => {
+  const { rules } = await resolve(loader);
+  const syntax = canonical.rules['no-restricted-syntax'] as readonly unknown[];
+  const strict = syntax.filter((refused) => !isDeepStrictEqual(refused, dynamicImport));
+
+  expect(await eslint.isPathIgnored(loader)).toBe(false);
+  expect(strict).toHaveLength(syntax.length - 1);
+  expect(withoutImports(rules)).toEqual(withoutImports({ ...canonical.rules, 'no-restricted-syntax': strict }));
 });
+
+test.each(paths.filter((path) => path !== loader))(
+  '%s is linted, with the same rules as every other file',
+  async (path) => {
+    const resolved = await resolve(path);
+
+    expect(await eslint.isPathIgnored(path)).toBe(false);
+    expect(withoutImports(resolved.rules)).toEqual(withoutImports(canonical.rules));
+  },
+);
 
 const presets: Linter.Config[] = [
   js.configs.recommended,

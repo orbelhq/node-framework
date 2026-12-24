@@ -70,13 +70,24 @@ test.each([
   ['src/orders/order.service.ts', 'A domain is flat or in layers'],
   ['bootstrap/routes.test.ts', 'Every test is in tests/'],
   ['src/users/response.ts', 'Nothing imports these files'],
-  ['database/seeds/users.ts', 'Nothing imports these files'],
+  ['database/seeds/users.ts', 'No test runs these seeds'],
 ])('%s is refused', (path, message) => {
   const { code, output } = guard(projectWith({ ...clean, [path]: '' }));
 
   expect(code).toBe(1);
   expect(output).toContain(message);
   expect(output).toContain(`\n${path}\n`);
+});
+
+test('the seeds of the folder need a test that runs them, and no list', () => {
+  const test = { 'tests/feature/seeds.test.ts': 'await app.seed();' };
+  const seeded = { ...clean, 'database/seeds/0001_users.ts': '', ...test };
+  const routes = `${clean['bootstrap/routes.ts']}\napp.seeds(...seeds);`;
+
+  expect(guard(projectWith(seeded))).toEqual({ code: 0, output: '' });
+  expect(guard(projectWith({ ...seeded, 'bootstrap/routes.ts': routes })).output).toStartWith(
+    'No test runs these seeds',
+  );
 });
 
 test('a setting that checks less is refused', () => {

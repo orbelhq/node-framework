@@ -48,7 +48,9 @@ in `src/`.
 - A vague word counts as a whole name or a word of one, wherever the name is declared: `userData`, `$data`,
   `RAW_DATA`, `#helper`, `progressBar`; not `database` nor `TEMPLATE`. Object keys and type members are not
   checked: they spell the wire contract (`data`, `meta`). `src/data/` has the name of the module in the reference schema. Destructure under a name of role: `const { data: user }`.
-- The tests at the root of `tests/` lint every TypeScript file with the same rules, keep every rule of the presets
+- One exception, decided by the maintainer: `src/http/seeds.ts` may call `import()`, since the seeds of a project are the
+  files of a folder. `eslint.config.ts` holds it, a test pins it, and no other file gets one.
+- The tests at the root of `tests/` lint every other TypeScript file with the same rules, keep every rule of the presets
   an error, pin the limits above and the settings of `tsconfig.json`, `bunfig.toml`, `.prettierrc.json` and
   `package.json`, and show each limit refusing code. Loosening one fails `bun test`.
 
@@ -57,7 +59,7 @@ in `src/`.
 - A directive that quiets a check: `eslint-disable`, `/* eslint */`, `oxlint-disable`, `biome-ignore`,
   `prettier-ignore`, `@ts-ignore`, `@ts-expect-error`, `@ts-nocheck`, a coverage ignore. ESLint ignores inline
   configuration (`noInlineConfig`) and `scripts/guard.sh` refuses the comment. No justification makes one acceptable.
-- A rule turned off or down to a warning, an override for some files, an ignored file, a second configuration or
+- A rule turned off or down to a warning, an override for some files (but for the exception above), an ignored file, a second configuration or
   an ignore file of a tool, a raised limit, a lower coverage, a changed script of `package.json`.
 - A test left out: `only`, `skip`, `todo`, `if`, `failing` and their forms, `xit`, `xtest`, `xdescribe`.
 - The `Bun` global or a `bun` import outside `bun:test`: the code runs on Node.js.

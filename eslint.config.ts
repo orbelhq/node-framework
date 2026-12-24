@@ -3,6 +3,7 @@
 import { defineConfig } from 'eslint/config';
 
 import { detour, limits, runtimeImports, runtimeModules } from './src/eslint/index.ts';
+import { dynamicImport, strictSyntax } from './src/eslint/limits.ts';
 
 const facadeMessage = 'Another module is reached through its façade, <module>/index.ts (AGENTS.md, Architecture).';
 const moduleImports = [
@@ -23,5 +24,10 @@ export default defineConfig(
     rules: {
       'no-restricted-imports': ['error', { paths: runtimeImports, patterns: [...moduleImports, enterModule] }],
     },
+  },
+  // The only exception (AGENTS.md, Limits): the seeds of a project are known when it runs, by the files of a folder.
+  {
+    files: ['src/http/seeds.ts'],
+    rules: { 'no-restricted-syntax': ['error', ...strictSyntax.filter((refused) => refused !== dynamicImport)] },
   },
 );

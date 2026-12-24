@@ -242,3 +242,15 @@ CREATE TABLE {{table}} (
 {{columns}}
 );
 `;
+
+/** A seed: `{{name}}` stands for its rows, `{{model}}` for the end of the name of its function. */
+export const seedTemplate = `import type { Seeder } from '@orbel/framework/data';
+
+/**
+ * Adds rows of {{name}}.
+ * Give their number, and create each one with the service of its domain, which checks it.
+ */
+export default async function seed{{model}}(seeder: Seeder): Promise<void> {
+  await seeder.add('{{name}}', 0, (fake, number) => Promise.resolve([fake.name(), number]));
+}
+`;

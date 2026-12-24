@@ -10,14 +10,18 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - `orbel db reset` erases the whole database, on SQLite, PostgreSQL and MySQL, then applies the migrations again:
   `orbel db seed` fills it afresh. It runs with `APP_ENV=local`, `development` or `testing` only, and `production` is the
   default. `database.erase()` does it in code, with the `eraser` of the driver.
+- `orbel make seed orders` writes the next numbered file of `database/seeds`.
 - `config.variables` holds the variables that `loadConfig` read, where a project finds its own settings, such as the
   address of a payment service: `app.config.variables['PAYMENTS_URL']`. A test gives its own:
   `testClient(api, { variables: { PAYMENTS_URL: url } })`.
 
 ### Changed
 
-- The seeds are declared in `bootstrap/app.ts`, with what every domain shares, rather than among the routes. A project
-  that calls `.seeds(...)` in `bootstrap/routes.ts` still works.
+- `orbel db seed` runs every file of `database/seeds`, in the order of their names: `0001_users.ts`, then
+  `0002_orders.ts`. Each one exports its seed by default, `export default async function seedUsers(seeder)`, and no line
+  names them any more. A project that calls `.seeds(...)` still runs only the seeds that it names: to leave the call,
+  export each seed by default, and number the files whose order matters.
+- `orbel check` asks for a test that runs the seeds, `app.seed()`: its coverage then sees them all.
 - `orbel make resource` and `orbel make api` name each file after its model, then its role: `product.controller.ts`,
   `product.service.ts`, so that an editor tells apart the files of two domains. `orbel check` holds them to the rules of
   their role, `order.module.ts` included. `controller.ts` and the other short names still work, with the same rules.

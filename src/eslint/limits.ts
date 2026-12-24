@@ -75,16 +75,19 @@ const skippedOptions = [
   `${nodeTest} > :not(ImportSpecifier, Literal)[local.name!=${testNames}]`,
 ];
 
+/** The refusal of `import()`: only the file of the framework that loads the seeds of a project goes without it. */
+export const dynamicImport = {
+  selector: ':matches(ImportExpression, TSImportType)',
+  message: 'Import statically, at the top of the file: the imports show what a module depends on.',
+};
+
 /** The names and the shapes that no file has, for a rule that adds its own. */
 export const strictSyntax = [
   {
     selector: `:matches(${boundNames.join(', ')})[name=/${vagueName}/]`,
     message: 'Vague name: say the role (AGENTS.md, Limits).',
   },
-  {
-    selector: ':matches(ImportExpression, TSImportType)',
-    message: 'Import statically, at the top of the file: the imports show what a module depends on.',
-  },
+  dynamicImport,
   ...skippedOptions.map((selector) => ({ selector, message: skippedMessage })),
   ...deepPaths.map((path) => ({
     selector: `:function ${path.join(' ')}`,

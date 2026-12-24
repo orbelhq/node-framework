@@ -2,7 +2,7 @@ import type { DatabaseDriver } from '../database/index.ts';
 import type { Resource } from './document.ts';
 import type { Field } from './fields.ts';
 import type { Names } from './names.ts';
-import { migrationTemplate, resourceTemplates } from './templates.ts';
+import { migrationTemplate, resourceTemplates, seedTemplate } from './templates.ts';
 import { addDomain, addVersion, domainsOf } from './versions.ts';
 
 type Words = Readonly<Record<string, string>>;
@@ -61,6 +61,13 @@ export function migrationOf({ names, fields }: Resource, { columns }: DatabaseDr
     table: names.table,
     columns: [`  id ${id}`, ...written].join(',\n'),
   });
+}
+
+/** The seed of a name in snake_case, which adds no row until its number is given. */
+export function seedOf(name: string): string {
+  const words = name.split('_').map((word) => word.charAt(0).toUpperCase() + word.slice(1));
+
+  return render(seedTemplate, { name, model: words.join('') });
 }
 
 /** The function of the routes of a resource, which a version lists. */

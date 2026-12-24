@@ -1,8 +1,9 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { sql } from 'kysely';
 
+import { NumberedFiles } from '../filesystem/index.ts';
 import type { Connection, DatabaseDriver, Queries } from './driver.ts';
 
 /** Where a project keeps its migrations, one `.sql` file each. */
@@ -15,11 +16,7 @@ export interface Migration {
   readonly applied_at: string | null;
 }
 
-function namesIn(folder: string): readonly string[] {
-  const files = existsSync(folder) ? readdirSync(folder) : [];
-
-  return files.filter((name) => name.endsWith('.sql')).sort();
-}
+const migrationFiles = new NumberedFiles({ extension: '.sql', one: 'a migration', example: 'create_posts' });
 
 /** Every migration of a folder, in the order of their names, with when each was applied. */
 export async function readMigrations(queries: Queries, folder: string): Promise<readonly Migration[]> {
@@ -29,7 +26,7 @@ export async function readMigrations(queries: Queries, folder: string): Promise<
   const applied = await queries.selectFrom('migrations').select(['name', 'applied_at']).execute();
   const dates = new Map(applied.map((row) => [row.name, String(row.applied_at)]));
 
-  return namesIn(folder).map((name) => ({ name, applied_at: dates.get(name) ?? null }));
+  return migrationFiles.namesIn(folder).map((name) => ({ name, applied_at: dates.get(name) ?? null }));
 }
 
 /** What the migrations run on. */
@@ -109,34 +106,17 @@ export async function applyMigrations(target: Target, folder: string): Promise<r
   });
 }
 
-function numberOf(name: string): number {
-  return Number.parseInt(name, 10) || 0;
-}
-
 /** The file of the next migration of a folder: `0002_create_posts.sql` for `create_posts`. */
 export function nextMigration(folder: string, name: string): string {
-  if (!/^[a-z][a-z\d]*(_[a-z\d]+)*$/.test(name)) {
-    throw new TypeError(`${JSON.stringify(name)} is no name of a migration: write it as create_posts.`);
-  }
-
-  const next = Math.max(0, ...namesIn(folder).map(numberOf)) + 1;
-
-  return `${String(next).padStart(4, '0')}_${name}.sql`;
+  return migrationFiles.next(folder, name);
 }
 
 /** The file of the migration of a folder that has this name, whatever its number. */
 export function findMigration(folder: string, name: string): string | undefined {
-  return namesIn(folder).find((file) => file.replace(/^\d+_/, '') === `${name}.sql`);
+  return migrationFiles.namesIn(folder).find((file) => file.replace(/^\d+_/, '') === `${name}.sql`);
 }
 
 /** Writes the next migration of a folder, with its statements if they are known, and gives its file. */
 export function writeMigration(folder: string, name: string, script = ''): string {
-  const file = nextMigration(folder, name);
-
-  mkdirSync(folder, { recursive: true });
-  writeFileSync(join(folder, file), `-- ${name}: applied once by orbel migrate, in a transaction.\n${script}`, {
-    flag: 'wx',
-  });
-
-  return file;
+  return migrationFiles.write(folder, name, `-- ${name}: applied once by orbel migrate, in a transaction.\n${script}`);
 }
