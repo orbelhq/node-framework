@@ -2,6 +2,7 @@ import { type Call, type Command, type Output, UsageError } from './command.ts';
 import { guard } from './guard.ts';
 import { auditor, installed } from './packages.ts';
 import { type Ended, runProcess } from './processes.ts';
+import { testRun } from './test-run.ts';
 
 /** A step of `orbel check`, run at the root of the project. */
 type Step = (root: string) => Ended;
@@ -10,17 +11,6 @@ type Step = (root: string) => Ended;
 function tool(file: string, ...words: readonly string[]): Step {
   return (root) => runProcess(root, [process.execPath, installed(root, file), ...words], 'pipe');
 }
-
-const testWords = [
-  '--env-file=.env.test',
-  '--test',
-  '--test-timeout=60000',
-  '--experimental-test-coverage',
-  '--test-coverage-include={src,bootstrap,database}/**/*.ts',
-  '--test-coverage-lines=100',
-  '--test-coverage-functions=100',
-  'tests/**/*.test.ts',
-];
 
 // On Windows, a package manager is a batch file, which only the shell starts.
 function audit(root: string): Ended {
@@ -39,7 +29,7 @@ const steps: ReadonlyMap<string, Step> = new Map([
   ['types', tool('typescript/bin/tsc', '--noEmit')],
   ['lint', tool('eslint/bin/eslint.js', '--flag', 'unstable_native_nodejs_ts_config', '--max-warnings', '0', '.')],
   ['guard', guard],
-  ['test', (root) => runProcess(root, [process.execPath, ...testWords], 'pipe')],
+  ['test', (root) => runProcess(root, [process.execPath, ...testRun(root)], 'pipe')],
   ['audit', audit],
 ]);
 

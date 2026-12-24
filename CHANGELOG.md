@@ -10,6 +10,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - `orbel check` works with pnpm as with npm, in a workspace too. It finds Prettier, TypeScript and ESLint at the root of
   the repository, where `nodeLinker: hoisted` puts them, and `audit` runs `pnpm audit` when the lockfile is the one of
   pnpm. The commands that write files find Prettier there too.
+- `orbel check test`, and so `npm test`, runs the files of the tests one after the other when `DATABASE_URL` names a server,
+  PostgreSQL or MySQL: they share a database that each test erases, and failed at random together. With SQLite, they still
+  run together.
 
 ## [1.5.0] - 2026-12-24
 
