@@ -50,6 +50,7 @@ export const mysql: DatabaseDriver = {
     take: "SELECT GET_LOCK(LEFT(CONCAT('orbel.', DATABASE()), 64), 31536000)",
     release: "SELECT RELEASE_LOCK(LEFT(CONCAT('orbel.', DATABASE()), 64))",
   },
+  eraser: "SELECT REPLACE('DROP DATABASE `?`; CREATE DATABASE `?`', '?', REPLACE(DATABASE(), '`', '``')) AS script",
   keepsSchemaChanges: true,
   lock: (transaction, table, id) => lockForUpdate(transaction, table, sql.val(id)),
   // MySQL has no DO NOTHING: the id that stays the same changes nothing.

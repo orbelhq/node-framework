@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 
+import { isDevelopment } from '../config/index.ts';
 import { findMigration, type Migration, migrationsFolder, writeMigration } from '../database/index.ts';
 import type { App } from '../http/index.ts';
 import { keysTable } from '../idempotency/index.ts';
@@ -10,6 +11,22 @@ async function migrate({ database }: App, { root }: Call): Promise<Output> {
   const text = applied.map((name) => `Applied: ${name}`).join('\n');
 
   return { value: { applied }, text: text || 'Nothing to migrate.' };
+}
+
+// It asks nothing, so that it does the same in a script: APP_ENV alone, production by default, protects a server.
+async function reset(app: App, call: Call): Promise<Output> {
+  if (!isDevelopment(app.config)) {
+    throw new Error(
+      'orbel db reset erases the whole database: it runs with APP_ENV=local, development or testing only, ' +
+        `not ${JSON.stringify(app.config.environment)}.`,
+    );
+  }
+
+  await app.database.erase();
+
+  const { value, text } = await migrate(app, call);
+
+  return { value, text: `Erased the database.\n${text}` };
 }
 
 function rowOf({ name, applied_at }: Migration): readonly string[] {
@@ -49,6 +66,12 @@ function makeMigration({ root, words: [name = ''] }: Call): Output {
 
 /** The commands of the database: its migrations, one `.sql` file each. */
 export const migrateCommands: readonly Command[] = [
+  {
+    name: 'db reset',
+    description:
+      'Erase the whole database, then apply the migrations again; refused out of APP_ENV=local, development or testing',
+    run: onApi(reset),
+  },
   { name: 'migrate', description: 'Apply the migrations of database/migrations that wait', run: onApi(migrate) },
   {
     name: 'migrate status',

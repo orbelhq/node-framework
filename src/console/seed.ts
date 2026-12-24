@@ -9,7 +9,7 @@ async function seed(app: App): Promise<Output> {
     value: { seeded },
     text:
       counts.length === 0
-        ? 'Nothing to seed: add a seed with app.seeds(...) in bootstrap/routes.ts.'
+        ? 'Nothing to seed: add a seed with app.seeds(...) in bootstrap/app.ts.'
         : `Seeded ${counts.join(', ')}`,
   };
 }

@@ -66,6 +66,7 @@ export const postgres: DatabaseDriver = {
     take: "SELECT pg_advisory_lock(hashtext('orbel.migrations'))",
     release: "SELECT pg_advisory_unlock(hashtext('orbel.migrations'))",
   },
+  eraser: "SELECT format('DROP SCHEMA %1$I CASCADE; CREATE SCHEMA %1$I', current_schema()) AS script",
   keepsSchemaChanges: false,
   lock: (transaction, table, id) => lockForUpdate(transaction, table, toId(id)),
   upsert: upsertOnConflict,

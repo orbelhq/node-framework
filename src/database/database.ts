@@ -3,7 +3,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { Kysely, sql } from 'kysely';
 
 import { type Connection, type DatabaseDriver, type Insertion, type Queries, upsertOnConflict } from './driver.ts';
-import { applyMigrations, type Migration, migrationsFolder, readMigrations } from './migrations.ts';
+import { applyMigrations, type Migration, migrationsFolder, readMigrations, type Target } from './migrations.ts';
 import { sqlite } from './sqlite.ts';
 
 function driverOf(url: string, drivers: readonly DatabaseDriver[]): DatabaseDriver {
@@ -23,6 +23,16 @@ function driverOf(url: string, drivers: readonly DatabaseDriver[]): DatabaseDriv
 // The error of several addresses, such as those of localhost, has a code and no message.
 function reasonOf({ message, code }: { readonly message?: string; readonly code?: string }): string {
   return message === '' ? String(code) : String(message);
+}
+
+async function eraseWith({ driver, queries, connection }: Target): Promise<void> {
+  if (driver.eraser === undefined) {
+    throw new TypeError(`The driver of ${driver.name} has no eraser: the database cannot be erased.`);
+  }
+
+  const { rows } = await sql.raw<{ script: string }>(driver.eraser).execute(queries);
+
+  await connection.runScript(queries, String(rows[0]?.script));
 }
 
 /** The SQL database of an API, at its `DATABASE_URL`. It connects with its first query. */
@@ -85,18 +95,32 @@ export class Database {
   }
 
   /** Applies the migrations of `database/migrations` that wait, each in a transaction, and gives their names. */
-  async migrate(folder = migrationsFolder): Promise<readonly string[]> {
+  migrate(folder = migrationsFolder): Promise<readonly string[]> {
+    return this.#onScripts((scripts) => applyMigrations(scripts, folder));
+  }
+
+  /**
+   * Drops every table of the database with its rows, that of the migrations included, for `migrate` to write them
+   * again: the whole file with SQLite, the schema that is open with PostgreSQL, and the whole database with MySQL,
+   * whose user needs the right to create it again. What else they hold goes too, whoever made it.
+   */
+  erase(): Promise<void> {
+    return this.#onScripts(eraseWith);
+  }
+
+  // The connection of the scripts is another one when the driver has it.
+  async #onScripts<R>(work: (scripts: Target) => Promise<R>): Promise<R> {
     const { driver, queries } = this;
 
     if (driver.openForScripts === undefined) {
-      return applyMigrations({ driver, queries, connection: this.#connection }, folder);
+      return work({ driver, queries, connection: this.#connection });
     }
 
     const connection = driver.openForScripts(this.#url);
     const scripts: Queries = new Kysely({ dialect: connection.dialect });
 
     try {
-      return await applyMigrations({ driver, queries: scripts, connection }, folder);
+      return await work({ driver, queries: scripts, connection });
     } finally {
       await scripts.destroy();
     }

@@ -63,8 +63,16 @@ export interface Config {
 // Names and addresses separated by commas, without a port: `api.example.com, 192.168.1.20`.
 const hostList = /^[\w.:-]+(\s*,\s*[\w.:-]+)*$/;
 
-// Where debug may start: a name that nobody foresaw, such as `prod`, never shows an internal error.
-const debugEnvironments = ['local', 'development', 'testing'];
+// Where a developer works: a name that nobody foresaw, such as `prod`, is a server.
+const developments = ['local', 'development', 'testing'];
+
+/**
+ * Whether `APP_ENV` is `local`, `development` or `testing`: there alone `APP_DEBUG` counts, and `orbel db reset` may
+ * erase the database.
+ */
+export function isDevelopment({ environment }: Pick<Config, 'environment'>): boolean {
+  return developments.includes(environment);
+}
 
 // The longest delay that a timer of Node.js counts is 2^31 - 1 milliseconds.
 const Seconds = z.int().min(1).max(2_147_483);
@@ -145,7 +153,7 @@ function toConfig(values: Values): Config {
     name: values.APP_NAME,
     version: values.APP_VERSION,
     environment: values.APP_ENV,
-    debug: values.APP_DEBUG && debugEnvironments.includes(values.APP_ENV),
+    debug: values.APP_DEBUG && isDevelopment({ environment: values.APP_ENV }),
     ...serverSettings(values),
     databaseUrl: values.DATABASE_URL,
     databaseMaxConnections: values.DATABASE_MAX_CONNECTIONS,

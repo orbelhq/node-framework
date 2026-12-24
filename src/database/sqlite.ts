@@ -117,6 +117,17 @@ function isConflict(error: unknown): boolean {
   return conflicts.has((error as { readonly errcode?: unknown }).errcode);
 }
 
+// The views go first, then the virtual tables, which take their own tables with them. The script is one transaction, so
+// that an API that runs meanwhile sees the tables before it or none.
+const eraser = `
+  SELECT 'PRAGMA foreign_keys = OFF; BEGIN IMMEDIATE; ' || coalesce(group_concat(statement, ' '), '')
+    || ' COMMIT; PRAGMA foreign_keys = ON;' AS script
+  FROM (
+    SELECT 'DROP ' || type || ' IF EXISTS "' || replace(name, '"', '""') || '";' AS statement FROM sqlite_master
+    WHERE type IN ('table', 'view') AND substr(name, 1, 7) <> 'sqlite_'
+    ORDER BY type = 'table', sql NOT LIKE 'CREATE VIRTUAL%'
+  )`;
+
 /** SQLite, included in Node.js: `sqlite:storage/database.sqlite`. */
 export const sqlite: DatabaseDriver = {
   name: 'sqlite',
@@ -126,6 +137,7 @@ export const sqlite: DatabaseDriver = {
   open,
   isConflict,
   outageOf,
+  eraser,
   keepsSchemaChanges: false,
   // Its first write gives a transaction the whole file: SQLite has no SELECT ... FOR UPDATE.
   lock: async (transaction, table, id) => {

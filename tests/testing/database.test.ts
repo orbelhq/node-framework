@@ -21,39 +21,36 @@ test('the tests of a server have their own database, and those of SQLite are in 
   ]);
 });
 
-/** A server that says which database is open, and keeps the scripts that it received. */
-function serverOf(name: string, opened: readonly object[]): { driver: DatabaseDriver; scripts: string[] } {
+/** A server that gives these answers in turn, and keeps the scripts that it received. */
+function serverOf(name: string, answers: object[][]): { driver: DatabaseDriver; scripts: string[] } {
   const scripts: string[] = [];
-  const statement = { reader: true, all: () => [...opened], run: () => ({ changes: 0, lastInsertRowid: 0 }) };
+  const statement = { reader: true, all: () => answers.shift() ?? [], run: () => ({ changes: 0, lastInsertRowid: 0 }) };
   const database = { prepare: () => ({ ...statement, iterate: () => [].values() }), close: () => undefined };
   const open: DatabaseDriver['open'] = () => ({
     dialect: new SqliteDialect({ database }),
     runScript: (_queries, script) => Promise.resolve(void scripts.push(script)),
   });
 
-  return { driver: { ...sqlite, name, open }, scripts };
+  return { driver: { ...sqlite, name, schemes: [name], open }, scripts };
 }
 
-test.each([
-  ['postgres', 'a"b', 'DROP SCHEMA "a""b" CASCADE; CREATE SCHEMA "a""b"'],
-  ['mysql', 'shop_test', 'DROP DATABASE "shop_test"; CREATE DATABASE "shop_test"'],
-])('%s renews %s', async (name, place, script) => {
-  const { driver, scripts } = serverOf(name, [{ name: 'shop_test', place }]);
+test.each([['postgres'], ['mysql']])('%s erases the database of the tests', async (name) => {
+  const { driver, scripts } = serverOf(name, [[{ name: 'shop_test' }], [{ script: 'DROP everything' }]]);
 
-  await renewDatabase(driver, '');
-  expect(scripts).toEqual([script]);
+  await renewDatabase(driver, `${name}://db/shop_test`);
+  expect(scripts).toEqual(['DROP everything']);
 });
 
-test.each([[[{ name: 'shop', place: 'public' }]], [[]]])('no other database is erased: %j', async (opened) => {
-  const { driver, scripts } = serverOf('postgres', opened);
+test.each([[[{ name: 'shop' }]], [[]]])('no other database is erased: %j', async (opened) => {
+  const { driver, scripts } = serverOf('postgres', [opened]);
 
-  await expect(renewDatabase(driver, '')).rejects.toThrow('whose name ends with _test');
+  await expect(renewDatabase(driver, 'postgres://db/shop')).rejects.toThrow('whose name ends with _test');
   expect(scripts).toEqual([]);
 });
 
 test('the database of SQLite is new already', async () => {
   const { driver, scripts } = serverOf('sqlite', []);
 
-  await renewDatabase(driver, '');
+  await renewDatabase(driver, 'sqlite::memory:');
   expect(scripts).toEqual([]);
 });

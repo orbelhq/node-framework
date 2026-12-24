@@ -5,6 +5,17 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `orbel db reset` erases the whole database, on SQLite, PostgreSQL and MySQL, then applies the migrations again:
+  `orbel db seed` fills it afresh. It runs with `APP_ENV=local`, `development` or `testing` only, and `production` is the
+  default. `database.erase()` does it in code, with the `eraser` of the driver.
+
+### Changed
+
+- The seeds are declared in `bootstrap/app.ts`, with what every domain shares, rather than among the routes. A project
+  that calls `.seeds(...)` in `bootstrap/routes.ts` still works.
+
 ## [1.1.1] - 2026-12-24
 
 ### Fixed
