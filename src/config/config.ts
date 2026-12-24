@@ -4,6 +4,9 @@ import { type Level, levels, Logger } from '../log/index.ts';
 import { check, FieldsReader, messageOf, objectSchemaOf } from '../validation/index.ts';
 import { TrustedProxies } from './proxies.ts';
 
+/** The variables of an environment, by their name. */
+export type Variables = Readonly<Record<string, string | undefined>>;
+
 /** How long the server waits, in seconds, so that a slow client cannot hold a connection forever. */
 export interface Timeouts {
   /** For the headers of a request, `READ_HEADER_TIMEOUT`. */
@@ -58,6 +61,11 @@ export interface Config {
   /** The level of the line that each request writes, `ACCESS_LOG_LEVEL`: `debug`, so that production has none. */
   readonly accessLevel: Level;
   readonly trustedProxies: TrustedProxies;
+  /**
+   * The variables that `loadConfig` read, without the empty ones, where a project finds its own settings, such as the
+   * address of a payment service: `app.config.variables['PAYMENTS_URL']`. A test gives its own, and has none otherwise.
+   */
+  readonly variables: Variables;
 }
 
 // Names and addresses separated by commas, without a port: `api.example.com, 192.168.1.20`.
@@ -102,8 +110,6 @@ const Environment = z.object({
   TRUSTED_PROXIES: z.string().optional(),
 });
 
-type Variables = Readonly<Record<string, string | undefined>>;
-
 function splitList(text = ''): readonly string[] {
   return text.split(',').flatMap((entry) => entry.trim() || []);
 }
@@ -120,7 +126,11 @@ export function loadConfig(environment: Variables = process.env): Config {
     throw new TypeError(messageOf(error));
   }
 
-  return toConfig(values);
+  return { ...toConfig(values), variables: withoutEmpty(environment) };
+}
+
+function withoutEmpty(environment: Variables): Variables {
+  return Object.fromEntries(Object.entries(environment).filter(([, value]) => value));
 }
 
 // A variable that is empty is not set.
@@ -148,7 +158,7 @@ function serverSettings(values: Values): Pick<Config, 'host' | 'port' | 'hosts' 
   };
 }
 
-function toConfig(values: Values): Config {
+function toConfig(values: Values): Omit<Config, 'variables'> {
   return {
     name: values.APP_NAME,
     version: values.APP_VERSION,

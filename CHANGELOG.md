@@ -10,6 +10,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - `orbel db reset` erases the whole database, on SQLite, PostgreSQL and MySQL, then applies the migrations again:
   `orbel db seed` fills it afresh. It runs with `APP_ENV=local`, `development` or `testing` only, and `production` is the
   default. `database.erase()` does it in code, with the `eraser` of the driver.
+- `config.variables` holds the variables that `loadConfig` read, where a project finds its own settings, such as the
+  address of a payment service: `app.config.variables['PAYMENTS_URL']`. A test gives its own:
+  `testClient(api, { variables: { PAYMENTS_URL: url } })`.
 
 ### Changed
 
