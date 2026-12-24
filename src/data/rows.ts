@@ -1,6 +1,6 @@
 import { type RawBuilder, sql, type SqlBool } from 'kysely';
 
-import type { Database, Queries, RowId } from '../database/index.ts';
+import type { Queries, RowId, Source } from '../database/index.ts';
 import type { Columns } from './columns.ts';
 import { ConflictError } from './errors.ts';
 import type { PageRequest } from './page.ts';
@@ -28,10 +28,10 @@ type Insertion = ReturnType<ReturnType<Queries['insertInto']>['values']>;
 
 /** The rows of a table of the database, that a migration created with a key `id`, an integer or a text. */
 export class Rows {
-  readonly #database: Database;
+  readonly #database: Source;
   readonly #mapping: Mapping;
 
-  constructor(database: Database, mapping: Mapping) {
+  constructor(database: Source, mapping: Mapping) {
     this.#database = database;
     this.#mapping = mapping;
   }

@@ -232,6 +232,27 @@ PostgreSQL gives. Its message is left out when it may hold a value that a client
 
 `orbel migrate` has no such limit, but waits 5 seconds for the lock of a table: run it again when a request held it.
 
+### Reading a replica
+
+`DATABASE_READ_URL`, optional, names a replica of the database, on a server of the same kind. `app.storage.replica` has
+the tables and the queries of `app.storage`, and reads them there:
+
+```ts
+const page = await app.storage.replica.table('orders', Order).paginate({ number: 1, size: 20 });
+```
+
+- Nothing else reads the replica: neither the other queries, nor the sessions, the counters and the idempotent routes.
+  It is late by a moment, so choose what may be a little old, such as a report, never what a client has just written.
+- Without the setting, `app.storage.replica` reads the database itself: the code stays the same on your computer.
+- Inside a transaction, that of an idempotent route included, it reads in the transaction.
+- It refuses to write, by its tables and by the queries of Kysely. It cannot see a write inside a statement of `sql`, nor
+  in a query that `compile()` or `withoutPlugins()` gave: the server of the replica refuses that one, but nobody does
+  without a replica or inside a transaction.
+- The replica has as many connections as `DATABASE_MAX_CONNECTIONS`, and the same time to answer. While it is down, the
+  routes that read it answer `503`, the others go on, and `/ready` stays `200`.
+- Do not reach the replica and the database through the same database of PgBouncer in transaction mode: it would share
+  their connections, and the read-only ones with them.
+
 ## Two clients at once
 
 `table.change(id, rule)` holds the row, applies the rule, and writes: of two requests, the second reads what the first

@@ -57,7 +57,15 @@ export interface Config {
   readonly hosts: readonly string[];
   /** The database of the tables: `sqlite:storage/database.sqlite`, a file, unless `DATABASE_URL` says otherwise. */
   readonly databaseUrl: string;
-  /** The most connections to the database that the process keeps open, `DATABASE_MAX_CONNECTIONS`. */
+  /**
+   * A replica of the database, `DATABASE_READ_URL`, on a server of the same kind, that `app.storage.replica` reads.
+   * Without one, it reads the database.
+   */
+  readonly databaseReadUrl?: string | undefined;
+  /**
+   * The most connections to the database that the process keeps open, `DATABASE_MAX_CONNECTIONS`, and as many to its
+   * replica.
+   */
   readonly databaseMaxConnections: number;
   /** How long a request waits for the database, in seconds: `DATABASE_ACQUIRE_TIMEOUT` and `DATABASE_TIMEOUT`. */
   readonly databaseTimeouts: DatabaseTimeouts;
@@ -115,6 +123,7 @@ const Environment = z.object({
   LOG_LEVEL: z.enum(levels).default('info'),
   ACCESS_LOG_LEVEL: z.enum(levels).default('debug'),
   DATABASE_URL: z.string().default('sqlite:storage/database.sqlite'),
+  DATABASE_READ_URL: z.string().optional(),
   DATABASE_MAX_CONNECTIONS: z.int().min(1).default(25),
   DATABASE_ACQUIRE_TIMEOUT: DatabaseSeconds.default(databaseTimeouts.acquire),
   DATABASE_TIMEOUT: DatabaseSeconds.default(databaseTimeouts.query),
@@ -187,6 +196,7 @@ function toConfig(values: Values): Omit<Config, 'variables'> {
     debug: values.APP_DEBUG && isDevelopment({ environment: values.APP_ENV }),
     ...serverSettings(values),
     databaseUrl: values.DATABASE_URL,
+    databaseReadUrl: values.DATABASE_READ_URL,
     databaseMaxConnections: values.DATABASE_MAX_CONNECTIONS,
     databaseTimeouts: { acquire: values.DATABASE_ACQUIRE_TIMEOUT, query: values.DATABASE_TIMEOUT },
     cachePath: values.CACHE_PATH,

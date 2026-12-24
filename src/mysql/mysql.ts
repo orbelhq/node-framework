@@ -108,12 +108,14 @@ const migrationSession =
   `SET time_zone = '+00:00', lock_wait_timeout = ${String(migrationLockTimeout)}, ` +
   `innodb_lock_wait_timeout = ${String(migrationLockTimeout)}`;
 
-function connect(pool: MysqlPool, session: string): Connection {
+function connect(pool: MysqlPool, ...session: readonly string[]): Connection {
   return {
     dialect: new MysqlDialect({
       pool,
       onCreateConnection: async (connection) => {
-        await connection.executeQuery(CompiledQuery.raw(session));
+        for (const statement of session) {
+          await connection.executeQuery(CompiledQuery.raw(statement));
+        }
       },
     }),
     runScript: async (transaction, script) => {
@@ -126,14 +128,22 @@ function connect(pool: MysqlPool, session: string): Connection {
 const plain: PoolOptions = { dateStrings: true, supportBigNumbers: true };
 
 // One statement at a time: a query built from a client by mistake never runs a second one.
-function open(uri: string, connectionLimit = 10, timeouts = databaseTimeouts): Connection {
+function poolOf(uri: string, connectionLimit = 10, timeouts = databaseTimeouts): MysqlPool {
   const pool = createPool({ ...plain, uri, connectionLimit, connectTimeout: timeouts.acquire * 1000 });
 
   pool.on('connection', (connection) => {
     cutWhenSilent(Reflect.get(connection, 'stream'), timeouts);
   });
 
-  return connect(inTime(pool, timeouts), sessionOf(timeouts));
+  return inTime(pool, timeouts);
+}
+
+function open(uri: string, maxConnections?: number, timeouts = databaseTimeouts): Connection {
+  return connect(poolOf(uri, maxConnections, timeouts), sessionOf(timeouts));
+}
+
+function openReplica(uri: string, maxConnections?: number, timeouts = databaseTimeouts): Connection {
+  return connect(poolOf(uri, maxConnections, timeouts), sessionOf(timeouts), 'SET SESSION TRANSACTION READ ONLY');
 }
 
 function openForScripts(uri: string): Connection {
@@ -149,6 +159,7 @@ export const mysql: DatabaseDriver = {
   schemes: ['mysql'],
   columns: { id: 'BIGINT AUTO_INCREMENT PRIMARY KEY', time: 'DATETIME(3)', longText: 'MEDIUMTEXT', quote: '`' },
   open,
+  openReplica,
   openForScripts,
   isConflict: (error) => conflicts.has((error as { readonly errno?: unknown }).errno),
   outageOf,

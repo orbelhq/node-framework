@@ -69,6 +69,7 @@ export class App {
     this.database = new Database(config.databaseUrl, drivers, {
       maxConnections: config.databaseMaxConnections,
       timeouts: config.databaseTimeouts,
+      readUrl: config.databaseReadUrl,
     });
     this.storage = new Storage(this.database);
     this.#keys = new IdempotencyKeys(this.database, config.idempotencyLifetime, this.config.logger);

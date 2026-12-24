@@ -1,7 +1,7 @@
 import { PostgresDialect, type RawBuilder, sql } from 'kysely';
-import { Pool, type PoolConfig, types } from 'pg';
+import { type ClientBase, Pool, type PoolConfig, types } from 'pg';
 
-import { databaseTimeouts } from '../config/index.ts';
+import { type DatabaseTimeouts, databaseTimeouts } from '../config/index.ts';
 import {
   type Connection,
   cutWhenSilent,
@@ -60,10 +60,9 @@ function connect(settings: PoolConfig): Pool {
   return pool;
 }
 
-function open(url: string, maxConnections = 10, timeouts = databaseTimeouts): Connection {
+function limited(settings: PoolConfig, timeouts: DatabaseTimeouts): Connection {
   const pool = connect({
-    connectionString: url,
-    max: maxConnections,
+    ...settings,
     connectionTimeoutMillis: timeouts.acquire * 1000,
     statement_timeout: timeouts.query * 1000,
     idle_in_transaction_session_timeout: timeouts.query * 1000,
@@ -79,6 +78,18 @@ function open(url: string, maxConnections = 10, timeouts = databaseTimeouts): Co
       await sql.raw(script).execute(transaction);
     },
   };
+}
+
+function open(connectionString: string, max?: number, timeouts = databaseTimeouts): Connection {
+  return limited({ connectionString, max }, timeouts);
+}
+
+function onlyRead(client: ClientBase, done: (error?: Error) => void): void {
+  client.query('SET default_transaction_read_only = on', done);
+}
+
+function openReplica(connectionString: string, max?: number, timeouts = databaseTimeouts): Connection {
+  return limited({ connectionString, max, verify: onlyRead }, timeouts);
 }
 
 // A migration may last. But one that waits for a table makes every query on it wait behind: it gives up instead.
@@ -104,6 +115,7 @@ export const postgres: DatabaseDriver = {
   schemes: ['postgres', 'postgresql'],
   columns: { id: 'BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY', time: 'TIMESTAMPTZ', longText: 'TEXT', quote: '"' },
   open,
+  openReplica,
   openForScripts,
   isConflict: (error) => conflicts.has((error as { readonly code?: unknown }).code),
   outageOf,

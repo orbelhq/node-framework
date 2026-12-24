@@ -6,6 +6,7 @@ import type { DatabaseTimeouts } from '../config/index.ts';
 import { type Connection, type DatabaseDriver, type Insertion, type Queries, upsertOnConflict } from './driver.ts';
 import { deleteExpiredRows } from './expired.ts';
 import { applyMigrations, type Migration, migrationsFolder, readMigrations, type Target } from './migrations.ts';
+import { Replica } from './replica.ts';
 import { sqlite } from './sqlite.ts';
 
 function driverOf(url: string, drivers: readonly DatabaseDriver[]): DatabaseDriver {
@@ -41,11 +42,24 @@ async function eraseWith({ driver, queries, connection }: Target): Promise<void>
 export interface DatabaseOptions {
   readonly maxConnections?: number;
   readonly timeouts?: DatabaseTimeouts;
+  /** The `DATABASE_READ_URL` of a replica, if any: it has as many connections, and as much time. */
+  readonly readUrl?: string | undefined;
+}
+
+/** What the tables read and write: a database, or its replica. */
+export interface Source {
+  readonly driver: DatabaseDriver;
+  readonly queries: Queries;
+  readonly transaction: <R>(work: () => Promise<R>) => Promise<R>;
+  /** What only reads it. */
+  readonly replica: Source;
 }
 
 /** The SQL database of an API, at its `DATABASE_URL`. It connects with its first query. */
-export class Database {
+export class Database implements Source {
   readonly driver: DatabaseDriver;
+  /** Reads on the replica, or on the database itself without one: `app.storage.replica` gives its tables. */
+  readonly replica: Replica;
   readonly #url: string;
   readonly #connection: Connection;
   readonly #queries: Queries;
@@ -55,12 +69,13 @@ export class Database {
 
   /** Opens a URL with SQLite, included and which has one connection, or with one of the drivers given. */
   constructor(url: string, drivers: readonly DatabaseDriver[] = [], options: number | DatabaseOptions = {}) {
-    const { maxConnections, timeouts } = typeof options === 'number' ? { maxConnections: options } : options;
+    const settings = typeof options === 'number' ? { maxConnections: options } : options;
 
     this.#url = url;
     this.driver = driverOf(url, drivers);
-    this.#connection = this.driver.open(url, maxConnections, timeouts);
+    this.#connection = this.driver.open(url, settings.maxConnections, settings.timeouts);
     this.#queries = new Kysely({ dialect: this.#connection.dialect });
+    this.replica = new Replica(this, settings);
   }
 
   /**
@@ -152,8 +167,8 @@ export class Database {
     }
   }
 
-  /** Closes the connections, once their queries have ended. */
-  close(): Promise<void> {
-    return this.#queries.destroy();
+  /** Closes the connections, those to the replica included, once their queries have ended. */
+  async close(): Promise<void> {
+    await Promise.all([this.#queries.destroy(), this.replica.close()]);
   }
 }

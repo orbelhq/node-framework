@@ -49,6 +49,11 @@ test('the environment says where the tables are', () => {
   expect(loadConfig({ DATABASE_URL: 'postgres://db/shop' }).databaseUrl).toBe('postgres://db/shop');
 });
 
+test('a replica of the database is read when the environment names one', () => {
+  expect(loadConfig({ DATABASE_READ_URL: 'postgres://replica/shop' }).databaseReadUrl).toBe('postgres://replica/shop');
+  expect(loadConfig({ DATABASE_READ_URL: '' }).databaseReadUrl).toBeUndefined();
+});
+
 test('the environment says where the uploads are kept', () => {
   expect(loadConfig({ UPLOAD_PATH: '/srv/uploads' }).uploadPath).toBe('/srv/uploads');
 });
