@@ -5,6 +5,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `DATABASE_READ_URL`, optional, names a replica of PostgreSQL or MySQL, and `app.storage.replica` reads it: no other
+  query does. Without the setting, it reads the database itself. It refuses to write, and reads inside a transaction in
+  that transaction.
+
 ## [1.4.0] - 2026-12-24
 
 ### Added

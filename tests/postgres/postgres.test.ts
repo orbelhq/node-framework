@@ -66,18 +66,19 @@ const answer = Buffer.concat([
 ]);
 
 // The first message signs in, without a letter: its length comes first.
-function reply(socket: Socket, received: Buffer): void {
+function reply(asked: string[], socket: Socket, received: Buffer): void {
+  asked.push(received.toString('latin1'));
   socket.write(received[0] === 0 ? signedIn : answer);
 }
 
 /** Answers each query with that row. */
-function serve(sockets: Socket[], socket: Socket): void {
+function serve(sockets: Socket[], asked: string[], socket: Socket): void {
   sockets.push(socket);
-  socket.on('data', reply.bind(undefined, socket));
+  socket.on('data', reply.bind(undefined, asked, socket));
 }
 
-async function listen(sockets: Socket[]): Promise<string> {
-  const server = createServer(serve.bind(undefined, sockets)).listen(0, '127.0.0.1');
+async function listen(sockets: Socket[], asked: string[] = []): Promise<string> {
+  const server = createServer(serve.bind(undefined, sockets, asked)).listen(0, '127.0.0.1');
 
   await once(server, 'listening');
 
@@ -94,6 +95,17 @@ test('a date stays a text, and a connection that the server cuts while it waits 
   // The time that the pool needs to see it.
   await setTimeout(50);
   expect([await queries.selectNoFrom([]).execute(), sockets.length]).toEqual([[row], 2]);
+});
+
+test('the connections to a replica only read', async () => {
+  const asked: string[] = [];
+  const readUrl = `postgres://${await listen([], asked)}/shop`;
+  const database = new Database(readUrl, [postgres], { readUrl });
+
+  await sql`SELECT 2`.execute(database.replica.queries);
+  expect(asked[1]).toContain('SET default_transaction_read_only = on');
+  expect(asked[2]).toContain('SELECT 2');
+  await database.close();
 });
 
 test('a row is held until the transaction ends', async () => {

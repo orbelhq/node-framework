@@ -1,0 +1,74 @@
+// A replica on a real server, PostgreSQL or MySQL, that DATABASE_URL names: the same server stands for it here.
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+
+import { sql } from 'kysely';
+import { z } from 'zod';
+
+import { App, route } from '@orbel/framework';
+import { mysql } from '@orbel/framework/mysql';
+import { postgres } from '@orbel/framework/postgres';
+import { testConfig } from '@orbel/framework/testing';
+
+const url = String(process.env['DATABASE_URL']);
+const stopped = new URL(url);
+
+stopped.port = '1';
+
+function open(databaseReadUrl: string): App {
+  const app = new App(testConfig({ databaseUrl: url, databaseReadUrl }), [postgres, mysql]);
+
+  app.version(1, () => [
+    route
+      .get('/reports/{id:int}')
+      .returns(z.object({ id: z.int() }))
+      .handle(({ params }) => app.storage.replica.table('reports', z.object({ id: z.int() })).find(params.id)),
+  ]);
+
+  return app;
+}
+
+const app = open(url);
+const { storage } = app;
+const write = sql`INSERT INTO reports (id) VALUES (2)`;
+
+async function statusesOf(asked: App): Promise<readonly number[]> {
+  const paths = ['/v1/reports/1', '/ready'];
+  const answers = await Promise.all(paths.map((path) => asked.fetch(new Request(`http://localhost${path}`))));
+
+  return answers.map(({ status }) => status);
+}
+
+before(async () => {
+  await sql`DROP TABLE IF EXISTS reports`.execute(storage.queries);
+  await sql`CREATE TABLE reports (id INTEGER PRIMARY KEY)`.execute(storage.queries);
+  await sql`INSERT INTO reports (id) VALUES (1)`.execute(storage.queries);
+});
+
+await test('a route reads the replica, whose server refuses a write', async () => {
+  assert.deepEqual(await statusesOf(app), [200, 200]);
+  await assert.rejects(write.execute(storage.replica.queries), /read.only/i);
+  await write.execute(storage.queries);
+});
+
+await test('a transaction reads what it stored', async () => {
+  const found = await storage.transaction(async () => {
+    await sql`INSERT INTO reports (id) VALUES (3)`.execute(storage.queries);
+
+    return sql`SELECT id FROM reports WHERE id = 3`.execute(storage.replica.queries);
+  });
+
+  assert.equal(found.rows.length, 1);
+});
+
+await test('a replica that is down stops only the routes that read it', async () => {
+  const cut = open(stopped.href);
+
+  assert.deepEqual(await statusesOf(cut), [503, 200]);
+  await cut.close();
+});
+
+after(async () => {
+  await sql`DROP TABLE reports`.execute(storage.queries);
+  await app.close();
+});

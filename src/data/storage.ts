@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 
-import type { Database, Queries } from '../database/index.ts';
+import type { Queries, Source } from '../database/index.ts';
 import { objectSchemaOf } from '../validation/index.ts';
 import { Columns } from './columns.ts';
 import { Rows } from './rows.ts';
@@ -8,10 +8,20 @@ import { type Model, Table, type TableOptions } from './table.ts';
 
 /** The tables of the database, that its migrations created: `app.storage`. */
 export class Storage {
-  readonly #database: Database;
+  readonly #database: Source;
 
-  constructor(database: Database) {
+  constructor(database: Source) {
     this.#database = database;
+  }
+
+  /**
+   * The same tables, read on the replica that `DATABASE_READ_URL` names, or on the database itself without one:
+   * `app.storage.replica.table('users', User)`. A replica is late by a moment: read there what may be a little
+   * old, such as a report. Inside a transaction, it reads in that transaction. It refuses to write, but
+   * cannot see a write inside a statement of `sql`: only the server of a real replica refuses that one.
+   */
+  get replica(): Storage {
+    return new Storage(this.#database.replica);
   }
 
   /**

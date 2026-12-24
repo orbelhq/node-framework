@@ -1,6 +1,6 @@
 import { once } from 'node:events';
 import { type AddressInfo, createServer as listen } from 'node:net';
-import { DummyDriver, Kysely } from 'kysely';
+import { DummyDriver, Kysely, sql } from 'kysely';
 import { expect, test } from 'bun:test';
 import { type Connection, createServer } from 'mysql2';
 
@@ -90,6 +90,16 @@ test('each connection works in UTC, with the limits of its queries', async () =>
       ' /*!50708 , max_execution_time = 7000 */ /*M!100100 , max_statement_time = 7 */',
     'SELECT 1',
   ]);
+  await database.close();
+});
+
+test('the connections to a replica only read', async () => {
+  const asked: string[] = [];
+  const url = await serve(welcome.bind(undefined, asked));
+  const database = new Database(url, [mysql], { readUrl: url });
+
+  await sql`SELECT 2`.execute(database.replica.queries);
+  expect(asked.slice(1)).toEqual(['SET SESSION TRANSACTION READ ONLY', 'SELECT 2']);
   await database.close();
 });
 

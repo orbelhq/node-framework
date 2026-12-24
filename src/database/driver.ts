@@ -71,6 +71,11 @@ export interface DatabaseDriver {
   };
   readonly open: (url: string, maxConnections?: number, timeouts?: DatabaseTimeouts) => Connection;
   /**
+   * Opens a replica, as `open` does, with connections on which the server refuses to write. A database without this
+   * takes no `DATABASE_READ_URL`.
+   */
+  readonly openReplica?: DatabaseDriver['open'];
+  /**
    * Opens the connections of the migrations, when they differ from those of `open`: they run several statements at
    * once, for as long as it takes, but do not wait long for a table that others use.
    */

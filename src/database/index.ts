@@ -1,4 +1,4 @@
-export { Database, type DatabaseOptions } from './database.ts';
+export { Database, type DatabaseOptions, type Source } from './database.ts';
 export {
   type Connection,
   cutWhenSilent,
