@@ -64,13 +64,26 @@ test.each([
   expect(await hit(limit, second)).toStartWith(expected);
 });
 
-test('a flood of addresses shares one count beyond 100,000 clients', async () => {
-  const limit = throttle({ requests: 1, seconds: 86_400 });
+function clientsOf(name: string, length: number): readonly string[] {
+  return Array.from({ length }, (_, client) => `${name} ${String(client)}`);
+}
 
-  await Promise.all(Array.from({ length: 100_000 }, (_, client) => hit(limit, `client ${String(client)}`)));
-  await hit(limit, 'one more');
+test('beyond 100,000 clients, each new one still has its own count, until the window ends', async () => {
+  const limit = throttle({ requests: 1, seconds: 60 });
+  const hitAll = (clients: readonly string[]): Promise<string[]> =>
+    Promise.all(clients.map((client) => hit(limit, client)));
 
-  expect([await hit(limit, 'another'), await hit(limit, 'client 5')]).toEqual(['429', '429']);
+  setSystemTime(start);
+  await hitAll(clientsOf('client', 150_000));
+
+  const answers = await hitAll(clientsOf('new', 1000));
+
+  // Four cells taken at once by the 50,000 others: about one chance in 1,000.
+  expect(answers.filter((answer) => answer === '429').length).toBeLessThan(20);
+  expect(await hitAll(['new 1', 'client 5', 'client 149999'])).toEqual(['429', '429', '429']);
+  setSystemTime(new Date(start.getTime() + 60_000));
+  expect(await hit(limit, 'new 1')).toStartWith('"1-per-60s";a=0');
+  setSystemTime();
 });
 
 test('the limit of a route is listed beside the one around it, and once', async () => {

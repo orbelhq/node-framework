@@ -1,10 +1,10 @@
 import { once } from 'node:events';
 import { type AddressInfo, createServer, type Socket } from 'node:net';
 import { setTimeout } from 'node:timers/promises';
-import { DummyDriver, Kysely } from 'kysely';
+import { DummyDriver, Kysely, sql } from 'kysely';
 import { expect, test } from 'bun:test';
 
-import { Database } from '../../src/database/index.ts';
+import { Database, type Queries } from '../../src/database/index.ts';
 import { postgres } from '../../src/postgres/postgres.ts';
 
 function open(address: string): Database {
@@ -116,4 +116,55 @@ test('a server that is busy, or that broke the connection, is an outage', () => 
   const codes = ['ECONNREFUSED', '40P01', '57P01', '42703'];
 
   expect(codes.map((code) => postgres.outageOf({ code }))).toEqual(['busy', 'busy', 'lost', undefined]);
+});
+
+test('an error of pg without a code is known by its text', () => {
+  const messages = [
+    'timeout exceeded when trying to connect',
+    'Connection terminated due to connection timeout',
+    'Connection terminated unexpectedly',
+    'Client has encountered a connection error and is not queryable',
+    'another',
+  ];
+  const outages = messages.map((message) => postgres.outageOf(new Error(message)));
+
+  expect(outages).toEqual(['busy', 'busy', 'lost', 'lost', undefined]);
+});
+
+const timeouts = { acquire: 1, query: 1 };
+
+test('a server that stays silent is cut, and the session has its limits', async () => {
+  const received: string[] = [];
+  const server = createServer((socket) => {
+    socket.once('data', (first: Buffer) => {
+      received.push(first.toString('latin1').replaceAll('\0', ' '));
+      socket.write(signedIn);
+    });
+  }).listen(0, '127.0.0.1');
+
+  await once(server, 'listening');
+
+  const { port } = server.address() as AddressInfo;
+  const database = new Database(`postgres://ada@127.0.0.1:${String(port)}/shop`, [postgres], { timeouts });
+  const failure: unknown = await sql`SELECT 1`.execute(database.queries).catch((error: unknown) => error);
+
+  expect(failure).toMatchObject({ code: 'ETIMEDOUT' });
+  expect(received[0]).toContain('statement_timeout 1000 idle_in_transaction_session_timeout 1000');
+  await database.close();
+  server.close();
+});
+
+test('a migration does not wait long for a table', async () => {
+  const texts: string[] = [];
+  const { openForScripts = postgres.open } = postgres;
+  const { dialect, runScript } = openForScripts('postgres://127.0.0.1:1/shop');
+  const queries: Queries = new Kysely({
+    dialect: Object.assign(dialect, { createDriver: () => new DummyDriver() }),
+    log: ({ query }) => {
+      texts.push(query.sql);
+    },
+  });
+
+  await runScript(queries, 'SELECT 1');
+  expect(texts).toEqual(["SET LOCAL lock_timeout = '5s';\nSELECT 1"]);
 });

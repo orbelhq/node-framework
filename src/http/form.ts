@@ -2,8 +2,8 @@ import { withTrueType } from '../filesystem/index.ts';
 import type { FieldsReader } from '../validation/index.ts';
 import { mediaType, readBody, unsupportedMedia } from './body.ts';
 
-// The largest form read, in memory, 10 MB, unless the route takes another one.
-const largestForm = 10 << 20;
+/** The largest form read, in memory, 10 MB, unless the route takes another one. */
+export const largestForm = 10 << 20;
 
 // A browser sends an empty file without a name for a field that the user left alone. Bun gives it no name at all.
 function isFilled(sent: string | File): boolean {

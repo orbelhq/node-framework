@@ -47,7 +47,11 @@ Any error (http/failure.ts)         → application/problem+json: a Problem as i
 
 `run` (`foundation/run.ts`) opens the application first: the database answers, and the table of the idempotent routes exists. A
 SIGINT, a SIGTERM or an error that nobody caught (`foundation/stop.ts`) then ends it: no new connection, up to
-`SHUTDOWN_TIMEOUT` seconds for the requests in flight, and the code 1 after an error, whose line is in the log.
+`SHUTDOWN_TIMEOUT` seconds for the requests in flight, 2 for the connections of the database, and the code 1 after an error,
+whose line is in the log.
+
+SQLite answers in a thread (`database/sqlite-thread.ts`), as `node:sqlite` stops the one that calls it: a slow query holds
+the queries behind it, and never `/health` nor a route without a database.
 
 ## A request sent twice
 

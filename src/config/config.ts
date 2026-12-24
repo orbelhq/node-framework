@@ -24,6 +24,20 @@ export interface Timeouts {
   readonly shutdown: number;
 }
 
+/**
+ * How long a request waits for the database, in seconds, so that a slow or a frozen one does not hold the API. SQLite,
+ * in the process, has the first limit alone.
+ */
+export interface DatabaseTimeouts {
+  /** For a connection, `DATABASE_ACQUIRE_TIMEOUT`. */
+  readonly acquire: number;
+  /** For the answer of a query, and between two queries of a transaction, `DATABASE_TIMEOUT`. */
+  readonly query: number;
+}
+
+/** The time that `DATABASE_ACQUIRE_TIMEOUT` and `DATABASE_TIMEOUT` have by default. */
+export const databaseTimeouts: DatabaseTimeouts = { acquire: 5, query: 30 };
+
 /** The settings of an API. A test writes the ones it needs; `loadConfig` reads them from the environment. */
 export interface Config {
   /** The title of the OpenAPI document. */
@@ -45,6 +59,8 @@ export interface Config {
   readonly databaseUrl: string;
   /** The most connections to the database that the process keeps open, `DATABASE_MAX_CONNECTIONS`. */
   readonly databaseMaxConnections: number;
+  /** How long a request waits for the database, in seconds: `DATABASE_ACQUIRE_TIMEOUT` and `DATABASE_TIMEOUT`. */
+  readonly databaseTimeouts: DatabaseTimeouts;
   /** The folder of the cache, that holds the sessions too. */
   readonly cachePath: string;
   /** The folder of the files that the clients send. */
@@ -85,6 +101,9 @@ export function isDevelopment({ environment }: Pick<Config, 'environment'>): boo
 // The longest delay that a timer of Node.js counts is 2^31 - 1 milliseconds.
 const Seconds = z.int().min(1).max(2_147_483);
 
+// A day: the databases read these delays in milliseconds, in 32 bits.
+const DatabaseSeconds = z.int().min(1).max(86_400);
+
 const Environment = z.object({
   APP_NAME: z.string().default('Orbel API'),
   APP_VERSION: z.string().default('1.0.0'),
@@ -97,6 +116,8 @@ const Environment = z.object({
   ACCESS_LOG_LEVEL: z.enum(levels).default('debug'),
   DATABASE_URL: z.string().default('sqlite:storage/database.sqlite'),
   DATABASE_MAX_CONNECTIONS: z.int().min(1).default(25),
+  DATABASE_ACQUIRE_TIMEOUT: DatabaseSeconds.default(databaseTimeouts.acquire),
+  DATABASE_TIMEOUT: DatabaseSeconds.default(databaseTimeouts.query),
   CACHE_PATH: z.string().default('storage/cache'),
   UPLOAD_PATH: z.string().default('storage/uploads'),
   SESSION_LIFETIME: z.int().min(1).default(7200),
@@ -167,6 +188,7 @@ function toConfig(values: Values): Omit<Config, 'variables'> {
     ...serverSettings(values),
     databaseUrl: values.DATABASE_URL,
     databaseMaxConnections: values.DATABASE_MAX_CONNECTIONS,
+    databaseTimeouts: { acquire: values.DATABASE_ACQUIRE_TIMEOUT, query: values.DATABASE_TIMEOUT },
     cachePath: values.CACHE_PATH,
     uploadPath: values.UPLOAD_PATH,
     sessionLifetime: values.SESSION_LIFETIME,

@@ -3,12 +3,14 @@ import { setImmediate, setTimeout } from 'node:timers/promises';
 import { afterEach, expect, mock, spyOn, test } from 'bun:test';
 
 import { type Config, createConfig } from '../../src/config/index.ts';
+import { type Connection, Database } from '../../src/database/index.ts';
 import { App } from '../../src/http/index.ts';
 import { route, type RouteList } from '../../src/routing/index.ts';
 import { testConfig } from '../../src/testing/index.ts';
 import { listen, prune, run, shutdown } from '../../src/foundation/run.ts';
 import { Logger } from '../../src/log/index.ts';
 
+const { driver: sqlite } = new Database('sqlite::memory:');
 const cut = Promise.withResolvers<unknown>();
 const slow = Promise.withResolvers<Response>();
 
@@ -99,6 +101,30 @@ test('an error that nobody caught lets a request in flight finish, then the proc
 
   expect([await (await answer).text(), exit.mock.calls]).toEqual(['done', [[1]]]);
   expect(JSON.parse(String(lines[1]))).toMatchObject({ level: 'error', error: { message: 'nobody waits' } });
+});
+
+/** A database that answers, and never closes. */
+function openStuck(): Connection {
+  const { dialect, runScript } = sqlite.open('sqlite::memory:');
+  const driver = dialect.createDriver();
+  const stuck = Object.assign(driver, { destroy: () => Promise.withResolvers<undefined>().promise });
+
+  return { dialect: Object.assign(dialect, { createDriver: () => stuck }), runScript };
+}
+
+test('a database that does not close its connections does not hold the process', async () => {
+  const stopped = Promise.withResolvers<unknown>();
+  const lines: string[] = [];
+  const logger = new Logger('info', (line) => lines.push(line));
+  const config = createConfig({ port: 0, databaseUrl: 'stuck:', logger });
+  const app = new App(config, [{ ...sqlite, schemes: ['stuck'], open: openStuck }]);
+
+  spyOn(process, 'exit').mockImplementation(stopped.resolve as typeof process.exit);
+  await started(run(app));
+  process.emit('SIGTERM');
+
+  expect(await stopped.promise).toBe(1);
+  expect(lines.at(-1)).toContain('the process stops without it');
 });
 
 afterEach(() => {

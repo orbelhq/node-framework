@@ -56,7 +56,10 @@ export class RouteBuilder<Given extends Input, Returned = void> {
     return this.#with({ body });
   }
 
-  /** Takes a body of this many bytes at most, where JSON has 128 KiB and a form 10 MB: `maxBody(1 << 20)`. */
+  /**
+   * Takes a body of this many bytes at most, where a form has 10 MB and any other body 128 KiB: `maxBody(1 << 20)`. It
+   * also bounds the body that the handler reads itself, as that of a signed webhook.
+   */
   maxBody(maxBody: number): RouteBuilder<Given, Returned> {
     return this.#with({ maxBody });
   }

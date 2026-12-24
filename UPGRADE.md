@@ -2,6 +2,21 @@
 
 Each version that requires a change in your code has a section here, newest first. `CHANGELOG.md` lists everything else.
 
+## From 1.2 to 1.3
+
+Nothing to change in most projects. Look at these:
+
+- A query longer than 30 seconds, or a transaction that waits as long between two queries, now fails with a `503`. Raise
+  `DATABASE_TIMEOUT`, in seconds, for an API that needs more. The migrations have no such limit.
+- A handler that reads `request` itself, such as the one of a webhook, gets a `413` beyond 128 KiB: give its route
+  `.maxBody(...)`.
+- Behind PgBouncer, add `statement_timeout` and `idle_in_transaction_session_timeout` to its `ignore_startup_parameters`
+  before you upgrade: without them it refuses the connections, and the API does not start.
+  [The guide](docs/guide.md#the-database) says what to do when you cannot.
+- `orbel migrate` fails after 5 seconds behind a request that holds a table: run it again.
+- With SQLite, a project that bundles its code into one file must keep `@orbel/framework` out of the bundle: the thread
+  starts from a file of the package.
+
 ## From 1.1 to 1.2
 
 Nothing to change. A generated domain now has the name of its model in each file, `src/users/user.service.ts`. A file named

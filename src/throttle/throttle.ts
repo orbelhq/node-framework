@@ -1,3 +1,4 @@
+import { hash, randomBytes } from 'node:crypto';
 import { isIPv6 } from 'node:net';
 
 import { appendHeaders, type HeaderValues } from '../headers/index.ts';
@@ -13,8 +14,11 @@ export interface ThrottleOptions {
   readonly counter?: RateCounter;
 }
 
-// Beyond this many clients in a window, the new ones share one count: a flood of addresses cannot fill the memory.
+// Beyond this many clients in a window, the new ones go to a table of a fixed size, 4 MiB: a flood of addresses cannot
+// fill the memory.
 const mostClients = 100_000;
+const rows = [0, 1, 2, 3];
+const columns = 1 << 18;
 
 /** The /64 network of an IPv6 address, the smallest block a provider gives: a client moves freely inside it. */
 function networkOf(address: string): string {
@@ -40,18 +44,42 @@ export interface RateCounter {
   hit(client: string, until: number): number | Promise<number>;
 }
 
+/**
+ * Counts any number of clients in a fixed memory (a count-min sketch). A client has a cell in each row, that it may
+ * share, and its count is the lowest of them: it is never less than its requests, and more only when others share all
+ * of its cells, as happens beyond a million clients in a window. The salt keeps an attacker from choosing them.
+ */
+class Sketch {
+  readonly #salt = randomBytes(16).toString('hex');
+  readonly #cells = new Uint32Array(rows.length * columns);
+
+  hit(client: string): number {
+    const digest = hash('sha256', this.#salt + client, 'buffer');
+    const cells = rows.map((row) => row * columns + (digest.readUInt32LE(row * 4) % columns));
+    const count = Math.min(...cells.map((cell) => Number(this.#cells[cell]))) + 1;
+
+    for (const cell of cells) {
+      this.#cells[cell] = Math.max(Number(this.#cells[cell]), count);
+    }
+
+    return count;
+  }
+}
+
 /** Counts the requests of each client in the current window only. */
 class MemoryCounter implements RateCounter {
   readonly #counts = new Map<string, number>();
+  #others: Sketch | undefined;
   #until = 0;
 
   hit(client: string, until: number): number {
     if (until !== this.#until) {
       this.#counts.clear();
+      this.#others = undefined;
       this.#until = until;
     }
 
-    return this.#increment(this.#isCounted(client) ? client : 'others');
+    return this.#isCounted(client) ? this.#increment(client) : (this.#others ??= new Sketch()).hit(client);
   }
 
   #isCounted(client: string): boolean {

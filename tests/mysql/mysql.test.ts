@@ -68,19 +68,47 @@ function welcome(asked: string[], connection: Connection): void {
   connection.on('query', accept.bind(undefined, connection, asked));
 }
 
-test('each connection works in UTC', async () => {
-  const asked: string[] = [];
+/** The address of a server that does this with each connection. */
+async function serve(welcomed: (connection: Connection) => void): Promise<string> {
   const port = await freePort();
-
-  const server = createServer(welcome.bind(undefined, asked));
+  const server = createServer(welcomed);
 
   // The types of mysql2 omit the host. Without it the server needs IPv6, that a container may not have.
   Reflect.apply(server.listen.bind(server), undefined, [port, '127.0.0.1']);
 
-  const database = new Database(`mysql://ada:secret@127.0.0.1:${String(port)}/shop`, [mysql]);
+  return `mysql://ada:secret@127.0.0.1:${String(port)}/shop`;
+}
+
+test('each connection works in UTC, with the limits of its queries', async () => {
+  const asked: string[] = [];
+  const url = await serve(welcome.bind(undefined, asked));
+  const database = new Database(url, [mysql], { timeouts: { acquire: 5, query: 7 } });
 
   await database.ping();
-  expect(asked).toEqual(["SET time_zone = '+00:00'", 'SELECT 1']);
+  expect(asked).toEqual([
+    "SET time_zone = '+00:00', lock_wait_timeout = 7, innodb_lock_wait_timeout = 7" +
+      ' /*!50708 , max_execution_time = 7000 */ /*M!100100 , max_statement_time = 7 */',
+    'SELECT 1',
+  ]);
+  await database.close();
+});
+
+test('a request that waits too long is refused, and the late connection serves the next one', async () => {
+  const asked: string[] = [];
+  const url = await serve(welcome.bind(undefined, asked));
+  const options = { maxConnections: 1, timeouts: { acquire: 1, query: 9 } };
+  const database = new Database(url, [mysql], options);
+  const free = Promise.withResolvers<undefined>();
+  const holding = database.transaction(() => free.promise);
+  const refused = await database.queries
+    .selectNoFrom([])
+    .execute()
+    .catch((error: unknown) => mysql.outageOf(error));
+
+  free.resolve(undefined);
+  await holding;
+  await database.ping();
+  expect([refused, asked.at(-1)]).toEqual(['busy', 'SELECT 1']);
   await database.close();
 });
 
@@ -113,4 +141,10 @@ test('an insertion changes the row that has its id, or leaves it alone', () => {
     'insert into `sessions` (`id`) values (?) on duplicate key update `id` = `id`, `content` = ?',
     'insert into `sessions` (`id`) values (?) on duplicate key update `id` = `id`',
   ]);
+});
+
+test('a slow query of MariaDB and a connection that broke have no code', () => {
+  const failures = [{ errno: 1969 }, { fatal: true }, { errno: 1054 }];
+
+  expect(failures.map((failure) => mysql.outageOf(failure))).toEqual(['busy', 'lost', undefined]);
 });

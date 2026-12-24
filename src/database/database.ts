@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 import { Kysely, sql } from 'kysely';
 
+import type { DatabaseTimeouts } from '../config/index.ts';
 import { type Connection, type DatabaseDriver, type Insertion, type Queries, upsertOnConflict } from './driver.ts';
 import { applyMigrations, type Migration, migrationsFolder, readMigrations, type Target } from './migrations.ts';
 import { sqlite } from './sqlite.ts';
@@ -35,6 +36,12 @@ async function eraseWith({ driver, queries, connection }: Target): Promise<void>
   await connection.runScript(queries, String(rows[0]?.script));
 }
 
+/** The most connections that the process keeps open, and how long a request waits for one and for its queries. */
+export interface DatabaseOptions {
+  readonly maxConnections?: number;
+  readonly timeouts?: DatabaseTimeouts;
+}
+
 /** The SQL database of an API, at its `DATABASE_URL`. It connects with its first query. */
 export class Database {
   readonly driver: DatabaseDriver;
@@ -45,10 +52,12 @@ export class Database {
   readonly #transaction = new AsyncLocalStorage<Queries>();
 
   /** Opens a URL with SQLite, included and which has one connection, or with one of the drivers given. */
-  constructor(url: string, drivers: readonly DatabaseDriver[] = [], maxConnections?: number) {
+  constructor(url: string, drivers: readonly DatabaseDriver[] = [], options: number | DatabaseOptions = {}) {
+    const { maxConnections, timeouts } = typeof options === 'number' ? { maxConnections: options } : options;
+
     this.#url = url;
     this.driver = driverOf(url, drivers);
-    this.#connection = this.driver.open(url, maxConnections);
+    this.#connection = this.driver.open(url, maxConnections, timeouts);
     this.#queries = new Kysely({ dialect: this.#connection.dialect });
   }
 
