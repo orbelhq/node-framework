@@ -34,7 +34,7 @@ const vagueName = /(^|[/._-])(data|items?|temp|tmp|helpers?|managers?|utils?|foo
 const domainFolder = /^src\/[a-z][a-z0-9-]*(\/(domain|application|infrastructure|http))?$/;
 // The name of a role may follow that of the model: user.service.ts.
 const domainFile = /^[a-z][a-z0-9-]*(\.(routes|controller|params|response|service|module))?\.ts$/;
-const moduleFile = /^([^.]+\.)?module\.ts$/;
+const besideLayers = /^([^.]+\.)?(module|service)\.ts$/;
 const layerFile = /^(src\/[^/]+\/)(domain|application|infrastructure|http)\//;
 const sourceFile = /^(src|bootstrap)\/.*\.ts$/;
 const seedFile = /^database\/seeds\/.*\.ts$/;
@@ -93,13 +93,13 @@ const layout: Rule = ({ paths }) => ({
   ),
 });
 
-// A domain in layers holds its module beside them, and no file of a flat one.
+// A domain in layers holds beside them its module, and its service when another domain calls it.
 const mixedDomains: Rule = ({ paths }) => {
   const layered = new Set(paths.flatMap((path) => layerFile.exec(path)?.[1] ?? []));
 
   return {
     message: 'A domain is flat or in layers, not both: put these files in a layer.',
-    found: paths.filter((path) => layered.has(`${dirname(path)}/`) && !moduleFile.test(basename(path))),
+    found: paths.filter((path) => layered.has(`${dirname(path)}/`) && !besideLayers.test(basename(path))),
   };
 };
 

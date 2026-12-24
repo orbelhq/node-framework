@@ -5,6 +5,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `orbel check` accepts the service of a domain in layers, `order.service.ts` or `service.ts` beside its module: another
+  domain calls it, and may not use the layers. The guide asked for this file, and the step `guard` refused it.
+
 ## [1.2.0] - 2026-12-24
 
 ### Added
