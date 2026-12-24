@@ -99,7 +99,8 @@ What a route reads and answers is written once: it validates the input, types th
 | Tests       | `(await testClient(api)).get('/v1/users')`, without a server, on a database of its own                                                                                                                |
 
 `orbel check` holds each file of a project to its role: a flat domain, `routes`, `controller`, `params`, `response`,
-`service` and its model, or one in layers, `domain`, `application`, `infrastructure`, `http` and its `module`.
+`service` and its model, or one in layers, `domain`, `application`, `infrastructure`, `http`, its `module` and,
+when another domain calls it, its `service`.
 
 Every change is listed in [CHANGELOG.md](CHANGELOG.md).
 

@@ -42,6 +42,20 @@ test('a file of a role has its name alone, or after that of the model', () => {
   expect(guard(projectWith(named))).toEqual({ code: 0, output: '' });
 });
 
+test.each(['src/orders/service.ts', 'src/orders/order.service.ts'])(
+  'a domain in layers that another one calls has %s',
+  (path) => {
+    const calls = `import { orders } from '../orders/${path.slice('src/orders/'.length)}';`;
+    const called = {
+      ...clean,
+      [path]: "import { Order } from './domain/order.ts';",
+      'src/users/service.ts': calls,
+    };
+
+    expect(guard(projectWith(called))).toEqual({ code: 0, output: '' });
+  },
+);
+
 test.each([
   ['src/users/service.ts', written('// eslint', '-disable-next-line'), 'A directive quiets a check'],
   ['src/users/service.ts', written('/* es', 'lint complexity: 0 */'), 'A directive quiets a check'],
@@ -66,8 +80,8 @@ test.each([
   ['src/users/user.handler.ts', 'A domain is a folder of src/'],
   ['src/users/UserService.ts', 'A domain is a folder of src/'],
   ['src/users/Notes.md', 'A domain is a folder of src/'],
-  ['src/orders/service.ts', 'A domain is flat or in layers'],
-  ['src/orders/order.service.ts', 'A domain is flat or in layers'],
+  ['src/orders/params.ts', 'A domain is flat or in layers'],
+  ['src/orders/order.controller.ts', 'A domain is flat or in layers'],
   ['bootstrap/routes.test.ts', 'Every test is in tests/'],
   ['src/users/response.ts', 'Nothing imports these files'],
   ['database/seeds/users.ts', 'No test runs these seeds'],
