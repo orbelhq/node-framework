@@ -12,6 +12,9 @@ const absoluteTarget = /^https?:\/\/([^/?]*)/i;
 // A part `.` or `..`, encoded or not, and a `\\`, that a URL reads as a slash: a proxy would have checked another path.
 const ambiguousPath = /^[^?]*(\\|\/(\.|%2e){1,2}([/?]|$))/i;
 
+// A target has no fragment (RFC 9112 §3.2): a proxy would check a path that ends with it, and a URL drops it.
+const targetPath = /^\/[^#]*$/;
+
 /** The host that a request names, with its port; HTTP/1.0 may leave it out. */
 export function namedHost({ url, headers }: IncomingMessage): string | undefined {
   return absoluteTarget.exec(String(url))?.[1] ?? headers.host;
@@ -53,7 +56,7 @@ export function malformed(message: IncomingMessage): Problem | undefined {
   const targets = [
     namesOneHost(message),
     isHost(requestedHost(message)),
-    asksServer(message) || requestedPath(message).startsWith('/'),
+    asksServer(message) || targetPath.test(requestedPath(message)),
   ];
 
   return targets.every(Boolean) ? ambiguous(message) : new Problem(400, 'The Host header or the path is not valid.');
@@ -66,7 +69,13 @@ function ambiguous(message: IncomingMessage): Problem | undefined {
   return ambiguousPath.test(path) ? new Problem(404, `No route matches ${JSON.stringify(path)}.`) : undefined;
 }
 
-function toHeaders(message: IncomingMessage): Headers {
+/** What the listener adds to a message: the id that its lines of the log have, and what aborts its request. */
+export interface Tracking {
+  readonly id: string;
+  readonly signal: AbortSignal;
+}
+
+function toHeaders(message: IncomingMessage, id: string): Headers {
   const headers = new Headers();
 
   for (const [name, value] of Object.entries(message.headers)) {
@@ -74,6 +83,7 @@ function toHeaders(message: IncomingMessage): Headers {
   }
 
   headers.set('Host', requestedHost(message));
+  headers.set('X-Request-Id', id);
 
   return headers;
 }
@@ -88,10 +98,10 @@ export function hasBody(message: IncomingMessage): boolean {
 }
 
 /** The request of a message of `node:http` that is not malformed, its body still to be read, until the signal. */
-export function toRequest(message: IncomingMessage, signal: AbortSignal): Request {
+export function toRequest(message: IncomingMessage, { id, signal }: Tracking): Request {
   const method = String(message.method);
   const body = hasBody(message) ? { body: Readable.toWeb(message), duplex: 'half' } : {};
   const url = `http://${requestedHost(message)}${requestedPath(message)}`;
 
-  return new Request(url, { method, headers: toHeaders(message), signal, ...body } as RequestInit);
+  return new Request(url, { method, headers: toHeaders(message, id), signal, ...body } as RequestInit);
 }

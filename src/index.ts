@@ -9,7 +9,7 @@ export {
 } from './config/index.ts';
 export { cors, type CorsOptions } from './cors/index.ts';
 export { App, type Deprecation, type ProblemRule, type ProblemType, type Routes } from './http/index.ts';
-export { type RateCounter, throttle, type ThrottleOptions } from './throttle/index.ts';
+export { DatabaseCounter, type RateCounter, throttle, type ThrottleOptions } from './throttle/index.ts';
 export { type Level, type LogFields, Logger } from './log/index.ts';
 export { PreconditionFailed, PreconditionRequired, Problem, type ProblemOptions } from './problem/index.ts';
 export {

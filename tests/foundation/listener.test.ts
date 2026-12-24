@@ -1,5 +1,5 @@
 import { once } from 'node:events';
-import { createServer, type IncomingMessage, request as sendRequest } from 'node:http';
+import { createServer, type IncomingMessage, request as sendRequest, type ServerResponse } from 'node:http';
 import { type AddressInfo, connect } from 'node:net';
 import { text } from 'node:stream/consumers';
 import { afterAll, expect, test } from 'bun:test';
@@ -120,7 +120,7 @@ test('a body that was not read closes the connection, one that was read keeps it
 test('a body that fails cuts the response, and the server goes on', async () => {
   await expect(fetch(urlOf('/v1/cut')).then((response) => response.text())).rejects.toThrow();
 
-  expect(lines.join('')).toContain('response cut');
+  expect(JSON.parse(String(lines.at(-1)))).toMatchObject({ message: 'response cut', path: '/v1/cut' });
   expect((await fetch(urlOf('/health'))).status).toBe(200);
 });
 
@@ -196,7 +196,48 @@ test('an answer that comes too late is cut', async () => {
   const late = createServer(createListener(newApp({ timeouts: { ...timeouts, write: 0.01 } }))).listen(0, '127.0.0.1');
 
   await once(late, 'listening');
-  await expect(fetch(urlOf('/v1/left', late.address() as AddressInfo))).rejects.toThrow();
+
+  const url = urlOf('/v1/left?token=secret', late.address() as AddressInfo);
+
+  await expect(fetch(url, { headers: { 'X-Request-Id': 'late-1' } })).rejects.toThrow();
   late.close();
-  expect(lines.join('')).toContain('response cut after WRITE_TIMEOUT');
+  expect(JSON.parse(String(lines.at(-1)))).toMatchObject({
+    message: 'response cut after WRITE_TIMEOUT',
+    request_id: 'late-1',
+    method: 'GET',
+    path: '/v1/left',
+  });
+});
+
+/** Opens a server whose route answers once its client left, and gives the end of that connection. */
+async function leave(answer: Promise<Response>): Promise<void> {
+  const slow = newApp({}).routes(() => [route.get('/slow').handle(() => answer)]);
+  const local = createServer(createListener(slow)).listen(0, '127.0.0.1');
+
+  await once(local, 'listening');
+
+  const arrived = once(local, 'request');
+  const sent = sendRequest(urlOf('/slow', local.address() as AddressInfo)).on('error', () => undefined);
+
+  sent.end();
+
+  const [, out] = (await arrived) as [IncomingMessage, ServerResponse];
+
+  sent.destroy();
+  await once(out, 'close');
+  local.close();
+}
+
+test('an answer that is ready once the client has left is dropped without a word', async () => {
+  const [late, dropped] = [Promise.withResolvers<Response>(), Promise.withResolvers<undefined>()];
+  const cancel = (): void => {
+    dropped.resolve(undefined);
+  };
+
+  lines.length = 0;
+  await leave(late.promise);
+  late.resolve(new Response(new ReadableStream({ cancel })));
+  await dropped.promise;
+  await new Promise(setImmediate);
+  expect(lines).toEqual([]);
 });

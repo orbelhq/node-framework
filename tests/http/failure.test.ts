@@ -51,7 +51,14 @@ test('an internal error is logged, and hidden from the client', async () => {
     status: 500,
     instance: 'urn:orbel:request:abc',
   });
-  expect(JSON.parse(log)).toMatchObject({ level: 'error', method: 'GET', path: '/v1/users', request_id: 'abc' });
+  expect(JSON.parse(log)).toMatchObject({
+    level: 'error',
+    message: 'internal error',
+    status: 500,
+    method: 'GET',
+    path: '/v1/users',
+    request_id: 'abc',
+  });
   expect([log.includes('password of the database'), log.includes('secret')]).toEqual([true, false]);
 });
 
@@ -66,7 +73,7 @@ test('the cause of a 503 is logged, and its detail is answered', async () => {
   const { body, log } = await answer(new Problem(503, 'Later.', { cause: new Error('queue down') }));
 
   expect(body).toMatchObject({ status: 503, detail: 'Later.' });
-  expect(log).toContain('queue down');
+  expect(JSON.parse(log)).toMatchObject({ message: 'outage', status: 503, error: { message: 'queue down' } });
 });
 
 test.each([
@@ -105,5 +112,5 @@ test('a failure after the client left is a line for debug, unless the code is wr
 
   expect(statuses).toEqual([499, 500, 500]);
   expect(lines.map((line) => (JSON.parse(line) as { level: string }).level)).toEqual(['debug', 'error', 'error']);
-  expect(lines[0]).toContain('request cancelled');
+  expect(JSON.parse(String(lines[0]))).toMatchObject({ message: 'request cancelled', status: 499 });
 });

@@ -1,7 +1,7 @@
 import { docsPage, docsScript } from '../docs/index.ts';
 import type { Exchange } from '../routing/index.ts';
 import type { App } from './app.ts';
-import { healthy, readiness } from './probes.ts';
+import { healthy, readiness, Readiness } from './probes.ts';
 import { uncached } from './reply.ts';
 
 /** What the framework answers itself, before the middlewares. */
@@ -19,9 +19,11 @@ function debugEntryPoints(app: App): readonly (readonly [path: string, read: Ent
 
 /** The entry points of an application, by path: its probes, and its documents in debug only. */
 export function entryPointsOf(app: App): ReadonlyMap<string, EntryPoint> {
+  const ready = new Readiness(() => app.open());
+
   return new Map([
     ['/health', healthy],
-    ['/ready', (exchange: Exchange) => readiness(app.config, exchange, () => app.open())],
+    ['/ready', (exchange: Exchange) => readiness(app.config, exchange, () => ready.check())],
     ...(app.config.debug ? debugEntryPoints(app) : []),
   ]);
 }

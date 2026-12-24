@@ -18,10 +18,11 @@ function message(line: string, headers: IncomingMessage['headers'], body = ''): 
 
 test('a message is a request with its headers and its body', async () => {
   const headers = { host: 'api.example.com:8000', 'content-length': '7', 'x-a': 'b', 'set-cookie': ['a', 'b'] };
-  const request = toRequest(message('POST /v1/users?a=1', headers, '{"a":1}'), signal);
+  const request = toRequest(message('POST /v1/users?a=1', headers, '{"a":1}'), { id: 'r-1', signal });
 
   expect([request.method, request.url]).toEqual(['POST', 'http://api.example.com:8000/v1/users?a=1']);
   expect([request.headers.get('x-a'), await request.text()]).toEqual(['b', '{"a":1}']);
+  expect(request.headers.get('X-Request-Id')).toBe('r-1');
 });
 
 test.each([
@@ -34,7 +35,7 @@ test.each([
 });
 
 test('a GET has no body, and HTTP/1.0 no host', () => {
-  const { url, body } = toRequest(message('GET //other.example/a', {}), signal);
+  const { url, body } = toRequest(message('GET //other.example/a', {}), { id: 'r-1', signal });
 
   expect([url, body]).toEqual(['http://localhost//other.example/a', null]);
 });
@@ -46,6 +47,8 @@ test.each([
   ['a port that does not exist', message('GET /a', { host: 'x:99999' }), 400],
   ['a URL with a user', message('GET http://user@x/a', { host: 'x' }), 400],
   ['a URL without a host', message('GET http:///a', { host: 'x' }), 400],
+  ['a fragment', message('GET /v1/items#/public', { host: 'x' }), 400],
+  ['a URL with a fragment', message('GET http://x/health?a#b', { host: 'x' }), 400],
   ['TRACE', message('TRACE /a', { host: 'x' }), 501],
 ])('%s is malformed', (_case, sent, status) => {
   expect(malformed(sent)?.status).toBe(status);
@@ -58,7 +61,7 @@ test.each([
 ])('%s asks for its own host', (line, url) => {
   const sent = message(line, { host: 'other.example' });
 
-  const request = toRequest(sent, signal);
+  const request = toRequest(sent, { id: 'r-1', signal });
 
   expect([malformed(sent), request.url]).toEqual([undefined, url]);
   expect(request.headers.get('host')).toStartWith('api.example.com');
@@ -95,6 +98,9 @@ test.each(['/v1/files/../users', '/v1/files/%2e%2E/users', '/v1/./users', '/v1\\
   },
 );
 
-test.each(['/v1/files/a..b', '/v1/files/...', '/v1/files/%5c', '/v1/files?path=/../a'])('%s is a path', (path) => {
-  expect(malformed(message(`GET ${path}`, { host: 'x' }))).toBeUndefined();
-});
+test.each(['/v1/files/a..b', '/v1/files/...', '/v1/files/%5c', '/v1/files/%23b', '/v1/files?path=/../a'])(
+  '%s is a path',
+  (path) => {
+    expect(malformed(message(`GET ${path}`, { host: 'x' }))).toBeUndefined();
+  },
+);

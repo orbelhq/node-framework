@@ -2,6 +2,20 @@
 
 Each version that requires a change in your code has a section here, newest first. `CHANGELOG.md` lists everything else.
 
+## From 1.3 to 1.4
+
+Nothing to change in the code. Look at these:
+
+- The log says `outage` for a `503` and the other answers of a service that does not work, and keeps `internal error` for
+  the `500`: an alert on `internal error` no longer sees a database that is down.
+- The log leaves out the message of a database that may hold a value of a client. Its code is
+  there, with the table, the column and the constraint that PostgreSQL gives. Your own logger gets such an
+  error rebuilt without that message, when it is a field of the record and not inside another one. `app.config.logger` is
+  thus no longer the object that you gave, but one that writes to it.
+- `run` and `orbel cache prune` now delete the expired rows of the table `sessions`. The first time may last a few minutes
+  on a table that never was: the API goes on meanwhile.
+- `/ready` answers `503` when a check of `app.checks` takes more than 5 seconds.
+
 ## From 1.2 to 1.3
 
 Nothing to change in most projects. Look at these:

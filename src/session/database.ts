@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import type { SessionStore } from '../cache/index.ts';
-import type { Database } from '../database/index.ts';
+import { type Database, deleteExpiredRows } from '../database/index.ts';
 
 // Kysely takes a type here, and no interface.
 type Row = Readonly<{
@@ -30,13 +30,14 @@ function now(): number {
  * CREATE INDEX sessions_expires_at ON sessions (expires_at);
  * ```
  *
- * An expired session opens nothing, but its row stays until `deleteExpired`.
+ * An expired session opens nothing. Its row leaves with `app.prune`, every hour, when this is the database of the API.
  */
 export class DatabaseSessions implements SessionStore {
   readonly #database: Database;
 
   constructor(database: Database) {
     this.#database = database;
+    database.expires('sessions');
   }
 
   get #queries() {
@@ -70,8 +71,8 @@ export class DatabaseSessions implements SessionStore {
     return numDeletedRows > 0n;
   }
 
-  /** Deletes the rows of the sessions whose time is over: do it now and then, on one machine or on each. */
+  /** Deletes the rows of the sessions whose time is over: `app.prune` does it for the database of the API. */
   async deleteExpired(): Promise<void> {
-    await this.#queries.deleteFrom('sessions').where('expires_at', '<=', now()).execute();
+    await deleteExpiredRows(this.#database.queries, 'sessions');
   }
 }

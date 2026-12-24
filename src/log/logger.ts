@@ -1,3 +1,5 @@
+import { describeError, withoutValues } from './errors.ts';
+
 /** The levels of the log, from the most detailed. */
 export const levels = ['debug', 'info', 'warn', 'error'] as const;
 
@@ -9,7 +11,7 @@ export type LogFields = Readonly<Record<string, unknown>>;
 
 // JSON.stringify shows nothing of an error.
 function describe(value: unknown): unknown {
-  return value instanceof Error ? { name: value.name, message: value.message, stack: value.stack } : value;
+  return value instanceof Error ? describeError(value) : value;
 }
 
 type Write = (message: string, fields?: LogFields) => void;
@@ -66,3 +68,26 @@ class JsonLogger implements Logger {
  * says otherwise.
  */
 export const Logger: new (level: Level, write?: (line: string) => unknown) => Logger = JsonLogger;
+
+function safeFields(fields: LogFields): LogFields {
+  return Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, withoutValues(value)]));
+}
+
+function safely(logger: Logger, level: Level): Write {
+  return (message, fields) => {
+    logger[level](message, ...(fields === undefined ? [] : [safeFields(fields)]));
+  };
+}
+
+/**
+ * The same log, whose fields are never an error that holds the value that a database refused, whatever the logger of
+ * the project writes. Only `Logger` looks for the errors that are inside another field.
+ */
+export function safeLogger(logger: Logger): Logger {
+  return {
+    debug: safely(logger, 'debug'),
+    info: safely(logger, 'info'),
+    warn: safely(logger, 'warn'),
+    error: safely(logger, 'error'),
+  };
+}

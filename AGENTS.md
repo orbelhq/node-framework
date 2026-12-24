@@ -105,7 +105,7 @@ says where each one keeps each concept.
   | Module              | Holds                                                                                          |
   | ------------------- | ---------------------------------------------------------------------------------------------- |
   | `domain`            | The refusals of a business rule, that name no status                                           |
-  | `problem`           | The errors that a client may read (RFC 9457)                                                   |
+  | `problem`           | The errors that a client may read (RFC 9457), and the wait that ends in one                    |
   | `headers`           | The headers set on a response, the tags of its encodings                                       |
   | `log`               | The lines of the log, in JSON, and their levels                                                |
   | `filesystem`        | The files that only the user of the process reads, written whole, and those that clients send  |

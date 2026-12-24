@@ -5,6 +5,32 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-24
+
+### Added
+
+- `new DatabaseCounter(app.database, 'sign-in')` counts the requests of a `throttle` in the database, for the instances
+  that share it. Its table is one of your migrations.
+
+### Changed
+
+- The line of the log of a failed answer has its `status` and the causes of its error, and says `outage`, no longer
+  `internal error`, for a `503`. [UPGRADE.md](UPGRADE.md#from-13-to-14) says what to look at.
+- The lines `response cut` have the id, the method and the path of their request, and a client that left before its answer
+  no longer writes one.
+
+### Security
+
+- The log never holds the value that a database refused, such as the address of a duplicate account.
+- The probes that reach `/ready` together share one check of the database, bounded to 5 seconds: a flood of them made as
+  many queries.
+- A path with a `#`, that a proxy could read whole and the API cut, answers `400`.
+
+### Fixed
+
+- The expired sessions of `DatabaseSessions` leave with `app.prune`, every hour, and with `orbel cache prune`: their table
+  grew without end. They leave 1,000 at a time, as the keys of the idempotent routes do.
+
 ## [1.3.1] - 2026-12-24
 
 ### Security

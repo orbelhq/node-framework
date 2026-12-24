@@ -16,7 +16,8 @@ query, the body and the session give its handler their types.
 node:http → createListener (foundation/listener.ts, foundation/request.ts): a Request, the hosts of APP_HOSTS (421)
   → App.fetch (http/app.ts): X-Request-Id, one line of log at the debug level, gzip (http/compress.ts), default headers
                              (http/headers.ts): Cache-Control, nosniff, CSP, Referrer-Policy, Vary
-  1. GET /health, GET /ready        → 200, or 503 while the database does not answer (http/probes.ts)
+  1. GET /health, GET /ready        → 200, or 503 while the database does not answer, in one check that the probes share
+                                      (http/probes.ts)
      GET /openapi.json, GET /docs   → the document and its page, in debug only (routing/openapi.ts, docs/); the entry points are one
                                       table by path (http/entry.ts), and another method gets a 405 at step 4, unless a
                                       route of the project takes it
@@ -41,7 +42,8 @@ node:http → createListener (foundation/listener.ts, foundation/request.ts): a 
                                       (http/etag.ts), with the headers of the 200 that a cache keeps
 Any error (http/failure.ts)         → application/problem+json: a Problem as it says, an error of app.problems
                                       (http/problems.ts), a refusal of domain by its kind (409,
-                                      404, 422), a database that is busy or down 503, any other one a logged 500. Its
+                                      404, 422), a database that is busy or down 503, any other one a logged 500; the log
+                                      never holds the value that a database refused (log/errors.ts). Its
                                       instance is the id of the request; once the client left, a failure is a line of debug
 ```
 
@@ -92,7 +94,7 @@ The table of AGENTS.md lists the folders of `src/` and what each one holds. A fo
 - **A database**: a `DatabaseDriver` of `database/driver.ts`, given to the `App`.
 - **A store of sessions**: a `SessionStore`, given to `app.sessionStore`; `DatabaseSessions` is one.
 - **A log**: a `Logger`, given as `logger` in the settings; `new Logger('info')` writes JSON.
-- **A counter of requests**: a `RateCounter`, given to `throttle`, that several machines share.
+- **A counter of requests**: a `RateCounter`, given to `throttle`, that several machines share; `DatabaseCounter` is one.
 - **A middleware**: `(exchange, next) => Response`, given to `app.use`, to a group or to a route. To refuse a request, throw
   a `Problem`.
 - **A command**: a line of a list of `console/`, with its tests. Its run returns a value and a text, and never prints.

@@ -55,5 +55,16 @@ test('the project gives the logger that it already uses', async () => {
 
   await app.fetch(new Request('http://localhost/ready'));
 
-  expect(records).toEqual(['internal error', 'request']);
+  expect(records).toEqual(['outage', 'request']);
+});
+
+test('the probes that reach /ready together make one check', async () => {
+  let checks = 0;
+  const app = new App(testConfig()).checks(async () => {
+    checks += 1;
+    await Promise.resolve();
+  });
+  const answers = await Promise.all(Array.from({ length: 50 }, () => client(app).get('/ready')));
+
+  expect([new Set(answers.map(({ status }) => status)), checks]).toEqual([new Set([200]), 1]);
 });

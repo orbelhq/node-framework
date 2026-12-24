@@ -4,6 +4,7 @@ import { Kysely, sql } from 'kysely';
 
 import type { DatabaseTimeouts } from '../config/index.ts';
 import { type Connection, type DatabaseDriver, type Insertion, type Queries, upsertOnConflict } from './driver.ts';
+import { deleteExpiredRows } from './expired.ts';
 import { applyMigrations, type Migration, migrationsFolder, readMigrations, type Target } from './migrations.ts';
 import { sqlite } from './sqlite.ts';
 
@@ -48,6 +49,7 @@ export class Database {
   readonly #url: string;
   readonly #connection: Connection;
   readonly #queries: Queries;
+  readonly #expiring = new Set<string>();
   // Followed by each `await` of the work: a table that was made before the transaction then writes in it.
   readonly #transaction = new AsyncLocalStorage<Queries>();
 
@@ -87,6 +89,21 @@ export class Database {
     const { upsert = upsertOnConflict } = this.driver;
 
     return upsert(insertion, update);
+  }
+
+  /**
+   * Has `deleteExpired` delete the rows of a table whose time is over: its `id` names a row, and its `expires_at` is in
+   * seconds since 1970.
+   */
+  expires(table: string): void {
+    this.#expiring.add(table);
+  }
+
+  /** Deletes the rows whose time is over, in the tables that `expires` names. */
+  async deleteExpired(): Promise<void> {
+    for (const table of this.#expiring) {
+      await deleteExpiredRows(this.queries, table);
+    }
   }
 
   /** Throws when the database does not answer. */
