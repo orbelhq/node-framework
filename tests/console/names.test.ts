@@ -38,7 +38,7 @@ test.each([
   '../Product',
   'URL',
   'Été',
-  `A${'b'.repeat(32)}`,
+  `A${'b'.repeat(24)}`,
   'ProductLineOfTheOldNorthernStore',
 ])('%j is refused', (model) => {
   const call = (): unknown => namesOf(model);

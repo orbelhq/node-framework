@@ -1,11 +1,11 @@
 /** The files of a resource, by path from the root of the project: `{{model}}` stands for its name. */
 export const resourceTemplates: Readonly<Record<string, string>> = {
-  'src/{{path}}/routes.ts': `import { type App, pageOf, route, type RouteList } from '@orbel/framework';
+  'src/{{path}}/{{file}}.routes.ts': `import { type App, pageOf, route, type RouteList } from '@orbel/framework';
 
-import { {{model}}Controller } from './controller.ts';
-import { Create{{model}}Params, List{{models}}Params, Update{{model}}Params } from './params.ts';
-import { {{model}}Response } from './response.ts';
-import { {{model}}Service } from './service.ts';
+import { {{model}}Controller } from './{{file}}.controller.ts';
+import { Create{{model}}Params, List{{models}}Params, Update{{model}}Params } from './{{file}}.params.ts';
+import { {{model}}Response } from './{{file}}.response.ts';
+import { {{model}}Service } from './{{file}}.service.ts';
 
 /** The routes of the {{many}}: \`bootstrap/routes.ts\` lists them in a version. */
 export function {{variable}}Routes(app: App): RouteList {
@@ -36,7 +36,7 @@ export function {{variable}}Routes(app: App): RouteList {
   ];
 }
 `,
-  'src/{{path}}/controller.ts': `import {
+  'src/{{path}}/{{file}}.controller.ts': `import {
   type ById,
   type Context,
   type Created,
@@ -45,9 +45,9 @@ export function {{variable}}Routes(app: App): RouteList {
 } from '@orbel/framework';
 import type { Page, PageRequest } from '@orbel/framework/data';
 
-import type { Create{{model}}Params, List{{models}}Params, Update{{model}}Params } from './params.ts';
-import { {{model}}Response } from './response.ts';
-import type { {{model}}Service } from './service.ts';
+import type { Create{{model}}Params, List{{models}}Params, Update{{model}}Params } from './{{file}}.params.ts';
+import { {{model}}Response } from './{{file}}.response.ts';
+import type { {{model}}Service } from './{{file}}.service.ts';
 import type { {{model}} } from './{{file}}.ts';
 
 /** Answers the routes of the {{many}}. An unknown id answers 404 by itself. */
@@ -85,7 +85,7 @@ export class {{model}}Controller {
     this.#service.delete(params.id, precondition.on({{model}}Response));
 }
 `,
-  'src/{{path}}/params.ts': `import { z } from 'zod';
+  'src/{{path}}/{{file}}.params.ts': `import { z } from 'zod';
 
 /** What a request that creates {{one}} must give. */
 export const Create{{model}}Params = z.object({
@@ -104,7 +104,7 @@ export type Create{{model}}Params = z.infer<typeof Create{{model}}Params>;
 export type Update{{model}}Params = z.infer<typeof Update{{model}}Params>;
 export type List{{models}}Params = z.infer<typeof List{{models}}Params>;
 `,
-  'src/{{path}}/response.ts': `import { z } from 'zod';
+  'src/{{path}}/{{file}}.response.ts': `import { z } from 'zod';
 
 /** The JSON of {{one}}. A stored field that is not listed here is never sent. */
 export const {{model}}Response = z.object({
@@ -112,7 +112,7 @@ export const {{model}}Response = z.object({
 {{outputs}}
 });
 `,
-  'src/{{path}}/service.ts': `import type {
+  'src/{{path}}/{{file}}.service.ts': `import type {
   Check,
   Page,
   PageRequest,
@@ -120,7 +120,7 @@ export const {{model}}Response = z.object({
   Table,
 } from '@orbel/framework/data';
 
-import type { Create{{model}}Params, List{{models}}Params, Update{{model}}Params } from './params.ts';
+import type { Create{{model}}Params, List{{models}}Params, Update{{model}}Params } from './{{file}}.params.ts';
 import { {{model}} } from './{{file}}.ts';
 
 /**
@@ -159,7 +159,10 @@ export class {{model}}Service {
 `,
   'src/{{path}}/{{file}}.ts': `import { z } from 'zod';
 
-/** What is stored of {{one}}. The API shows it as a \`{{model}}Response\`, its public contract. */
+/**
+ * What is stored of {{one}}.
+ * The API shows it as a \`{{model}}Response\`, its public contract.
+ */
 export const {{model}} = z.object({
   id: z.int(),
 {{outputs}}

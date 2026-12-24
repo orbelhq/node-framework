@@ -31,7 +31,10 @@ const toolConfigs = [
 ];
 const ownConfigs = ['eslint.config.ts', 'tsconfig.json', '.prettierrc.json'];
 const vagueName = /(^|[/._-])(data|items?|temp|tmp|helpers?|managers?|utils?|foo|bar|baz)([/._-]|$)/i;
-const domainFile = /^src\/[a-z][a-z0-9-]*\/((domain|application|infrastructure|http)\/)?[a-z][a-z0-9-]*\.ts$/;
+const domainFolder = /^src\/[a-z][a-z0-9-]*(\/(domain|application|infrastructure|http))?$/;
+// The name of a role may follow that of the model: user.service.ts.
+const domainFile = /^[a-z][a-z0-9-]*(\.(routes|controller|params|response|service|module))?\.ts$/;
+const moduleFile = /^([^.]+\.)?module\.ts$/;
 const layerFile = /^(src\/[^/]+\/)(domain|application|infrastructure|http)\//;
 const sourceFile = /^(src|bootstrap|database\/seeds)\/.*\.ts$/;
 
@@ -84,7 +87,9 @@ const vagueNames: Rule = ({ paths }) => ({
 
 const layout: Rule = ({ paths }) => ({
   message: 'A domain is a folder of src/: a file per role, or the layers domain, application, infrastructure and http.',
-  found: paths.filter((path) => /^src\/.+\//.test(path) && !domainFile.test(path)),
+  found: paths.filter(
+    (path) => /^src\/.+\//.test(path) && !(domainFolder.test(dirname(path)) && domainFile.test(basename(path))),
+  ),
 });
 
 // A domain in layers holds its module beside them, and no file of a flat one.
@@ -93,7 +98,7 @@ const mixedDomains: Rule = ({ paths }) => {
 
   return {
     message: 'A domain is flat or in layers, not both: put these files in a layer.',
-    found: paths.filter((path) => layered.has(`${dirname(path)}/`) && basename(path) !== 'module.ts'),
+    found: paths.filter((path) => layered.has(`${dirname(path)}/`) && !moduleFile.test(basename(path))),
   };
 };
 

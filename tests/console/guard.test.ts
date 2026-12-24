@@ -27,6 +27,21 @@ test('a project in order passes', () => {
   expect(guard(projectWith(clean))).toEqual({ code: 0, output: '' });
 });
 
+test('a file of a role has its name alone, or after that of the model', () => {
+  const named = {
+    ...clean,
+    'bootstrap/routes.ts':
+      "import { users } from '../src/users/user.routes.ts';\nimport { orders } from '../src/orders/order.module.ts';",
+    'src/users/user.routes.ts': "import { users } from './user.service.ts';\nimport { show } from './routes.ts';",
+    'src/users/user.service.ts': '',
+    'src/orders/order.module.ts':
+      "import { orders } from './http/order.routes.ts';\nimport { old } from './module.ts';",
+    'src/orders/http/order.routes.ts': '',
+  };
+
+  expect(guard(projectWith(named))).toEqual({ code: 0, output: '' });
+});
+
 test.each([
   ['src/users/service.ts', written('// eslint', '-disable-next-line'), 'A directive quiets a check'],
   ['src/users/service.ts', written('/* es', 'lint complexity: 0 */'), 'A directive quiets a check'],
@@ -48,8 +63,11 @@ test.each([
   ['.prettierignore', 'One configuration of each tool'],
   ['database/helpers.sql', 'A file or folder has a vague name'],
   ['src/users/http/v1/routes.ts', 'A domain is a folder of src/'],
+  ['src/users/user.handler.ts', 'A domain is a folder of src/'],
+  ['src/users/UserService.ts', 'A domain is a folder of src/'],
   ['src/users/Notes.md', 'A domain is a folder of src/'],
   ['src/orders/service.ts', 'A domain is flat or in layers'],
+  ['src/orders/order.service.ts', 'A domain is flat or in layers'],
   ['bootstrap/routes.test.ts', 'Every test is in tests/'],
   ['src/users/response.ts', 'Nothing imports these files'],
   ['database/seeds/users.ts', 'Nothing imports these files'],

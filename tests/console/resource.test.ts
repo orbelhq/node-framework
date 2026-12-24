@@ -25,7 +25,7 @@ export function api(config: Config): App {
 `;
 
 test('the params and the model hold the fields', () => {
-  const params = String(files.get(`${folder}/params.ts`));
+  const params = String(files.get(`${folder}/product-line.params.ts`));
 
   expect(params).toStartWith("import { z } from 'zod';");
   expect(params).toContain(
@@ -38,11 +38,11 @@ test('the params and the model hold the fields', () => {
 
 test('a domain is a flat folder, with a file for each role and one test of its routes', () => {
   expect([...files.keys()]).toEqual([
-    `${folder}/routes.ts`,
-    `${folder}/controller.ts`,
-    `${folder}/params.ts`,
-    `${folder}/response.ts`,
-    `${folder}/service.ts`,
+    `${folder}/product-line.routes.ts`,
+    `${folder}/product-line.controller.ts`,
+    `${folder}/product-line.params.ts`,
+    `${folder}/product-line.response.ts`,
+    `${folder}/product-line.service.ts`,
     `${folder}/product-line.ts`,
     'tests/feature/product-lines.test.ts',
   ]);
@@ -68,13 +68,17 @@ test('every name is filled in, in every file', () => {
   expect(written).toContain("'/product-lines/{id:int}'");
 });
 
+const imported = "import { productLinesRoutes } from '../src/product-lines/product-line.routes.ts';\n";
+
 test('a resource is imported after the others, and listed after them in its version', () => {
   const written = api
-    .replace("users/routes.ts';\n", "$&import { productLinesRoutes } from '../src/product-lines/routes.ts';\n")
+    .replace("users/routes.ts';\n", `$&${imported}`)
     .replace('[usersRoutes]', '[usersRoutes\n, productLinesRoutes]');
 
   expect(register(api, resource)).toBe(written);
-  expect(files.get(`${folder}/routes.ts`)).toContain('export function productLinesRoutes(app: App): RouteList');
+  expect(String(files.get(`${folder}/product-line.routes.ts`))).toContain(
+    'function productLinesRoutes(app: App): RouteList',
+  );
 });
 
 test('a resource of a version that the API does not have adds the version', () => {
@@ -83,4 +87,13 @@ test('a resource of a version that the API does not have adds the version', () =
   expect(written).toContain('const v1 = [usersRoutes];\n');
   expect(written).toContain('const v2 = [productLinesRoutes];\n');
   expect(written).toContain('new App(config).version(1, ...v1)\n    .version(2, ...v2).seeds(');
+});
+
+test('the longest name is imported within the 120 characters of a line, which Prettier does not break', () => {
+  const longest = { ...resource, names: namesOf(`A${'b'.repeat(22)}x`) };
+  const widths = register(api, longest)
+    .split('\n')
+    .map((line) => line.length);
+
+  expect(Math.max(...widths)).toBe(120);
 });

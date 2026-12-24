@@ -76,6 +76,6 @@ export function register(source: string, { names, version }: Resource): string {
 
   return listed.replace(
     /^(?:.*^import [^;]*;\n)?/ms,
-    (imports) => `${imports}import { ${routes} } from '../src/${names.path}/routes.ts';\n`,
+    (imports) => `${imports}import { ${routes} } from '../src/${names.path}/${names.file}.routes.ts';\n`,
   );
 }

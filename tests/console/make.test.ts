@@ -42,7 +42,7 @@ test('a resource is written, formatted and served by version 1', async () => {
   expect([code, said.split('\n').length]).toEqual([0, 10]);
   expect(said).toEndWith('npx orbel migrate');
   expect(readFileSync(join(root, 'bootstrap/routes.ts'), 'utf8')).toContain('const v1 = [a, productsRoutes];');
-  expect(readFileSync(join(root, 'src/products/routes.ts'), 'utf8')).toContain('.get("/products")');
+  expect(readFileSync(join(root, 'src/products/product.routes.ts'), 'utf8')).toContain('.get("/products")');
   expect(readFileSync(join(root, 'database/migrations/0001_create_products.sql'), 'utf8')).toContain(
     'CREATE TABLE products (',
   );
@@ -60,10 +60,10 @@ test('a domain that exists is never written again', async () => {
   const root = projectWith(version);
 
   await runIn(root, words);
-  writeFileSync(join(root, 'src/products/routes.ts'), 'mine');
+  writeFileSync(join(root, 'src/products/product.routes.ts'), 'mine');
 
   expect(await runIn(root, words)).toEqual([1, 'src/products exists already: nothing was written.']);
-  expect(readFileSync(join(root, 'src/products/routes.ts'), 'utf8')).toBe('mine');
+  expect(readFileSync(join(root, 'src/products/product.routes.ts'), 'utf8')).toBe('mine');
 });
 
 test('nothing is written for an API whose versions are written in another way', async () => {
