@@ -1,3 +1,4 @@
+import { sql } from 'kysely';
 import { expect, test } from 'bun:test';
 
 import { Database } from '../../src/database/database.ts';
@@ -34,6 +35,36 @@ test('the migrations use the connections for scripts of a driver that has them, 
   const scripted = new Database('other://shop', [{ ...inMemory, openForScripts }]);
 
   expect([await database.migrate('none'), await scripted.migrate('none'), opened]).toEqual([[], [], ['other://shop']]);
+});
+
+// Foreign keys that make a cycle, a view, a virtual table with its own tables, and a name to quote.
+const filled = `CREATE TABLE teams (id INTEGER PRIMARY KEY AUTOINCREMENT, lead_id INTEGER REFERENCES users (id));
+  CREATE TABLE users (id INTEGER PRIMARY KEY, team_id INTEGER REFERENCES teams (id));
+  INSERT INTO teams (id) VALUES (1); INSERT INTO users VALUES (1, 1); UPDATE teams SET lead_id = 1;
+  CREATE VIEW leads AS SELECT lead_id FROM teams; CREATE VIRTUAL TABLE pages USING fts5(body);
+  CREATE TABLE "a ""b""" (id INTEGER);`;
+
+test('erasing a database of SQLite leaves nothing, and its foreign keys on', async () => {
+  const connection = sqlite.open('sqlite::memory:');
+  const database = new Database('other://shop', [{ ...inMemory, open: () => connection }]);
+
+  await connection.runScript(database.queries, filled);
+  await database.erase();
+  await database.erase();
+
+  const { rows: left } = await sql`SELECT name FROM sqlite_master WHERE name <> 'sqlite_sequence'`.execute(
+    database.queries,
+  );
+  const { rows: keys } = await sql`PRAGMA foreign_keys`.execute(database.queries);
+
+  expect([left, keys]).toEqual([[], [{ foreign_keys: 1 }]]);
+});
+
+test('a driver without an eraser erases nothing', async () => {
+  const driver: DatabaseDriver = { ...inMemory };
+
+  Reflect.deleteProperty(driver, 'eraser');
+  await expect(new Database('other://shop', [driver]).erase()).rejects.toThrow('The driver of sqlite has no eraser');
 });
 
 test('an error that has a code and no message is said by its code', async () => {

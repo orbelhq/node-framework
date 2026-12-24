@@ -11,7 +11,11 @@ const file = 'database/migrations/0001_create_posts.sql';
 
 /** Runs a command in the project of a folder, and gives its text. */
 async function textOf(root: string, name: string, ...words: readonly string[]): Promise<string | undefined> {
-  const build = (): App => new App(testConfig({ databaseUrl: `sqlite:${root}/database.sqlite` }));
+  return textIn('local', root, [name, ...words]);
+}
+
+async function textIn(environment: string, root: string, [name, ...words]: string[]): Promise<string | undefined> {
+  const build = (): App => new App(testConfig({ databaseUrl: `sqlite:${root}/database.sqlite`, environment }));
   const command = migrateCommands.find((known) => known.name === name);
   const output = await command?.run({ root, input: process.stdin, build, options: {}, words, print: () => undefined });
 
@@ -38,6 +42,27 @@ test('a migration is applied once', async () => {
 
   expect(await textOf(root, 'migrate')).toBe('Applied: 0001_create_posts.sql');
   expect(await textOf(root, 'migrate status')).toMatch(/0001_create_posts\.sql {2}\d{4}-/);
+  expect(await textOf(root, 'migrate')).toBe('Nothing to migrate.');
+});
+
+test('db reset erases the rows, and applies the migrations again', async () => {
+  const root = newProject();
+
+  await textOf(root, 'make migration', 'create_posts');
+  writeFileSync(join(root, file), 'CREATE TABLE posts (id INTEGER PRIMARY KEY); INSERT INTO posts VALUES (7);');
+  await textOf(root, 'migrate');
+
+  expect(await textOf(root, 'db reset')).toBe('Erased the database.\nApplied: 0001_create_posts.sql');
+  expect(await textOf(root, 'db reset')).toBe('Erased the database.\nApplied: 0001_create_posts.sql');
+});
+
+test.each(['production', 'staging', 'Local'])('db reset is refused in %s', async (environment) => {
+  const root = newProject();
+
+  await textOf(root, 'make migration', 'create_posts');
+  await textOf(root, 'migrate');
+
+  await expect(textIn(environment, root, ['db reset'])).rejects.toThrow(`testing only, not "${environment}"`);
   expect(await textOf(root, 'migrate')).toBe('Nothing to migrate.');
 });
 

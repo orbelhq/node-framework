@@ -51,6 +51,11 @@ export interface DatabaseDriver {
    * none: its first write gives a transaction the whole file.
    */
   readonly migrationLock?: { readonly take: string; readonly release: string };
+  /**
+   * The query whose only row holds, as `script`, the statements that drop all that the open database holds.
+   * `orbel db reset` and the tests on a server need it.
+   */
+  readonly eraser?: string;
   /** Whether each CREATE, ALTER or DROP stays when its transaction fails. */
   readonly keepsSchemaChanges: boolean;
   /** Whether a constraint refused a write: a value that must be unique, or a foreign key. */
