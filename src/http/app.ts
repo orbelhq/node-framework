@@ -17,6 +17,7 @@ import {
 import { Sessions } from '../session/index.ts';
 import { type Seed, Seeder, Storage } from '../data/index.ts';
 import type { JsonSchema } from '../validation/index.ts';
+import { limitBody } from './body.ts';
 import { chain, Link } from './chain.ts';
 import { compress } from './compress.ts';
 import { Dispatcher } from './dispatcher.ts';
@@ -64,7 +65,10 @@ export class App {
   /** Builds an API with its settings, and the drivers of the databases it uses besides SQLite. */
   constructor(config: Config, drivers: readonly DatabaseDriver[] = []) {
     this.config = config;
-    this.database = new Database(config.databaseUrl, drivers, config.databaseMaxConnections);
+    this.database = new Database(config.databaseUrl, drivers, {
+      maxConnections: config.databaseMaxConnections,
+      timeouts: config.databaseTimeouts,
+    });
     this.storage = new Storage(this.database);
     this.#keys = new IdempotencyKeys(this.database, config.idempotencyLifetime, config.logger);
     this.cache = new Cache(config.cachePath);
@@ -212,12 +216,14 @@ export class App {
     return openApiDocument({ title: this.config.name, version: this.config.version }, this.#routes);
   }
 
-  /** Answers a request, sent by the IP address `peer`. It never rejects: an error is a response too. */
+  /**
+   * Answers a request, sent by the IP address `peer`. It never rejects: an error is a response too. A server other than
+   * the one of `run` gives no more bytes of a body than its `Content-Length` says.
+   */
   async fetch(request: Request, peer = '127.0.0.1'): Promise<Response> {
     const started = performance.now();
-    const exchange = receive(
-      request,
-      this.config.trustedProxies.clientAddress(peer, request.headers.get('X-Forwarded-For')),
+    const exchange = this.#limit(
+      receive(request, this.config.trustedProxies.clientAddress(peer, request.headers.get('X-Forwarded-For'))),
     );
     const response = await compress(request, await this.#receiver.answer(exchange));
 
@@ -228,6 +234,15 @@ export class App {
     });
 
     return request.method === 'HEAD' ? new Response(null, response) : response;
+  }
+
+  // Before the middlewares, as one of them may read the body.
+  #limit(exchange: Exchange): Exchange {
+    const { request, url } = exchange;
+
+    return request.body === null
+      ? exchange
+      : { ...exchange, request: limitBody(request, this.#dispatcher.largestBody(request, url)) };
   }
 
   // The entry points of the framework answer before the middlewares: a load balancer is never throttled.

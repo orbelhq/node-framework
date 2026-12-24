@@ -1,10 +1,14 @@
 import { PostgresDialect, type RawBuilder, sql } from 'kysely';
-import { Pool, types } from 'pg';
+import { Pool, type PoolConfig, types } from 'pg';
 
+import { databaseTimeouts } from '../config/index.ts';
 import {
   type Connection,
+  cutWhenSilent,
   type DatabaseDriver,
   lockForUpdate,
+  migrationLockTimeout,
+  type Outage,
   outagesOf,
   type RowId,
   upsertOnConflict,
@@ -17,9 +21,21 @@ const textTypes: ReadonlySet<number> = new Set([DATE, TIMESTAMP, TIMESTAMPTZ]);
 // restrict_violation, foreign_key_violation, unique_violation, exclusion_violation. A missing value is a bug instead.
 const conflicts: ReadonlySet<unknown> = new Set(['23001', '23503', '23505', '23P01']);
 
-// serialization_failure, deadlock_detected, lock_not_available, too_many_connections, cannot_connect_now; then the
-// server that stops.
-const outages = outagesOf(['40001', '40P01', '55P03', '53300', '57P03'], ['57P01', '57P02']);
+// serialization_failure, deadlock_detected, lock_not_available, too_many_connections, cannot_connect_now and the query
+// that took too long; then the server that stops, and the transaction that waited too long for its next query.
+const outages = outagesOf(['40001', '40P01', '55P03', '53300', '57P03', '57014'], ['57P01', '57P02', '25P03']);
+
+// What `pg` says without a code: no connection in time, then one that broke.
+const unspoken: readonly (readonly [Outage, RegExp])[] = [
+  ['busy', /^(timeout exceeded when trying to connect|Connection terminated due to connection timeout)/],
+  ['lost', /^(Connection terminated|Client has encountered a connection error)/],
+];
+
+function outageOf(error: unknown): Outage | undefined {
+  const { code, message = '' } = error as { readonly code?: unknown; readonly message?: string };
+
+  return code === undefined ? unspoken.find(([, shape]) => shape.test(message))?.[0] : outages.get(code);
+}
 
 function asText(value: string): string {
   return value;
@@ -29,20 +45,48 @@ function parserOf(type: Parameters<typeof types.getTypeParser>[0], format?: 'tex
   return textTypes.has(type) ? asText : types.getTypeParser(type, format);
 }
 
-// The pool replaces an idle connection that the server cut. Without a listener, that error would stop the process.
-function ignoreIdleConnection(): void {
+// The query that runs has the error too, and so does the next one. Without a listener, a connection that the server
+// cuts, idle or between two queries of a transaction, would stop the process. The pool replaces it.
+function ignoreCut(): void {
   return undefined;
 }
 
-function open(url: string, maxConnections = 10): Connection {
-  const pool = new Pool({ connectionString: url, max: maxConnections, types: { getTypeParser: parserOf } });
+function connect(settings: PoolConfig): Pool {
+  const pool = new Pool({ ...settings, keepAlive: true, types: { getTypeParser: parserOf } });
 
-  pool.on('error', ignoreIdleConnection);
+  pool.on('error', ignoreCut);
+  pool.on('connect', (client) => client.on('error', ignoreCut));
+
+  return pool;
+}
+
+function open(url: string, maxConnections = 10, timeouts = databaseTimeouts): Connection {
+  const pool = connect({
+    connectionString: url,
+    max: maxConnections,
+    connectionTimeoutMillis: timeouts.acquire * 1000,
+    statement_timeout: timeouts.query * 1000,
+    idle_in_transaction_session_timeout: timeouts.query * 1000,
+  });
+
+  pool.on('connect', ({ connection }) => {
+    cutWhenSilent(connection.stream, timeouts);
+  });
 
   return {
     dialect: new PostgresDialect({ pool }),
     runScript: async (transaction, script) => {
       await sql.raw(script).execute(transaction);
+    },
+  };
+}
+
+// A migration may last. But one that waits for a table makes every query on it wait behind: it gives up instead.
+function openForScripts(url: string): Connection {
+  return {
+    dialect: new PostgresDialect({ pool: connect({ connectionString: url, max: 1 }) }),
+    runScript: async (transaction, script) => {
+      await sql.raw(`SET LOCAL lock_timeout = '${String(migrationLockTimeout)}s';\n${script}`).execute(transaction);
     },
   };
 }
@@ -60,8 +104,9 @@ export const postgres: DatabaseDriver = {
   schemes: ['postgres', 'postgresql'],
   columns: { id: 'BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY', time: 'TIMESTAMPTZ', longText: 'TEXT', quote: '"' },
   open,
+  openForScripts,
   isConflict: (error) => conflicts.has((error as { readonly code?: unknown }).code),
-  outageOf: (error) => outages.get((error as { readonly code?: unknown }).code),
+  outageOf,
   migrationLock: {
     take: "SELECT pg_advisory_lock(hashtext('orbel.migrations'))",
     release: "SELECT pg_advisory_unlock(hashtext('orbel.migrations'))",

@@ -1,9 +1,11 @@
-export { Database } from './database.ts';
+export { Database, type DatabaseOptions } from './database.ts';
 export {
   type Connection,
+  cutWhenSilent,
   type DatabaseDriver,
   type Insertion,
   lockForUpdate,
+  migrationLockTimeout,
   type Outage,
   outagesOf,
   type Queries,

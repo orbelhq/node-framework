@@ -1,34 +1,143 @@
-import { CompiledQuery, MysqlDialect, sql } from 'kysely';
-import { createPool, type PoolOptions } from 'mysql2';
+import { CompiledQuery, MysqlDialect, type MysqlPool, sql } from 'kysely';
+import { createPool, type Pool, type PoolConnection, type PoolOptions } from 'mysql2';
 
-import { type Connection, type DatabaseDriver, lockForUpdate, outagesOf } from '../database/index.ts';
+import { type DatabaseTimeouts, databaseTimeouts } from '../config/index.ts';
+import {
+  type Connection,
+  cutWhenSilent,
+  type DatabaseDriver,
+  lockForUpdate,
+  migrationLockTimeout,
+  type Outage,
+  outagesOf,
+} from '../database/index.ts';
 
 // A duplicate entry, then the two sides of a foreign key. A missing value is a bug instead.
 const conflicts: ReadonlySet<unknown> = new Set([1062, 1451, 1452]);
 
-// Too many connections, a wait for a lock that lasts, a deadlock; then a connection that breaks or a server that stops.
+const noConnection = 'NO_CONNECTION_IN_TIME';
+
+// No connection in time, too many of them, a wait for a lock that lasts, a deadlock; then a connection that breaks or a
+// server that stops.
 const outages = outagesOf(
-  ['ER_CON_COUNT_ERROR', 'ER_LOCK_WAIT_TIMEOUT', 'ER_LOCK_DEADLOCK'],
+  [noConnection, 'ER_CON_COUNT_ERROR', 'ER_LOCK_WAIT_TIMEOUT', 'ER_LOCK_DEADLOCK', 'ER_QUERY_TIMEOUT'],
   ['PROTOCOL_CONNECTION_LOST', 'ER_SERVER_SHUTDOWN'],
 );
 
-type PoolSettings = Pick<PoolOptions, 'connectionLimit' | 'multipleStatements'>;
+// What mysql2 gives no code to: the query that took too long on MariaDB.
+const slowQuery = 1969;
 
-function connect(uri: string, settings: PoolSettings): Connection {
-  // A date is no moment, and a time without a zone is in UTC: both stay as they are written.
-  const pool = createPool({ uri, ...settings, dateStrings: true, supportBigNumbers: true });
+interface Failure {
+  readonly code?: unknown;
+  readonly errno?: unknown;
+  readonly fatal?: boolean;
+}
 
+// So has the query on a connection that broke before it, whose error is fatal.
+function outageWithoutCode({ errno, fatal }: Failure): Outage | undefined {
+  if (errno === slowQuery) {
+    return 'busy';
+  }
+
+  return fatal === true ? 'lost' : undefined;
+}
+
+function outageOf(error: unknown): Outage | undefined {
+  const failure = error as Failure;
+
+  return failure.code === undefined ? outageWithoutCode(failure) : outages.get(failure.code);
+}
+
+type Give = Parameters<MysqlPool['getConnection']>[0];
+
+/** A request that waits for a connection, until the pool gives one or the time is over. */
+class Waiting {
+  readonly #late: NodeJS.Timeout;
+  #give: Give | undefined;
+
+  constructor(give: Give, { acquire }: DatabaseTimeouts) {
+    this.#give = give;
+    this.#late = setTimeout(this.#refuse.bind(this), acquire * 1000);
+  }
+
+  end(error: unknown, connection: PoolConnection | undefined): void {
+    clearTimeout(this.#late);
+
+    if (this.#give === undefined) {
+      connection?.release();
+    } else {
+      this.#give(error, connection as Parameters<Give>[1]);
+    }
+  }
+
+  #refuse(): void {
+    const give = this.#give;
+
+    this.#give = undefined;
+    give?.(
+      Object.assign(new Error('No connection to the database was free in time.'), { code: noConnection }),
+      undefined as unknown as Parameters<Give>[1],
+    );
+  }
+}
+
+/** The connections of a pool, given in time: mysql2 waits for one without end. */
+function inTime(pool: Pool, timeouts: DatabaseTimeouts): MysqlPool {
+  return {
+    end: pool.end.bind(pool),
+    getConnection: (give) => {
+      const waiting = new Waiting(give, timeouts);
+
+      pool.getConnection(waiting.end.bind(waiting));
+    },
+  };
+}
+
+// MySQL and MariaDB name the time of a query their own way: each one skips the comment of the other.
+function sessionOf({ query }: DatabaseTimeouts): string {
+  const seconds = String(query);
+
+  return (
+    `SET time_zone = '+00:00', lock_wait_timeout = ${seconds}, innodb_lock_wait_timeout = ${seconds}` +
+    ` /*!50708 , max_execution_time = ${seconds}000 */ /*M!100100 , max_statement_time = ${seconds} */`
+  );
+}
+
+// A migration may last. But one that waits for a table makes every query on it wait behind: it gives up instead.
+const migrationSession =
+  `SET time_zone = '+00:00', lock_wait_timeout = ${String(migrationLockTimeout)}, ` +
+  `innodb_lock_wait_timeout = ${String(migrationLockTimeout)}`;
+
+function connect(pool: MysqlPool, session: string): Connection {
   return {
     dialect: new MysqlDialect({
       pool,
       onCreateConnection: async (connection) => {
-        await connection.executeQuery(CompiledQuery.raw("SET time_zone = '+00:00'"));
+        await connection.executeQuery(CompiledQuery.raw(session));
       },
     }),
     runScript: async (transaction, script) => {
       await sql.raw(script).execute(transaction);
     },
   };
+}
+
+// A date is no moment, and a time without a zone is in UTC: both stay as they are written.
+const plain: PoolOptions = { dateStrings: true, supportBigNumbers: true };
+
+// One statement at a time: a query built from a client by mistake never runs a second one.
+function open(uri: string, connectionLimit = 10, timeouts = databaseTimeouts): Connection {
+  const pool = createPool({ ...plain, uri, connectionLimit, connectTimeout: timeouts.acquire * 1000 });
+
+  pool.on('connection', (connection) => {
+    cutWhenSilent(Reflect.get(connection, 'stream'), timeouts);
+  });
+
+  return connect(inTime(pool, timeouts), sessionOf(timeouts));
+}
+
+function openForScripts(uri: string): Connection {
+  return connect(createPool({ ...plain, uri, multipleStatements: true }), migrationSession);
 }
 
 /**
@@ -39,11 +148,10 @@ export const mysql: DatabaseDriver = {
   name: 'mysql',
   schemes: ['mysql'],
   columns: { id: 'BIGINT AUTO_INCREMENT PRIMARY KEY', time: 'DATETIME(3)', longText: 'MEDIUMTEXT', quote: '`' },
-  // One statement at a time: a query built from a client by mistake never runs a second one.
-  open: (url, maxConnections = 10) => connect(url, { connectionLimit: maxConnections }),
-  openForScripts: (url) => connect(url, { multipleStatements: true }),
+  open,
+  openForScripts,
   isConflict: (error) => conflicts.has((error as { readonly errno?: unknown }).errno),
-  outageOf: (error) => outages.get((error as { readonly code?: unknown }).code),
+  outageOf,
   // The lock is of the whole server: its name holds the one of the database. It waits for a year at most, as MariaDB
   // refuses the -1 of MySQL, which waits without end.
   migrationLock: {

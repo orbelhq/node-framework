@@ -10,6 +10,8 @@ import { Stop } from './stop.ts';
 // A session that no client uses again stays on the disk until then.
 const pruneInterval = 3_600_000;
 
+const closeTimeout = 2000;
+
 // A slow client cannot hold a connection forever. Node.js looks at the late requests this often.
 function serverOptions({ readHeader, read, idle }: Timeouts): ServerOptions {
   return {
@@ -61,10 +63,25 @@ export function prune(app: App): void {
   });
 }
 
+// The connections of a database that answers close at once. One that is frozen would hold the process without end.
+async function close(app: App): Promise<void> {
+  const late = setTimeout(() => {
+    app.config.logger.warn('the database does not close its connections: the process stops without it');
+    process.exit(1);
+  }, closeTimeout);
+
+  try {
+    await app.close();
+  } finally {
+    clearTimeout(late);
+  }
+}
+
 /**
  * Serves the application until the process gets a SIGINT or a SIGTERM, then lets the requests in flight finish, for up
- * to `SHUTDOWN_TIMEOUT` seconds, and closes the application. An error that nobody caught is logged and stops the server
- * the same way, and the process then exits with the code 1: what the error left behind is not known.
+ * to `SHUTDOWN_TIMEOUT` seconds, and closes the application, for up to 2 seconds more. An error that nobody caught is
+ * logged and stops the server the same way, and the process then exits with the code 1: what the error left behind is
+ * not known.
  */
 export async function run(app: App): Promise<void> {
   const server = await listen(app);
@@ -80,6 +97,6 @@ export async function run(app: App): Promise<void> {
     process.exit(1);
   }
 
-  await app.close();
+  await close(app);
   stop.release();
 }

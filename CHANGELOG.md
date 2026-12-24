@@ -5,6 +5,29 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-24
+
+### Changed
+
+- A request waits 5 seconds for a connection to the database, `DATABASE_ACQUIRE_TIMEOUT`, and 30 for the answer of a query,
+  `DATABASE_TIMEOUT`, then answers `503`. SQLite has the first limit alone. [UPGRADE.md](UPGRADE.md#from-12-to-13) says what to look at.
+- SQLite runs in a thread of its own: a slow query makes the other queries wait, and no longer the whole process.
+
+### Security
+
+- The size of a body is limited whoever reads it: a middleware, or a handler that reads `request` itself, held in memory
+  whatever a client sent. `maxBody` sets the limit of the route, 128 KiB by default.
+- A connection to PostgreSQL that is cut inside a transaction no longer stops the process, and answers `503` on PostgreSQL,
+  MySQL and MariaDB.
+- A slow or frozen database no longer holds the requests, nor the stop of the server, without end.
+- Beyond 100,000 clients in a window, `throttle` counts the next ones in 4 MiB, and tells them apart up to a million or so:
+  they shared one limit, so that a flood of addresses had the new clients refused.
+
+### Fixed
+
+- `orbel migrate` gives up after 5 seconds behind the lock of a table, rather than queue the requests of the API behind it.
+- A database whose name or network is not reachable answers `503`, and no longer `500`.
+
 ## [1.2.1] - 2026-12-24
 
 ### Fixed

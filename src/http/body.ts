@@ -1,7 +1,7 @@
 import { Problem } from '../problem/index.ts';
 
-// The largest JSON body read, 128 KiB, unless the route takes another one.
-const largestJson = 128 << 10;
+/** The largest body read, 128 KiB of JSON or of anything else than a form, unless the route takes another one. */
+export const largestJson = 128 << 10;
 
 // The most arrays and objects inside one another.
 const mostLevels = 32;
@@ -39,9 +39,8 @@ function refuseCharset(request: Request): void {
   }
 }
 
-/** Gathers the chunks of a body up to a size, and refuses the one that goes beyond. */
-class BodyBuffer {
-  readonly #chunks: Uint8Array[] = [];
+/** Counts the bytes of a body, and refuses the chunk that goes beyond a size. */
+class ByteLimit {
   readonly #largest: number;
   #size = 0;
 
@@ -49,30 +48,51 @@ class BodyBuffer {
     this.#largest = largest;
   }
 
-  add(chunk: Uint8Array): void {
+  check(chunk: Uint8Array): Uint8Array {
     this.#size += chunk.byteLength;
 
     if (this.#size > this.#largest) {
       throw new Problem(413, `The request body is larger than ${String(this.#largest)} bytes.`);
     }
 
-    this.#chunks.push(chunk);
-  }
-
-  bytes(): Uint8Array<ArrayBuffer> {
-    return Buffer.concat(this.#chunks);
+    return chunk;
   }
 }
 
+// The server never gives more bytes than the Content-Length: a body that announces few needs no count.
+function isBounded({ body, headers }: Request, largest: number): boolean {
+  return body === null || Number(headers.get('Content-Length') ?? Infinity) <= largest;
+}
+
+/**
+ * The request, whose body fails with a `413` beyond a size, whoever reads it and however: a middleware, or a handler
+ * that checks the signature of its bytes.
+ */
+export function limitBody(request: Request, largest: number): Request {
+  if (isBounded(request, largest)) {
+    return request;
+  }
+
+  const limit = new ByteLimit(largest);
+  const counted = new TransformStream<Uint8Array, Uint8Array>({
+    transform: (chunk, controller) => {
+      controller.enqueue(limit.check(chunk));
+    },
+  });
+
+  return new Request(request, { body: request.body?.pipeThrough(counted), duplex: 'half' });
+}
+
 async function readBytes(request: Request, largest: number): Promise<Uint8Array<ArrayBuffer>> {
-  const buffer = new BodyBuffer(largest);
+  const limit = new ByteLimit(largest);
+  const read: Uint8Array[] = [];
   const chunks: AsyncIterable<Uint8Array> | Iterable<Uint8Array> = request.body ?? [];
 
   for await (const chunk of chunks) {
-    buffer.add(chunk);
+    read.push(limit.check(chunk));
   }
 
-  return buffer.bytes();
+  return Buffer.concat(read);
 }
 
 /** What `decode` makes of a body, read up to a size. Throws a `413` beyond, a `415`

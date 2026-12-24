@@ -1,4 +1,8 @@
+import { Socket } from 'node:net';
+
 import type { Dialect, InsertQueryBuilder, InsertResult, Kysely, RawBuilder } from 'kysely';
+
+import type { DatabaseTimeouts } from '../config/index.ts';
 
 /** The id of a row: the number that its table gives, or the text that its domain does, such as a UUID. */
 export type RowId = number | string;
@@ -19,12 +23,34 @@ export interface Connection {
 /** Why a database could not answer: it is `busy` or down, or its connection was `lost` before the answer. */
 export type Outage = 'busy' | 'lost';
 
+// No connection was made: nothing changed.
+const unreachable = ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH'];
+
 /** Sorts the codes of the errors of a driver by their outage. */
 export function outagesOf(busy: readonly unknown[], lost: readonly unknown[]): ReadonlyMap<unknown, Outage> {
   return new Map([
-    ...['ECONNREFUSED', 'ENOTFOUND', ...busy].map((code) => [code, 'busy'] as const),
+    ...[...unreachable, ...busy].map((code) => [code, 'busy'] as const),
     ...['ECONNRESET', 'EPIPE', 'ETIMEDOUT', ...lost].map((code) => [code, 'lost'] as const),
   ]);
+}
+
+/** How long a migration waits for a table that others use, in seconds, before it fails. */
+export const migrationLockTimeout = 5;
+
+// The server stops a query by itself first, and keeps its connection. What stays silent for longer is frozen, or is a
+// connection that nothing uses, which the pool replaces, or a write on MySQL, which has no limit of its own.
+const grace = 2;
+
+/**
+ * Cuts the connection of a stream that stays silent for longer than a query may take, so that the request does not wait
+ * for a frozen server or network. The socket has one timer, that costs nothing to a query.
+ */
+export function cutWhenSilent(stream: unknown, { query }: DatabaseTimeouts): void {
+  if (stream instanceof Socket) {
+    stream.setTimeout((query + grace) * 1000, () => {
+      stream.destroy(Object.assign(new Error('The database does not answer any more.'), { code: 'ETIMEDOUT' }));
+    });
+  }
 }
 
 /** What differs from a database to another. SQLite is included; the project gives the others that it uses. */
@@ -43,8 +69,11 @@ export interface DatabaseDriver {
     readonly longText: string;
     readonly quote: string;
   };
-  readonly open: (url: string, maxConnections?: number) => Connection;
-  /** Opens connections that run several statements at once, when those of `open` refuse to. */
+  readonly open: (url: string, maxConnections?: number, timeouts?: DatabaseTimeouts) => Connection;
+  /**
+   * Opens the connections of the migrations, when they differ from those of `open`: they run several statements at
+   * once, for as long as it takes, but do not wait long for a table that others use.
+   */
   readonly openForScripts?: (url: string) => Connection;
   /**
    * The statements that keep the migrations to one process at a time, on a database that has such a lock. SQLite needs

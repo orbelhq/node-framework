@@ -210,6 +210,20 @@ part of it, without a parameter to pass along.
 | `postgres://user:password@host:5432/name`     | Production: `npm install pg`, and `new App(config, [postgres])`  |
 | `mysql://user:password@host:3306/name`        | Production: `npm install mysql2`, and `new App(config, [mysql])` |
 
+A request waits up to `DATABASE_ACQUIRE_TIMEOUT` seconds for a connection, 5 by default, and `DATABASE_TIMEOUT` for the
+answer of a query, 30 by default, then answers `503`. A transaction that waits as long between two queries is cut too. A
+query goes on after its client left, until it ends or its time is over: keep `DATABASE_TIMEOUT` low on a public API.
+
+- MySQL limits the time of its `SELECT` alone. A write that lasts is answered `503` 2 seconds after the limit, and may be
+  stored after that: read what is stored before you send it again.
+- SQLite has the first limit alone: a query or a transaction holds its only connection for as long as it lasts.
+- PgBouncer refuses the two limits, that `pg` sends when it connects, unless its setting `ignore_startup_parameters` names
+  `statement_timeout` and `idle_in_transaction_session_timeout`. On one that you cannot set, end `DATABASE_URL` with
+  `?statement_timeout=&idle_in_transaction_session_timeout=`, which sends neither. Either way, give the limits to the role:
+  `ALTER ROLE shop SET statement_timeout = '30s'`.
+
+`orbel migrate` has no such limit, but waits 5 seconds for the lock of a table: run it again when a request held it.
+
 ## Two clients at once
 
 `table.change(id, rule)` holds the row, applies the rule, and writes: of two requests, the second reads what the first
@@ -270,7 +284,8 @@ takes the cookie of a browser, with `X-CSRF-Token` on a write.
 ```
 
 On `SIGTERM`, the server takes no new connection and lets the requests in flight finish, for up to `SHUTDOWN_TIMEOUT`
-seconds. It does the same for an error that nobody caught, which it logs, then exits with the code 1.
+seconds. It does the same for an error that nobody caught, which it logs, then exits with the code 1. The database has 2
+seconds more to close its connections: give the process at least `SHUTDOWN_TIMEOUT` + 3 seconds before it is killed.
 
 ## Tests
 

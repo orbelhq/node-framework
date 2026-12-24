@@ -1,6 +1,8 @@
 import { Problem } from '../problem/index.ts';
 import { bodyOf, type Exchange, type Match, readParams, type Route, RouteTree } from '../routing/index.ts';
 import type { Link } from './chain.ts';
+import { largestJson } from './body.ts';
+import { largestForm } from './form.ts';
 import { answerUnrouted } from './reply.ts';
 import type { RoutedExchange } from './runner.ts';
 import { barePath, versionedPath } from './version.ts';
@@ -10,6 +12,8 @@ interface Endpoint {
   readonly route: Route;
   /** The media type of its body. */
   readonly accepts: string | undefined;
+  /** The most bytes of its body, whether its contract reads it or its handler does. */
+  readonly largest: number;
   readonly link: Link<RoutedExchange>;
 }
 
@@ -25,7 +29,15 @@ export class Dispatcher {
 
   /** Adds a route, and the link that answers its requests. */
   add(route: Route, link: Link<RoutedExchange>): void {
-    this.#tree.add(route, { route, accepts: bodyOf(route)?.type, link });
+    const accepts = bodyOf(route)?.type;
+    const largest = route.contract.maxBody ?? (accepts === 'multipart/form-data' ? largestForm : largestJson);
+
+    this.#tree.add(route, { route, accepts, largest, link });
+  }
+
+  /** The most bytes of the body of a request: those of its route, or of JSON on a path that no route has. */
+  largestBody(request: Request, url: URL): number {
+    return this.#find(request, url, request.method)?.largest ?? largestJson;
   }
 
   /** Gives the request to its route. Throws a `404` for a path that nothing answers. */
@@ -38,7 +50,11 @@ export class Dispatcher {
 
   /** The route that reads what is at a URL, in the version that the request asks for. */
   findRead(request: Request, url: URL): Route | undefined {
-    return this.#tree.match(versionedPath(request, url))?.endpoints.get('GET')?.target.route;
+    return this.#find(request, url, 'GET')?.route;
+  }
+
+  #find(request: Request, url: URL, method: string): Endpoint | undefined {
+    return this.#tree.match(versionedPath(request, url))?.endpoints.get(method)?.target;
   }
 
   // An entry point answers a GET alone, unless a route of the project takes another method of its path.
