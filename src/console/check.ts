@@ -1,7 +1,6 @@
-import { join } from 'node:path';
-
 import { type Call, type Command, type Output, UsageError } from './command.ts';
 import { guard } from './guard.ts';
+import { auditor, installed } from './packages.ts';
 import { type Ended, runProcess } from './processes.ts';
 
 /** A step of `orbel check`, run at the root of the project. */
@@ -9,7 +8,7 @@ type Step = (root: string) => Ended;
 
 // The program of a package of the project, whatever the PATH says.
 function tool(file: string, ...words: readonly string[]): Step {
-  return (root) => runProcess(root, [process.execPath, join('node_modules', file), ...words], 'pipe');
+  return (root) => runProcess(root, [process.execPath, installed(root, file), ...words], 'pipe');
 }
 
 const testWords = [
@@ -23,11 +22,13 @@ const testWords = [
   'tests/**/*.test.ts',
 ];
 
-// On Windows, npm is a batch file, which only the shell starts.
+// On Windows, a package manager is a batch file, which only the shell starts.
 function audit(root: string): Ended {
+  const program = auditor(root);
+
   return runProcess(
     root,
-    process.platform === 'win32' ? ['cmd', '/d', '/c', 'npm', 'audit'] : ['npm', 'audit'],
+    process.platform === 'win32' ? ['cmd', '/d', '/c', program, 'audit'] : [program, 'audit'],
     'pipe',
   );
 }

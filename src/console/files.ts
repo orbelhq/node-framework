@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
+import { installed } from './packages.ts';
 import { runProcess } from './processes.ts';
 
 function write(root: string, path: string, content: string): void {
@@ -17,7 +18,7 @@ export function writeSources(root: string, files: ReadonlyMap<string, string>): 
     write(root, path, content);
   });
 
-  const prettier = join('node_modules', 'prettier', 'bin', 'prettier.cjs');
+  const prettier = installed(root, 'prettier/bin/prettier.cjs');
   const { code } = runProcess(
     root,
     [process.execPath, prettier, '--write', '--ignore-unknown', ...files.keys()],
