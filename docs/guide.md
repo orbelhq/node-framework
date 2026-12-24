@@ -46,7 +46,7 @@ http://localhost:8000/docs shows the routes, and sends requests to them.
 
 Node.js removes the types and runs the rest, so a project uses only the TypeScript that has nothing to generate:
 `erasableSyntaxOnly` refuses an `enum`, a `namespace` and a parameter property. An import names its file with its
-extension, `./service.ts`, and a type is imported with `type`.
+extension, `./user.service.ts`, and a type is imported with `type`.
 
 There is no decorator and nothing to register: a route is a value, and its types come from what you write once.
 
@@ -129,7 +129,7 @@ until the version changes.
 ## Errors
 
 Every error is a problem of RFC 9457, `application/problem+json`, whose `instance` is the id of the request in the log. A
-domain names no status: it throws, and `module.ts` or `bootstrap/routes.ts` says what the client gets.
+domain names no status: it throws, and `order.module.ts` or `bootstrap/routes.ts` says what the client gets.
 
 ```ts
 app.problems(
@@ -150,13 +150,15 @@ Each folder of `src/` is a domain. Both forms are complete projects in
 
 ```text
 src/users/
-  routes.ts       the endpoints
-  controller.ts   what answers each of them
-  params.ts       what a client may send
-  response.ts     the public JSON
-  service.ts      the use cases, on the table
-  user.ts         the model and its rules
+  user.routes.ts       the endpoints
+  user.controller.ts   what answers each of them
+  user.params.ts       what a client may send
+  user.response.ts     the public JSON
+  user.service.ts      the use cases, on the table
+  user.ts              the model and its rules
 ```
+
+The name of the model may be left out, `service.ts`: the checks hold both to the same rules.
 
 **In layers**, for a domain whose rules weigh more than its storage, such as `Orders`:
 
@@ -166,7 +168,7 @@ src/orders/
   application/     PlaceOrder, PayOrder: a class for each use case
   infrastructure/  SqlOrders, the adapter of the port
   http/            the routes, the controller, the params and the response
-  module.ts        binds the port to its adapter, and gives the errors a status
+  order.module.ts  binds the port to its adapter, and gives the errors a status
 ```
 
 `npm run lint` holds each file to its role. In `domain/`, an import that leaves the folder, `fetch`, `process` and

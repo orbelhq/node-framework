@@ -2,6 +2,19 @@
 
 Each version that requires a change in your code has a section here, newest first. `CHANGELOG.md` lists everything else.
 
+## From 1.1 to 1.2
+
+Nothing to change. A generated domain now has the name of its model in each file, `src/users/user.service.ts`. A file named
+`src/users/service.ts` keeps its rules. To give a domain the new names, rename its `routes.ts`, `controller.ts`,
+`params.ts`, `response.ts`, `service.ts` and `module.ts`, then the imports that name them, in `bootstrap/routes.ts`,
+`database/seeds/` and the other domains too:
+
+```bash
+git mv src/users/service.ts src/users/user.service.ts
+```
+
+`npx orbel check types` lists the imports that are left.
+
 ## From 1.0 to 1.1
 
 Nothing to change: `npm run check` still works. `orbel check` has its own steps, so that a project may leave its copy of them:

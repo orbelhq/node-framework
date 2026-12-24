@@ -7,14 +7,19 @@ const httpMessage = 'Only the routes and the controller of a domain know HTTP.';
 const systemMessage = 'A use case reaches the system through its infrastructure.';
 const pureMessage = 'The folder domain is pure: it uses its own files and the values of the language.';
 
-/** The files of a flat domain that one of its files never imports: `./service.ts`. */
+/** The files of a role, by its name alone or after that of the model: `service.ts`, `user.service.ts`. */
+function filesOf(role: string): string {
+  return `src/*/{,*.}${role}.ts`;
+}
+
+/** The files of a flat domain that one of its files never imports: `./user.service.ts`. */
 function roles(...names: readonly string[]): object {
-  return { group: names.map((name) => `./${name}.ts`), message: roleMessage };
+  return { regex: `^\\./([^/]+\\.)?(${names.join('|')})\\.ts$`, message: roleMessage };
 }
 
 /** The layers of a rich domain that another one never imports. None knows the module that starts the domain. */
 function layers(...names: readonly string[]): object {
-  return { regex: `^(\\.\\./)+((${names.join('|')})/|module\\.ts$)`, message: roleMessage };
+  return { regex: `^(\\.\\./)+((${names.join('|')})/|([^/]+\\.)?module\\.ts$)`, message: roleMessage };
 }
 
 const framework = { regex: '^@orbel/framework$', message: httpMessage };
@@ -29,11 +34,11 @@ const tables = { group: ['@orbel/framework/*'], importNamePattern: '^(Storage|Ta
 // Another domain is reached through its use cases, with the params that they take, and its model.
 const anotherDomain = '^(\\.\\./)+(src/)?(?!(domain|application|infrastructure|http)/)[^./][^/]*';
 const inside = {
-  regex: `${anotherDomain}/((routes|controller|response|module)\\.ts$|(http|infrastructure)/)`,
+  regex: `${anotherDomain}/(([^/]+\\.)?(routes|controller|response|module)\\.ts$|(http|infrastructure)/)`,
   message: 'Another domain is reached through its service, or its model.',
 };
 const endpoints = {
-  group: ['../src/**', '!../src/*/', '!../src/*/routes.ts', '!../src/*/module.ts'],
+  regex: '^\\.\\./src/(?![^/]+/([^/]+\\.)?(routes|module)\\.ts$)',
   message: 'This file lists the routes or the module of each domain, and uses nothing else of it.',
 };
 const anyDomain = { regex: '^(\\.\\./)+src/', message: 'A middleware uses HTTP and the core, and no domain.' };
@@ -84,14 +89,14 @@ const flat = [
   // The model of a domain, and the files that a service adds: the client of another API, a query.
   refuse('src/*/*.ts', [...withoutHttp, roles('routes', 'controller', 'params', 'response', 'service')], httpGlobals),
   refuse(
-    'src/*/params.ts',
+    filesOf('params'),
     [...withoutHttp, storage, roles('routes', 'controller', 'response', 'service')],
     httpGlobals,
   ),
-  refuse('src/*/response.ts', [...withoutHttp, storage, roles('routes', 'controller', 'service')], httpGlobals),
-  refuse('src/*/service.ts', [...withoutHttp, roles('routes', 'controller', 'response')], httpGlobals),
-  refuse('src/*/controller.ts', [server, tables, inside, roles('routes')]),
-  refuse('src/*/routes.ts', [server, tables, inside]),
+  refuse(filesOf('response'), [...withoutHttp, storage, roles('routes', 'controller', 'service')], httpGlobals),
+  refuse(filesOf('service'), [...withoutHttp, roles('routes', 'controller', 'response')], httpGlobals),
+  refuse(filesOf('controller'), [server, tables, inside, roles('routes')]),
+  refuse(filesOf('routes'), [server, tables, inside]),
 ];
 
 /** What each layer of a rich domain may use, and its module, which binds them. */
@@ -105,7 +110,7 @@ const layered = [
   ),
   refuse('src/*/infrastructure/**/*.ts', [inside, layers('http')]),
   refuse('src/*/http/**/*.ts', [server, tables, inside, layers('infrastructure')]),
-  refuse('src/*/module.ts', [server, inside]),
+  refuse(filesOf('module'), [server, inside]),
 ];
 
 const bootstrap = [
@@ -133,7 +138,7 @@ const misplaced: Linter.Config = {
 
 // One object answers every request: what one of them wrote in it would leak into the next.
 const shared: Linter.Config = {
-  files: ['service', 'controller', 'application/**/*', 'http/**/*'].map((name) => `src/*/${name}.ts`),
+  files: [filesOf('service'), filesOf('controller'), 'src/*/application/**/*.ts', 'src/*/http/**/*.ts'],
   rules: {
     'no-restricted-syntax': [
       'error',

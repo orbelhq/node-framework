@@ -26,6 +26,13 @@ function importing(path: string, name: string): string {
   return `import { ${name} } from '${path}';\nexport const used = ${name};`;
 }
 
+/** The path of a role with the name of its model, as a new project writes it: `src/users/user.service.ts`. */
+function named(path: string): string {
+  return path === 'bootstrap/routes.ts'
+    ? path
+    : path.replace(/\/(controller|module|params|response|routes|service)\.ts$/, '/user.$1.ts');
+}
+
 test.each([
   ['src/users/routes.ts', './controller.ts', 'UserController'],
   ['src/users/routes.ts', './service.ts', 'UserService'],
@@ -60,6 +67,7 @@ test.each([
   ['tests/feature/users.test.ts', '../../src/users/service.ts', 'UserService'],
 ])('%s may use %s', async (file, path, name) => {
   expect(await rulesOf(importing(path, name), file)).toEqual([]);
+  expect(await rulesOf(importing(named(path), name), named(file))).toEqual([]);
 });
 
 test.each([
@@ -108,6 +116,7 @@ test.each([
   ['src/main.ts', 'bun', 'serve'],
 ])('%s never uses %s', async (file, path, name) => {
   expect(await rulesOf(importing(path, name), file)).toEqual(['no-restricted-imports']);
+  expect(await rulesOf(importing(named(path), name), named(file))).toEqual(['no-restricted-imports']);
 });
 
 // The healthy paths above pass: a detour is refused in every layer, however it is written.
@@ -168,15 +177,18 @@ test('the domain and its use cases reach neither HTTP, the network nor the proce
   expect(await rulesOf(code, 'src/orders/infrastructure/payments.ts')).toEqual([]);
 });
 
-test.each(['service.ts', 'controller.ts', 'application/place-order.ts', 'http/controller.ts'])(
-  'the requests share src/orders/%s, whose fields are readonly',
-  async (file) => {
-    const code = 'export class Orders {\n  count = 0;\n  readonly limit = 3;\n}';
+test.each([
+  'service.ts',
+  'order.service.ts',
+  'order.controller.ts',
+  'application/place-order.ts',
+  'http/controller.ts',
+])('the requests share src/orders/%s, whose fields are readonly', async (file) => {
+  const code = 'export class Orders {\n  count = 0;\n  readonly limit = 3;\n}';
 
-    expect(await rulesOf(code, `src/orders/${file}`)).toEqual(['no-restricted-syntax']);
-    expect(await rulesOf('export const userData = 1;', `src/orders/${file}`)).toEqual(['no-restricted-syntax']);
-  },
-);
+  expect(await rulesOf(code, `src/orders/${file}`)).toEqual(['no-restricted-syntax']);
+  expect(await rulesOf('export const userData = 1;', `src/orders/${file}`)).toEqual(['no-restricted-syntax']);
+});
 
 test('the JavaScript that a build writes is left out', async () => {
   expect(await linter.isPathIgnored('dist/src/main.js')).toBe(true);

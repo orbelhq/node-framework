@@ -11,7 +11,7 @@ import { resourceTemplates } from '../../src/console/templates.ts';
 
 const api = `import { App, type Config } from '@orbel/framework';
 
-import { productLinesRoutes } from '../src/product-lines/routes.ts';
+import { productLinesRoutes } from '../src/product-lines/product-line.routes.ts';
 
 export function api(config: Config): App {
   return new App(config).version(1, productLinesRoutes);

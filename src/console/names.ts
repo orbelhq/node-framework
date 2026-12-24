@@ -59,7 +59,7 @@ function isUsable(model: string, file: string): boolean {
 }
 
 // The name of the file of a model: a longer one would push the generated code past the limits of the project.
-const longest = 32;
+const longest = 24;
 
 function isWritten(model: string, file: string): boolean {
   return file.length <= longest && /^([A-Z][a-z\d]+)+$/.test(model);

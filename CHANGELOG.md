@@ -18,6 +18,16 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 - The seeds are declared in `bootstrap/app.ts`, with what every domain shares, rather than among the routes. A project
   that calls `.seeds(...)` in `bootstrap/routes.ts` still works.
+- `orbel make resource` and `orbel make api` name each file after its model, then its role: `product.controller.ts`,
+  `product.service.ts`, so that an editor tells apart the files of two domains. `orbel check` holds them to the rules of
+  their role, `order.module.ts` included. `controller.ts` and the other short names still work, with the same rules.
+  [UPGRADE.md](UPGRADE.md#from-11-to-12) says how to rename them.
+- `orbel make resource` takes a model of 24 characters at most as `product-line`, rather than 32: with the name of its
+  file, the import of its routes would pass the 120 characters of a line.
+
+### Fixed
+
+- A model with a long name no longer gets a comment past the 120 characters of a line, which `orbel check` refused.
 
 ## [1.1.1] - 2026-12-24
 
