@@ -5,6 +5,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-24
+
 ### Added
 
 - `orbel db reset` erases the whole database, on SQLite, PostgreSQL and MySQL, then applies the migrations again:
