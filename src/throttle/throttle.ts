@@ -10,7 +10,7 @@ export interface ThrottleOptions {
   readonly requests: number;
   /** The length of the window, in seconds. */
   readonly seconds: number;
-  /** Where the requests are counted: each limit has its own. */
+  /** Where the requests are counted: each limit has its own, and two that share one would add up their requests. */
   readonly counter?: RateCounter;
 }
 
@@ -39,7 +39,8 @@ function networkOf(address: string): string {
 export interface RateCounter {
   /**
    * Adds a request to the count of a client, and gives it. A count ends at `until`, in seconds since 1970: another
-   * `until` is another count. Two requests at once must both count.
+   * `until` is another count. Two requests at once must both count. The request answers `503` when this fails, takes
+   * more than 5 seconds, or gives anything else than a whole number from 1: a store that is down lifts no limit.
    */
   hit(client: string, until: number): number | Promise<number>;
 }
@@ -95,6 +96,35 @@ class MemoryCounter implements RateCounter {
   }
 }
 
+// In milliseconds, as long as a request waits for a connection to the database.
+const patience = 5000;
+
+function isCount(value: unknown): boolean {
+  return Number.isSafeInteger(value) && Number(value) > 0;
+}
+
+/** The count that a counter gives in time. Throws a `503` when it gives none: the limit holds without it. */
+async function countOf(hit: () => number | Promise<number>): Promise<number> {
+  const { promise: late, reject } = Promise.withResolvers<never>();
+  const timer = setTimeout(() => {
+    reject(new Error('throttle: the counter did not answer in time.'));
+  }, patience);
+
+  try {
+    const count = await Promise.race([hit(), late]);
+
+    if (!isCount(count)) {
+      throw new TypeError(`throttle: the counter gave ${String(count)}, and not a whole number from 1.`);
+    }
+
+    return count;
+  } catch (cause) {
+    throw new Problem(503, 'The API is busy. Try again in a moment.', { cause, headers: { 'Retry-After': '1' } });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 class Throttle {
   readonly #options: Required<ThrottleOptions>;
 
@@ -106,7 +136,8 @@ class Throttle {
     const { requests, seconds, counter } = this.#options;
     const now = Math.floor(Date.now() / 1000);
     const left = seconds - (now % seconds);
-    const count = await counter.hit(isIPv6(address) ? networkOf(address) : address, now + left);
+    const client = isIPv6(address) ? networkOf(address) : address;
+    const count = await countOf(() => counter.hit(client, now + left));
     const limits = this.#limits(Math.max(0, requests - count), left);
 
     if (count > requests) {
@@ -141,10 +172,6 @@ function withLimits(response: Response, limits: Limits): Response {
   const listed = response.headers.get('RateLimit-Policy')?.split(', ') ?? [];
 
   return listed.includes(limits['RateLimit-Policy']) ? response : appendHeaders(response, limits);
-}
-
-function isCount(value: number): boolean {
-  return Number.isSafeInteger(value) && value > 0;
 }
 
 /**

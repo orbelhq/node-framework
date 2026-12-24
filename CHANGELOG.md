@@ -5,6 +5,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-24
+
+### Security
+
+- The `counter` of a `throttle` that gives `NaN`, nothing or a negative number no longer lifts the limit, and one that never
+  answers no longer holds the request: both answer `503`, as does one that fails, which was a `500`. A count is a whole
+  number from 1: a text such as `'3'`, which `pg` gives for a `BIGINT`, is refused too.
+
 ## [1.3.0] - 2026-12-24
 
 ### Changed

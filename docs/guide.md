@@ -322,7 +322,11 @@ and empty uploads. With `DATABASE_URL` on PostgreSQL or MySQL, create once a sec
   when `LOG_LEVEL` is `info`. A project that already has a logger gives it in `src/main.ts`:
   `run(api({ ...loadConfig(), logger }))`, an object with `debug`, `info`, `warn` and `error`, as `console` is. Each takes the
   message, then the fields: wrap one that takes the fields first, such as pino.
-- `throttle` counts in the memory of the process: with several instances, give it a `counter` that they share. The sessions are files of `CACHE_PATH`, on one machine: with several, `app.sessionStore(new DatabaseSessions(app.database))`, before `app.version`, keeps them in the table `sessions`, which a migration creates.
+- `throttle` counts in the memory of the process: with several instances, give it a `counter` that they share, one for
+  each limit. A request that it does not count within 5 seconds answers `503`: a store that is down lifts no limit.
+  `/ready` does not know this store. Its ping in `app.checks` takes every instance out of the balancer at once when it is
+  down, with the routes that need no counter.
+- The sessions are files of `CACHE_PATH`, on one machine: with several, `app.sessionStore(new DatabaseSessions(app.database))`, before `app.version`, keeps them in the table `sessions`, which a migration creates.
 - `READ_HEADER_TIMEOUT`, `READ_TIMEOUT`, `WRITE_TIMEOUT` and `IDLE_TIMEOUT` cut the slow clients.
 - `node --enable-source-maps` shows the TypeScript of Orbel in a stack.
 
