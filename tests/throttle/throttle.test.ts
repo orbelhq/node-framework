@@ -1,8 +1,8 @@
-import { expect, setSystemTime, test } from 'bun:test';
+import { afterEach, expect, jest, setSystemTime, test } from 'bun:test';
 
 import type { Problem } from '../../src/problem/index.ts';
 import type { Exchange, Middleware } from '../../src/routing/index.ts';
-import { throttle } from '../../src/throttle/throttle.ts';
+import { type RateCounter, throttle } from '../../src/throttle/throttle.ts';
 
 const request = new Request('http://localhost/');
 const start = new Date('2026-12-21T00:00:00Z');
@@ -124,4 +124,67 @@ test('several instances share the counter that they are given', async () => {
   expect(answers).toEqual(['"1-per-60s";a=0;w=50 of "1-per-60s";q=1;w=60', '429']);
   expect(counts).toEqual([until, until]);
   setSystemTime();
+});
+
+/** What a request gets from a limit whose counter does this: its status, or the refusal and what caused it. */
+async function answerWith(given: RateCounter['hit']): Promise<readonly unknown[]> {
+  const limit = throttle({ requests: 5, seconds: 60, counter: { hit: given } });
+  const answer = Promise.resolve(limit(exchangeOf('192.0.2.1'), () => Promise.resolve(new Response())));
+
+  return answer.then(
+    ({ status }) => [status],
+    (error: unknown) => {
+      const { status, headers, cause } = error as Problem;
+
+      return [status, headers, String(cause)];
+    },
+  );
+}
+
+const soon = { 'Retry-After': '1' };
+
+test.each([Number.NaN, undefined, null, -1, 0, 0.5, Infinity, '3', 2 ** 53])(
+  'a count of %p is refused',
+  async (count) => {
+    const cause = `TypeError: throttle: the counter gave ${String(count)}, and not a whole number from 1.`;
+
+    expect(await answerWith(() => count as number)).toEqual([503, soon, cause]);
+  },
+);
+
+test('a counter that fails, at once or later, refuses the request', async () => {
+  const down = new Error('the store is down');
+  const failAtOnce = (): never => {
+    throw down;
+  };
+  const failLater = (): Promise<number> => Promise.reject(down);
+
+  expect(await answerWith(failAtOnce)).toEqual([503, soon, 'Error: the store is down']);
+  expect(await answerWith(failLater)).toEqual([503, soon, 'Error: the store is down']);
+});
+
+test('a counter that does not answer refuses the request after 5 seconds, and what it says later is lost', async () => {
+  const counting = Promise.withResolvers<number>();
+
+  jest.useFakeTimers();
+
+  const answering = answerWith(() => counting.promise);
+
+  jest.advanceTimersByTime(4999);
+  expect(jest.getTimerCount()).toBe(1);
+  jest.advanceTimersByTime(1);
+  counting.reject(new Error('too late'));
+  expect(await answering).toEqual([503, soon, 'Error: throttle: the counter did not answer in time.']);
+});
+
+test('a counter that answers leaves no timer behind, nor does one that fails', async () => {
+  jest.useFakeTimers();
+
+  expect(await answerWith(() => Promise.resolve(1))).toEqual([200]);
+  await answerWith(() => Promise.reject(new Error('down')));
+  expect(jest.getTimerCount()).toBe(0);
+});
+
+afterEach(() => {
+  jest.useRealTimers();
 });
