@@ -1,5 +1,12 @@
 export { Cache, type SessionStore } from './cache/index.ts';
-export { type Config, createConfig, loadConfig, type Timeouts, TrustedProxies } from './config/index.ts';
+export {
+  type Config,
+  createConfig,
+  loadConfig,
+  type Timeouts,
+  TrustedProxies,
+  type Variables,
+} from './config/index.ts';
 export { cors, type CorsOptions } from './cors/index.ts';
 export { App, type Deprecation, type ProblemRule, type ProblemType, type Routes } from './http/index.ts';
 export { type RateCounter, throttle, type ThrottleOptions } from './throttle/index.ts';
