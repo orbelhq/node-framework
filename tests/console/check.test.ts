@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
-import { chmodSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { checkCommands } from '../../src/console/check.ts';
@@ -17,11 +17,11 @@ afterEach(() => {
   lines.length = 0;
 });
 
-/** A project whose Node.js and npm write their words, and fail when these hold the text. */
+/** A project whose Node.js and package managers write their words, and fail when these hold the text. */
 function projectFailingOn(text: string): string {
   const root = projectWith({});
 
-  for (const program of ['node', 'npm', 'cmd']) {
+  for (const program of ['node', 'npm', 'pnpm', 'cmd']) {
     writeFileSync(join(root, program), `#!/bin/sh\necho "$@"\ncase "$*" in *${text}*) exit 3 ;; esac\n`);
     chmodSync(join(root, program), 0o755);
   }
@@ -71,6 +71,32 @@ test('a step that fails shows its output, and the next ones still run', () => {
 test('the words name the steps to run, in the order of the check', () => {
   expect(check(projectFailingOn('tsc'), 'guard', 'format')).toMatchObject({ code: 0 });
   expect(lines).toEqual(['✓ format', '✓ guard']);
+});
+
+/** The folder of a project in the workspace of the root, whose packages are at the root. */
+function workspaceOf(root: string): string {
+  const project = join(root, 'apps', 'api');
+
+  mkdirSync(project, { recursive: true });
+  mkdirSync(join(root, 'node_modules', 'typescript', 'bin'), { recursive: true });
+  writeFileSync(join(root, 'node_modules', 'typescript', 'bin', 'tsc'), '');
+  writeFileSync(join(root, 'pnpm-lock.yaml'), '');
+
+  return project;
+}
+
+test('in a pnpm workspace, the tools are those of the root, and pnpm audits', () => {
+  const project = workspaceOf(projectFailingOn('nothing'));
+
+  expect(check(project, 'types')).toMatchObject({
+    value: { steps: [{ output: '../../node_modules/typescript/bin/tsc --noEmit\n' }] },
+  });
+  writeFileSync(join(project, '../../npm'), '#!/bin/sh\nexit 3\n');
+  expect(check(project, 'audit')).toMatchObject({ value: { steps: [{ output: 'audit\n' }] }, code: 0 });
+});
+
+test('an audit that finds a vulnerability fails in a pnpm workspace too', () => {
+  expect(check(workspaceOf(projectFailingOn('audit')), 'audit')).toMatchObject({ value: { passed: false }, code: 1 });
 });
 
 test('npm goes through the shell of Windows, where it is a batch file', () => {

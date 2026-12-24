@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { mkdtempSync, readFileSync, symlinkSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -16,6 +16,17 @@ test('the files are written in their folders, and formatted', () => {
   writeSources(root, new Map([['src/deep/a.ts', 'const a   = 1']]));
 
   expect(readFileSync(join(root, 'src/deep/a.ts'), 'utf8')).toBe('const a = 1;\n');
+});
+
+test('the Prettier of the root formats the files of a project in a workspace', () => {
+  const root = newFolder();
+  const project = join(root, 'apps', 'api');
+
+  symlinkSync(resolve('node_modules'), join(root, 'node_modules'));
+  mkdirSync(project, { recursive: true });
+  writeSources(project, new Map([['a.ts', 'const a   = 1']]));
+
+  expect(readFileSync(join(project, 'a.ts'), 'utf8')).toBe('const a = 1;\n');
 });
 
 test('without Prettier, the files stay and the error says what to run', () => {

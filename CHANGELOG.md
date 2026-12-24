@@ -5,6 +5,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `orbel check` works with pnpm as with npm, in a workspace too. It finds Prettier, TypeScript and ESLint at the root of
+  the repository, where `nodeLinker: hoisted` puts them, and `audit` runs `pnpm audit` when the lockfile is the one of
+  pnpm. The commands that write files find Prettier there too.
+
 ## [1.5.0] - 2026-12-24
 
 ### Added
