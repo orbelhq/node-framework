@@ -13,9 +13,7 @@ const defaults = {
 };
 
 /** The id of a request: the `X-Request-Id` of the client when it is safe in a log and a header, or a new one. */
-export function requestId(headers: Headers): string {
-  const given = headers.get('X-Request-Id') ?? '';
-
+export function requestId(given = ''): string {
   return /^[\w.-]{1,64}$/.test(given) ? given : randomUUID();
 }
 
@@ -32,7 +30,13 @@ export function traceId(headers: Headers): string | undefined {
 export function receive(request: Request, address: string): Exchange {
   const { url, headers } = request;
 
-  return { request, url: new URL(url), id: requestId(headers), address, trace: traceId(headers) };
+  return {
+    request,
+    url: new URL(url),
+    id: requestId(headers.get('X-Request-Id') ?? ''),
+    address,
+    trace: traceId(headers),
+  };
 }
 
 /** What every line of the log of a request carries. */

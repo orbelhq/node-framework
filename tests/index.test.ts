@@ -5,6 +5,7 @@ import * as facade from '../src/index.ts';
 const names = [
   'App',
   'Cache',
+  'DatabaseCounter',
   'DatabaseSessions',
   'Logger',
   'PreconditionFailed',

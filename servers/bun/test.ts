@@ -1,5 +1,5 @@
 // What the tests of `tests/http` use of `bun:test`, on the runner of Node.js and with the same matchers.
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import { format } from 'node:util';
 
 type Row = readonly unknown[];
@@ -29,6 +29,18 @@ function each(table: readonly unknown[]): (name: string, body: Body) => void {
 }
 
 const testOrRows = Object.assign(runOne, { each });
+
+export const jest = {
+  useFakeTimers: (): void => {
+    mock.timers.enable({ apis: ['setTimeout'] });
+  },
+  advanceTimersByTime: (milliseconds: number): void => {
+    mock.timers.tick(milliseconds);
+  },
+  useRealTimers: (): void => {
+    mock.timers.reset();
+  },
+};
 
 export { testOrRows as test };
 export { expect } from 'expect';

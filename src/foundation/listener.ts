@@ -2,9 +2,10 @@ import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
-import { type App, problemResponse } from '../http/index.ts';
+import { type App, problemResponse, requestId } from '../http/index.ts';
+import type { LogFields } from '../log/index.ts';
 import { Problem } from '../problem/index.ts';
-import { asksServer, hasBody, malformed, namedHost, requestedPath, toRequest } from './request.ts';
+import { asksServer, hasBody, malformed, namedHost, requestedPath, toRequest, type Tracking } from './request.ts';
 
 /** Whether a host is this computer: `localhost` or a loopback address. */
 export function isLoopback(host: string): boolean {
@@ -36,7 +37,7 @@ function misdirected(app: App, message: IncomingMessage): Problem | undefined {
 }
 
 // `OPTIONS *` is a ping of the server: it reaches neither the application nor its log.
-async function answer(app: App, message: IncomingMessage, signal: AbortSignal): Promise<Response> {
+async function answer(app: App, message: IncomingMessage, tracking: Tracking): Promise<Response> {
   const refusal = malformed(message) ?? misdirected(app, message);
 
   if (refusal) {
@@ -45,10 +46,17 @@ async function answer(app: App, message: IncomingMessage, signal: AbortSignal): 
 
   return asksServer(message)
     ? new Response(null, { status: 204 })
-    : app.fetch(toRequest(message, signal), message.socket.remoteAddress);
+    : app.fetch(toRequest(message, tracking), message.socket.remoteAddress);
 }
 
 async function send({ status, headers, body }: Response, out: ServerResponse): Promise<void> {
+  // The connection was cut before the answer: `watch` said so when it was the server that did.
+  if (out.destroyed) {
+    await body?.cancel();
+
+    return;
+  }
+
   out.statusCode = status;
   out.setHeaders(headers);
 
@@ -67,12 +75,12 @@ function closeAfterUnread(message: IncomingMessage, out: ServerResponse): void {
 }
 
 // Aborts once the client has left, or when the connection is cut: the answer is late, or the server stops without it.
-function watch(app: App, out: ServerResponse): AbortSignal {
+function watch({ config }: App, out: ServerResponse, fields: LogFields): AbortSignal {
   const controller = new AbortController();
   const late = setTimeout(() => {
-    app.config.logger.warn('response cut after WRITE_TIMEOUT');
+    config.logger.warn('response cut after WRITE_TIMEOUT', fields);
     out.destroy();
-  }, app.config.timeouts.write * 1000);
+  }, config.timeouts.write * 1000);
 
   out.once('close', () => {
     clearTimeout(late);
@@ -86,14 +94,18 @@ function watch(app: App, out: ServerResponse): AbortSignal {
 }
 
 async function serve(app: App, message: IncomingMessage, out: ServerResponse): Promise<void> {
+  const id = requestId(String(message.headers['x-request-id'] ?? ''));
+  // The query may hold a secret.
+  const fields = { request_id: id, method: message.method, path: requestedPath(message).replace(/\?.*$/, '') };
+
   try {
-    const response = await answer(app, message, watch(app, out));
+    const response = await answer(app, message, { id, signal: watch(app, out, fields) });
 
     closeAfterUnread(message, out);
     await send(response, out);
   } catch (error) {
     // The client left, or the body of the response failed: the response is cut, never ended as if it were whole.
-    app.config.logger[hasLeft(error) ? 'debug' : 'warn']('response cut', { error });
+    app.config.logger[hasLeft(error) ? 'debug' : 'warn']('response cut', { ...fields, error });
     out.destroy();
   }
 }

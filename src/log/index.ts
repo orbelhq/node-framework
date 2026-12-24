@@ -1,1 +1,1 @@
-export { type Level, levels, type LogFields, Logger } from './logger.ts';
+export { type Level, levels, type LogFields, Logger, safeLogger } from './logger.ts';

@@ -36,4 +36,15 @@ await test('an expired session opens nothing, and its row leaves alone', async (
   assert.deepEqual([await store.delete('old'), await store.get('new')], [false, 2]);
 });
 
+await test('two instances delete thousands of expired sessions at once', async () => {
+  const old = Array.from({ length: 2500 }, (_, index) => ({ id: `old ${String(index)}`, content: '1', expires_at: 1 }));
+
+  await database.queries.insertInto('sessions').values(old).execute();
+  await Promise.all([store.deleteExpired(), database.deleteExpired()]);
+
+  const { rows } = await sql`SELECT id FROM sessions`.execute(database.queries);
+
+  assert.equal(rows.length, 1);
+});
+
 await database.close();

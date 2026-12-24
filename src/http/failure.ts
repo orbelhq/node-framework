@@ -74,15 +74,17 @@ function isBug(error: unknown): boolean {
 // Once the client left, a failure is no error of the server, unless the code is wrong.
 function answerFault({ logger }: Config, exchange: Exchange, problem: Problem): Response {
   const { request, url, id } = exchange;
-  const fields = { error: problem.cause, method: request.method, path: url.pathname, ...logIds(exchange) };
+  const { cause: error, status } = problem;
+  const fields = { error, method: request.method, path: url.pathname, ...logIds(exchange) };
 
-  if (request.signal.aborted && !isBug(problem.cause)) {
-    logger.debug('request cancelled', fields);
+  if (request.signal.aborted && !isBug(error)) {
+    logger.debug('request cancelled', { status: clientClosedRequest, ...fields });
 
     return new Response(null, { status: clientClosedRequest });
   }
 
-  logger.error('internal error', fields);
+  // An outage passes, and a bug stays until the code changes.
+  logger.error(status === 500 ? 'internal error' : 'outage', { status, ...fields });
 
   return problemResponse(problem, id);
 }

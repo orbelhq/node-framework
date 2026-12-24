@@ -11,10 +11,10 @@ function headersOf(path: string, response: Response, sent: Record<string, string
 }
 
 test('the id of the client is kept when it is safe, or replaced', () => {
-  const idOf = (id: string): string => requestId(new Headers({ 'X-Request-Id': id }));
+  const idOf = (id: string): string => requestId(id);
 
   expect(idOf('order-3.a_b')).toBe('order-3.a_b');
-  expect([idOf('a b'), idOf('a'.repeat(65)), requestId(new Headers())].map((id) => id.length)).toEqual([36, 36, 36]);
+  expect([idOf('a b'), idOf('a'.repeat(65)), requestId()].map((id) => id.length)).toEqual([36, 36, 36]);
 });
 
 test('every response has the security headers and its id', () => {

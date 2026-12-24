@@ -73,3 +73,12 @@ test('a value leaves with its time, and its row when the expired ones are delete
   await store.deleteExpired();
   expect([await store.get('long'), await countRows(app)]).toEqual([2, 1]);
 });
+
+test('the hourly cleaning of the API also deletes the expired sessions', async () => {
+  const { app, store } = await newApp();
+
+  await store.set('old', 1, -1);
+  await store.set('new', 2, 60);
+  await app.prune();
+  expect([await store.get('new'), await countRows(app)]).toEqual([2, 1]);
+});

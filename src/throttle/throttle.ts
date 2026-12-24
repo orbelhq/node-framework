@@ -2,7 +2,7 @@ import { hash, randomBytes } from 'node:crypto';
 import { isIPv6 } from 'node:net';
 
 import { appendHeaders, type HeaderValues } from '../headers/index.ts';
-import { Problem } from '../problem/index.ts';
+import { inTime, Problem } from '../problem/index.ts';
 import type { Exchange, Middleware, Next } from '../routing/index.ts';
 
 /** How many requests each client may send in a window of time. */
@@ -96,22 +96,14 @@ class MemoryCounter implements RateCounter {
   }
 }
 
-// In milliseconds, as long as a request waits for a connection to the database.
-const patience = 5000;
-
 function isCount(value: unknown): boolean {
   return Number.isSafeInteger(value) && Number(value) > 0;
 }
 
 /** The count that a counter gives in time. Throws a `503` when it gives none: the limit holds without it. */
 async function countOf(hit: () => number | Promise<number>): Promise<number> {
-  const { promise: late, reject } = Promise.withResolvers<never>();
-  const timer = setTimeout(() => {
-    reject(new Error('throttle: the counter did not answer in time.'));
-  }, patience);
-
   try {
-    const count = await Promise.race([hit(), late]);
+    const count = await inTime(hit, 'throttle: the counter');
 
     if (!isCount(count)) {
       throw new TypeError(`throttle: the counter gave ${String(count)}, and not a whole number from 1.`);
@@ -120,8 +112,6 @@ async function countOf(hit: () => number | Promise<number>): Promise<number> {
     return count;
   } catch (cause) {
     throw new Problem(503, 'The API is busy. Try again in a moment.', { cause, headers: { 'Retry-After': '1' } });
-  } finally {
-    clearTimeout(timer);
   }
 }
 

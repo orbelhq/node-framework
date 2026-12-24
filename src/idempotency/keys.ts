@@ -1,6 +1,6 @@
 import { sql } from 'kysely';
 
-import type { Database } from '../database/index.ts';
+import { type Database, deleteExpiredRows } from '../database/index.ts';
 import { setHeaders } from '../headers/index.ts';
 import type { Logger } from '../log/index.ts';
 import { Problem } from '../problem/index.ts';
@@ -204,6 +204,6 @@ export class IdempotencyKeys {
 
   /** Deletes the keys whose answer is no longer kept. */
   async deleteExpired(): Promise<void> {
-    await this.#queries.deleteFrom('idempotency_keys').where('expires_at', '<=', now()).execute();
+    await deleteExpiredRows(this.#database.queries, 'idempotency_keys');
   }
 }

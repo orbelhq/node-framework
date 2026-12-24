@@ -12,4 +12,5 @@ export {
   type RowId,
   upsertOnConflict,
 } from './driver.ts';
+export { deleteExpiredRows } from './expired.ts';
 export { findMigration, type Migration, migrationsFolder, nextMigration, writeMigration } from './migrations.ts';

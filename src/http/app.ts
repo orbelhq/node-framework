@@ -5,6 +5,7 @@ import type { Config } from '../config/index.ts';
 import { Database, type DatabaseDriver } from '../database/index.ts';
 import { Uploads } from '../filesystem/index.ts';
 import { IdempotencyKeys } from '../idempotency/index.ts';
+import { safeLogger } from '../log/index.ts';
 import { type McpServer, RouteTools } from '../mcp/index.ts';
 import {
   type Exchange,
@@ -64,17 +65,17 @@ export class App {
 
   /** Builds an API with its settings, and the drivers of the databases it uses besides SQLite. */
   constructor(config: Config, drivers: readonly DatabaseDriver[] = []) {
-    this.config = config;
+    this.config = { ...config, logger: safeLogger(config.logger) };
     this.database = new Database(config.databaseUrl, drivers, {
       maxConnections: config.databaseMaxConnections,
       timeouts: config.databaseTimeouts,
     });
     this.storage = new Storage(this.database);
-    this.#keys = new IdempotencyKeys(this.database, config.idempotencyLifetime, config.logger);
+    this.#keys = new IdempotencyKeys(this.database, config.idempotencyLifetime, this.config.logger);
     this.cache = new Cache(config.cachePath);
     this.#sessionStore = this.cache;
     this.uploads = new Uploads(config.uploadPath);
-    this.#mcpServer = mcpServer(config, this.#tools);
+    this.#mcpServer = mcpServer(this.config, this.#tools);
     this.#entryPoints = entryPointsOf(this);
     this.#dispatcher = new Dispatcher(this.#entryPoints);
   }
@@ -188,7 +189,7 @@ export class App {
 
   /**
    * Adds what the API needs besides its database: `app.checks(async () => { await queue.ping(); })`. The server does
-   * not start when one throws, and `/ready` answers `503` for as long as it does.
+   * not start when one throws, and `/ready` answers `503` for as long as it does, or takes more than 5 seconds.
    */
   checks(...checks: readonly (() => Promise<void>)[]): this {
     this.#checks.push(...checks);
@@ -271,8 +272,9 @@ export class App {
   }
 
   /**
-   * Deletes what has expired and that nothing reads again: the entries of the cache, then the keys of the idempotent
-   * routes. `run` does it every hour; `orbel cache prune` does it for an API that never stays up that long.
+   * Deletes what has expired and that nothing reads again: the entries of the cache, the keys of the idempotent routes,
+   * then the sessions and the counts that the database holds. `run` does it every hour; `orbel cache prune` does it for
+   * an API that never stays up that long.
    */
   async prune(): Promise<void> {
     await this.cache.prune();
@@ -280,6 +282,8 @@ export class App {
     if (this.#routes.some(({ contract }) => contract.idempotent)) {
       await this.#keys.deleteExpired();
     }
+
+    await this.database.deleteExpired();
   }
 
   /** Closes the database, once the last request is answered. */

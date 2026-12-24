@@ -222,6 +222,14 @@ query goes on after its client left, until it ends or its time is over: keep `DA
   `?statement_timeout=&idle_in_transaction_session_timeout=`, which sends neither. Either way, give the limits to the role:
   `ALTER ROLE shop SET statement_timeout = '30s'`.
 
+An error of the database is a line of the log with its code, and with the table, the column and the constraint that
+PostgreSQL gives. Its message is left out when it may hold a value that a client sent; in debug, the answer shows it.
+
+- A column of 32 bits, `INTEGER`, takes `z.int32()` in its schema: PostgreSQL refuses a larger number with an error, that
+  answers `500`. The generated tables have `BIGINT`, and need nothing.
+- The passwords of MySQL 8.4 need TLS: ask for it at the end of `DATABASE_URL`, `?ssl={"rejectUnauthorized":true}`.
+  `?allowPublicKeyRetrieval=true` does without, on your own computer only: a network could then read the password.
+
 `orbel migrate` has no such limit, but waits 5 seconds for the lock of a table: run it again when a request held it.
 
 ## Two clients at once
@@ -310,6 +318,10 @@ and empty uploads. With `DATABASE_URL` on PostgreSQL or MySQL, create once a sec
 ## Going online
 
 - `APP_ENV=production`, `APP_HOSTS` with the names of the API, and `TRUSTED_PROXIES` when a proxy is in front of it.
+  Without `APP_HOSTS`, `request.url` holds any host that a client names: never build a link from it.
+- A proxy in front of the API gives it TLS, and holds the answers of the slow clients, as nginx does by default: without
+  one, each answer stays in the memory of the API until its client read it, for `WRITE_TIMEOUT` seconds at most. Limit
+  there the connections of each client, and keep the pages of your lists short.
 - `GET /health` says that the process answers, and `GET /ready` that its database does. Add what else the API needs:
 
   ```ts
@@ -318,15 +330,27 @@ and empty uploads. With `DATABASE_URL` on PostgreSQL or MySQL, create once a sec
   });
   ```
 
+  `/ready` waits 5 seconds for all of it, then answers `503`. The probes that come together share one check. Keep it for
+  your load balancer: a client has no use for it.
+
+- The server refuses new connections as soon as it is asked to stop. An orchestrator that sends them for a moment longer,
+  as Kubernetes does, waits before the signal: `preStop` with `sleep: { seconds: 5 }`, and a
+  `terminationGracePeriodSeconds` of these 5 seconds, `SHUTDOWN_TIMEOUT` and 3 more.
+
 - The log is JSON, a line for each record, on the standard error. `ACCESS_LOG_LEVEL=info` shows a line for each request
   when `LOG_LEVEL` is `info`. A project that already has a logger gives it in `src/main.ts`:
   `run(api({ ...loadConfig(), logger }))`, an object with `debug`, `info`, `warn` and `error`, as `console` is. Each takes the
   message, then the fields: wrap one that takes the fields first, such as pino.
+- Two messages are worth an alert: `internal error`, a bug, and `outage`, a service that does not answer. Both have the
+  `status` and the `request_id` of the answer, and the `error` with its causes.
 - `throttle` counts in the memory of the process: with several instances, give it a `counter` that they share, one for
-  each limit. A request that it does not count within 5 seconds answers `503`: a store that is down lifts no limit.
-  `/ready` does not know this store. Its ping in `app.checks` takes every instance out of the balancer at once when it is
+  each limit. `new DatabaseCounter(app.database, 'sign-in')` counts in the table `counters`, which a migration creates,
+  and writes a row for each request: keep it for the limits that must be exact, behind a wider one in memory. A request that it does not count within 5 seconds answers `503`: a store that is down lifts no limit.
+  `/ready` does not know a store other than the database. Its ping in `app.checks` takes every instance out of the balancer at once when it is
   down, with the routes that need no counter.
 - The sessions are files of `CACHE_PATH`, on one machine: with several, `app.sessionStore(new DatabaseSessions(app.database))`, before `app.version`, keeps them in the table `sessions`, which a migration creates.
+- `run` deletes the expired sessions, counts, keys and entries of the cache every hour. `npx orbel cache prune` does it from
+  cron.
 - `READ_HEADER_TIMEOUT`, `READ_TIMEOUT`, `WRITE_TIMEOUT` and `IDLE_TIMEOUT` cut the slow clients.
 - `node --enable-source-maps` shows the TypeScript of Orbel in a stack.
 
