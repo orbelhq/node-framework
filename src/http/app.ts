@@ -27,6 +27,7 @@ import { answerMcp, mcpServer } from './mcp.ts';
 import { isRead } from './probes.ts';
 import { type ProblemRule, Problems } from './problems.ts';
 import { type RoutedExchange, RouteRunner } from './runner.ts';
+import { readSeeds, seedsFolder } from './seeds.ts';
 import { barePath, checkVersion, type Deprecation, Version } from './version.ts';
 
 /** Gives the routes of a module, for the versions that list it: `export function usersRoutes(app: App): RouteList`. */
@@ -166,16 +167,19 @@ export class App {
     return this;
   }
 
-  /** Adds the seeds of the modules, that `orbel db seed` runs in order. */
+  /** Sets the only seeds that `orbel db seed` runs, in this order, in place of the files of `database/seeds`. */
   seeds(...seeds: readonly Seed[]): this {
     this.#seeds.push(...seeds);
 
     return this;
   }
 
-  /** Runs the seeds, and gives how many rows each table received. When a row is refused, none is stored. */
-  seed(): Promise<Readonly<Record<string, number>>> {
-    return Seeder.run(this.storage, this.#seeds);
+  /**
+   * Runs the seeds of `database/seeds`, in the order of the names of their files, and gives how many rows each table
+   * received. When a row is refused, none is stored.
+   */
+  async seed(folder = seedsFolder): Promise<Readonly<Record<string, number>>> {
+    return Seeder.run(this.storage, this.#seeds.length > 0 ? this.#seeds : await readSeeds(folder));
   }
 
   /**

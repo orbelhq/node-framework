@@ -3,7 +3,7 @@
 ## Start
 
 `bootstrap/routes.ts` of a project exports `api(config)`, which builds the `App`: its middlewares (`use`), its versions
-(`version`), its routes without a version (`routes`), its seeds (`seeds`) and its deprecated versions (`deprecate`). Each
+(`version`), its routes without a version (`routes`) and its deprecated versions (`deprecate`). Each
 route is checked and compiled when it is added: its path into the tree, its middlewares into one handler, its schemas into
 the reader of its input. A wrong declaration throws at once, so that it stops the start and never answers a request.
 

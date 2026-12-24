@@ -36,7 +36,8 @@ const domainFolder = /^src\/[a-z][a-z0-9-]*(\/(domain|application|infrastructure
 const domainFile = /^[a-z][a-z0-9-]*(\.(routes|controller|params|response|service|module))?\.ts$/;
 const moduleFile = /^([^.]+\.)?module\.ts$/;
 const layerFile = /^(src\/[^/]+\/)(domain|application|infrastructure|http)\//;
-const sourceFile = /^(src|bootstrap|database\/seeds)\/.*\.ts$/;
+const sourceFile = /^(src|bootstrap)\/.*\.ts$/;
+const seedFile = /^database\/seeds\/.*\.ts$/;
 
 function matches(patterns: readonly RegExp[], text: string): boolean {
   return patterns.some((pattern) => pattern.test(text));
@@ -114,16 +115,41 @@ function importsOf(path: string, { read }: Sources): readonly string[] {
   );
 }
 
-// Coverage only sees the files that a test loads: bootstrap/routes.ts loads the domains and the seeds, and a test
-// starts src/main.ts as a process.
-const unimported: Rule = (sources) => {
+/** The files that the code of the project imports, and the one that starts it. */
+function importedIn(sources: Sources): ReadonlySet<string> {
   const code = sources.paths.filter((path) => codeFile.test(path));
-  const imported = new Set(['src/main.ts', ...code.flatMap((path) => importsOf(path, sources))]);
+
+  return new Set(['src/main.ts', ...code.flatMap((path) => importsOf(path, sources))]);
+}
+
+// Coverage only sees the files that a test loads: bootstrap/routes.ts loads the domains, app.seed() the seeds, and a
+// test starts src/main.ts as a process.
+const unimported: Rule = (sources) => {
+  const imported = importedIn(sources);
 
   return {
     message:
       'Nothing imports these files: list them in bootstrap/routes.ts, import them in their domain, or remove them.',
     found: sources.paths.filter((path) => sourceFile.test(path) && !imported.has(path)),
+  };
+};
+
+/** Whether a test runs the whole folder of the seeds, which a list of them in `bootstrap/` replaces. */
+function runsSeeds(sources: Sources): boolean {
+  const tests = sources.paths.filter((path) => path.endsWith(testFile));
+  const bootstrap = sources.paths.filter((path) => path.startsWith('bootstrap/'));
+
+  const lists = linesWith([/\.seeds\(/], sources, bootstrap);
+
+  return lists.length === 0 && linesWith([/\.seed\(/], sources, tests).length > 0;
+}
+
+const unrunSeeds: Rule = (sources) => {
+  const imported = importedIn(sources);
+
+  return {
+    message: 'No test runs these seeds: call app.seed() in a test, and name all of them in app.seeds(...), or none.',
+    found: runsSeeds(sources) ? [] : sources.paths.filter((path) => seedFile.test(path) && !imported.has(path)),
   };
 };
 
@@ -137,6 +163,7 @@ const rules: readonly Rule[] = [
   mixedDomains,
   misplacedTests,
   unimported,
+  unrunSeeds,
 ];
 
 function sourcesOf(root: string, listed: string): Sources {
