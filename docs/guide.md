@@ -298,6 +298,7 @@ of the `context` of the query, which they share.
 - `orbel check` compiles the declarations of the ORM too, with `skipLibCheck: false`. Those of Objection 4.4 pass; those of
   Drizzle, 0.45.4 and 1.0.0-rc.6, of MikroORM 7.2 and of Sequelize 6.37 do not.
 - The fields of a model in the file of a service are `readonly`, as every field there: `orbel check` refuses the others.
+  In a file of its own, they may change.
 - Orbel looks for the error of the driver in the `cause` of the one it gets. An ORM that keeps it elsewhere, as Objection
   does in `nativeError`, answers `500` to a duplicate, unless you give that error as the cause.
 - An idempotent route has a transaction already: call `connection` alone in it. Without a transaction, or on SQLite, it
@@ -308,7 +309,11 @@ of the `context` of the query, which they share.
 - A duplicate leaves `connection` as a `ConflictError`, which answers `409`, and an outage answers `503`. To give either
   another meaning, catch it around `connection`.
 - Any other error stays the one of the ORM. Its message may hold the values of the query, and then the log does too.
-- Only a service, or `infrastructure/`, imports an ORM: `orbel check` refuses the others.
+- An ORM belongs to the storage of a domain. In a flat one, import it in the service, in a file that the service calls, such
+  as `user.table.ts`, or in the model when the mapping only declares. In layers, import it in `infrastructure/`
+  alone, not even in the service of the domain.
+- `orbel check` refuses an ORM everywhere else but in `tests/`. A domain is in layers as soon as it has a folder `domain/`,
+  `application/`, `infrastructure/` or `http/`.
 
 ### Reading a replica
 

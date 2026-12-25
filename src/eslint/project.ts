@@ -1,3 +1,6 @@
+import { globSync } from 'node:fs';
+import { basename, dirname } from 'node:path';
+
 import type { Linter } from 'eslint';
 
 import { detour, limits, runtimeGlobals, runtimeImports, runtimeModules, strictSyntax } from './limits.ts';
@@ -8,8 +11,8 @@ const systemMessage = 'A use case reaches the system through its infrastructure.
 const pureMessage = 'The folder domain is pure: it uses its own files and the values of the language.';
 
 /** The files of a role, by its name alone or after that of the model: `service.ts`, `user.service.ts`. */
-function filesOf(role: string): string {
-  return `src/*/{,*.}${role}.ts`;
+function filesOf(role: string, domain = '*'): string {
+  return `src/${domain}/{,*.}${role}.ts`;
 }
 
 /** The files of a flat domain that one of its files never imports: `./user.service.ts`. */
@@ -31,7 +34,8 @@ const system = {
 const storage = { group: ['@orbel/framework/data', '@orbel/framework/database', 'kysely'], message: roleMessage };
 const orm = {
   regex: '^(drizzle-orm|typeorm|sequelize|objection|@(prisma|sequelize|mikro-orm)/[^/]+)(/|$)',
-  message: 'Only a service, or the infrastructure of a domain, imports an ORM.',
+  message:
+    'Only the storage of a domain imports an ORM: its infrastructure, or in a flat one its service, model or own file.',
 };
 // A controller names the types of a page, and never opens a table.
 const tables = { group: ['@orbel/framework/*'], importNamePattern: '^(Storage|Table|Database)$', message: roleMessage };
@@ -88,32 +92,53 @@ const impure = outside.map((name) => ({ name, message: pureMessage }));
 const reachesOut = outside.map((name) => ({ name, message: systemMessage }));
 const withoutHttp = [framework, server, inside];
 
-// The files that no role below names: those of a role have this rule in their own list.
-const withoutOrm: Linter.Config = {
-  files: ['src/**/*.ts', 'bootstrap/**/*.ts', 'database/**/*.ts'],
-  rules: {
-    'no-restricted-imports': ['error', { paths: runtimeImports, patterns: [runtimeModules, detour, orm] }],
-  },
-};
+/** The domains in layers of the project: each one has a folder with the name of a layer. */
+function layeredDomains(root: string): readonly string[] {
+  const folders = globSync('src/*/{domain,application,infrastructure,http}', { cwd: root });
 
-/** What each file of a flat domain may use. */
-const flat = [
-  // The model of a domain, and the files that a service adds: the client of another API, a query.
-  refuse(
-    'src/*/*.ts',
-    [...withoutHttp, orm, roles('routes', 'controller', 'params', 'response', 'service')],
-    httpGlobals,
-  ),
-  refuse(
-    filesOf('params'),
-    [...withoutHttp, storage, orm, roles('routes', 'controller', 'response', 'service')],
-    httpGlobals,
-  ),
-  refuse(filesOf('response'), [...withoutHttp, storage, orm, roles('routes', 'controller', 'service')], httpGlobals),
-  refuse(filesOf('service'), [...withoutHttp, roles('routes', 'controller', 'response')], httpGlobals),
-  refuse(filesOf('controller'), [server, tables, orm, inside, roles('routes')]),
-  refuse(filesOf('routes'), [server, tables, orm, inside]),
-];
+  return [...new Set(folders.map((folder) => basename(dirname(folder))))];
+}
+
+/** Outside of the storage of a domain, the files that no list below names. */
+function withoutOrm(domains: readonly string[]): Linter.Config {
+  return {
+    files: ['src/*.ts', ...domains.map((domain) => `src/${domain}/**/*.ts`), 'bootstrap/**/*.ts', 'database/**/*.ts'],
+    rules: {
+      'no-restricted-imports': ['error', { paths: runtimeImports, patterns: [runtimeModules, detour, orm] }],
+    },
+  };
+}
+
+/** What the model of a domain, its service and the files that it adds, such as a query, may use. */
+function inner(domain: string, refused: readonly object[]): readonly Linter.Config[] {
+  const others = roles('routes', 'controller', 'params', 'response', 'service');
+
+  return [
+    refuse(`src/${domain}/*.ts`, [...withoutHttp, ...refused, others], httpGlobals),
+    refuse(
+      filesOf('service', domain),
+      [...withoutHttp, ...refused, roles('routes', 'controller', 'response')],
+      httpGlobals,
+    ),
+  ];
+}
+
+/** What the roles of a domain between HTTP and its service may use. */
+function outer(domain: string): readonly Linter.Config[] {
+  const stored = [...withoutHttp, storage, orm];
+
+  return [
+    refuse(filesOf('params', domain), [...stored, roles('routes', 'controller', 'response', 'service')], httpGlobals),
+    refuse(filesOf('response', domain), [...stored, roles('routes', 'controller', 'service')], httpGlobals),
+    refuse(filesOf('controller', domain), [server, tables, orm, inside, roles('routes')]),
+    refuse(filesOf('routes', domain), [server, tables, orm, inside]),
+  ];
+}
+
+/** What each file of a flat domain may use, or each one beside the layers of a domain, which leaves more out. */
+function flat(domain = '*', refused: readonly object[] = []): readonly Linter.Config[] {
+  return [...inner(domain, refused), ...outer(domain)];
+}
 
 /** What each layer of a rich domain may use, and its module, which binds them. */
 const layered = [
@@ -175,5 +200,18 @@ const built: Linter.Config = { ignores: ['dist/'] };
  * `eslint.config.ts`: `export default project(import.meta.dirname);`.
  */
 export function project(root: string): Linter.Config[] {
-  return [built, ...limits(root), withoutOrm, ...flat, ...layered, ...bootstrap, misplaced, shared];
+  const domains = layeredDomains(root);
+  const besideLayers = domains.flatMap((domain) => flat(domain, [orm]));
+
+  return [
+    built,
+    ...limits(root),
+    withoutOrm(domains),
+    ...flat(),
+    ...besideLayers,
+    ...layered,
+    ...bootstrap,
+    misplaced,
+    shared,
+  ];
 }

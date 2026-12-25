@@ -1,4 +1,6 @@
-import { resolve } from 'node:path';
+import { mkdirSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { expect, test } from 'bun:test';
 
 import { ESLint } from 'eslint';
@@ -7,17 +9,22 @@ import tseslint from 'typescript-eslint';
 import { project } from '../../src/eslint/project.ts';
 
 // Type-aware rules need files on disk: the snippets below are linted with every other rule of the configuration.
-const linter = new ESLint({
-  overrideConfigFile: true,
-  overrideConfig: [
-    ...project(resolve('.')),
-    tseslint.configs.disableTypeChecked,
-    { languageOptions: { parserOptions: { projectService: false } } },
-  ],
-});
+function linterOf(root: string): ESLint {
+  return new ESLint({
+    cwd: root,
+    overrideConfigFile: true,
+    overrideConfig: [
+      ...project(root),
+      tseslint.configs.disableTypeChecked,
+      { languageOptions: { parserOptions: { projectService: false } } },
+    ],
+  });
+}
 
-async function rulesOf(code: string, filePath: string): Promise<(string | null)[]> {
-  const [result] = await linter.lintText(`${code}\n`, { filePath });
+const linter = linterOf(resolve('.'));
+
+async function rulesOf(code: string, filePath: string, eslint = linter): Promise<(string | null)[]> {
+  const [result] = await eslint.lintText(`${code}\n`, { filePath });
 
   return result?.messages.map(({ ruleId }) => ruleId) ?? [];
 }
@@ -130,10 +137,17 @@ const orms = [
   'objection',
 ];
 
-test.each(orms)('%s is for a service or the infrastructure, and a controller never imports it', async (orm) => {
+test.each(orms)('%s is for the storage of a domain, and a controller never imports it', async (orm) => {
   const code = importing(orm, 'orm');
   const refused = ['src/users/controller.ts', 'src/users/user.controller.ts', 'src/orders/http/controller.ts'];
-  const accepted = ['src/users/service.ts', 'src/users/user.service.ts', 'src/orders/infrastructure/sql-orders.ts'];
+  const accepted = [
+    'src/users/service.ts',
+    'src/users/user.service.ts',
+    'src/users/user.ts',
+    'src/users/user.table.ts',
+    'src/users/queries/late-users.ts',
+    'src/orders/infrastructure/sql-orders.ts',
+  ];
 
   expect(await Promise.all(refused.map((file) => rulesOf(code, file)))).toEqual(
     refused.map(() => ['no-restricted-imports']),
@@ -143,22 +157,47 @@ test.each(orms)('%s is for a service or the infrastructure, and a controller nev
 
 test.each([
   'src/main.ts',
-  'src/users/user.ts',
+  'src/orm.ts',
   'src/users/params.ts',
   'src/users/response.ts',
   'src/users/routes.ts',
-  'src/users/queries/late-users.ts',
   'src/orders/module.ts',
+  'src/orders/http/routes.ts',
   'src/orders/domain/order.ts',
   'src/orders/domain/rules/total.ts',
   'src/orders/application/place-order.ts',
   'bootstrap/app.ts',
+  'bootstrap/orm.ts',
   'bootstrap/routes.ts',
   'bootstrap/middleware/audit.ts',
+  'database/schema.ts',
   'database/seeds/users.ts',
 ])('%s never imports an ORM', async (file) => {
   expect(await rulesOf(importing('drizzle-orm', 'eq'), file)).toEqual(['no-restricted-imports']);
 });
+
+test.each(['domain', 'application', 'infrastructure', 'http'])(
+  'a domain with %s/ leaves the ORM to its infrastructure',
+  async (layer) => {
+    const root = mkdtempSync(join(tmpdir(), 'orbel-'));
+    const eslint = linterOf(root);
+    const code = importing('objection', 'Model');
+    const beside = ['order.service.ts', 'order.table.ts', 'order.ts', 'module.ts', 'queries/late-orders.ts'];
+
+    mkdirSync(join(root, 'src/orders', layer), { recursive: true });
+
+    const layered = linterOf(root);
+    const rules = (files: readonly string[], of: ESLint) => Promise.all(files.map((file) => rulesOf(code, file, of)));
+    const orders = beside.map((file) => `src/orders/${file}`);
+
+    expect(await rules(orders, layered)).toEqual(orders.map(() => ['no-restricted-imports']));
+    expect(await rules(['src/orders/infrastructure/sql-orders.ts', 'src/users/user.service.ts'], layered)).toEqual([
+      [],
+      [],
+    ]);
+    expect(await rules(['src/orders/order.service.ts'], eslint)).toEqual([[]]);
+  },
+);
 
 test('a package whose name starts as that of an ORM is not one', async () => {
   expect(await rulesOf(importing('typeorm-naming', 'naming'), 'src/users/controller.ts')).toEqual([]);
