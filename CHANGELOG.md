@@ -5,6 +5,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-25
+
 ### Fixed
 
 - `orbel check` works with pnpm as with npm, in a workspace too. It finds Prettier, TypeScript and ESLint at the root of
