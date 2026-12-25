@@ -14,7 +14,9 @@ export {
   type RowSelection,
   upsertOnConflict,
 } from './driver.ts';
+export { ConflictError } from './errors.ts';
 export { deleteExpiredRows } from './expired.ts';
+export { type LentWork, Loan } from './loan.ts';
 export {
   findMigration,
   type Migration,

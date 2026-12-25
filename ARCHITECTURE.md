@@ -74,6 +74,11 @@ request waits for it on the lock, then reads its answer. SQLite has one connecti
 of the process wait: it must not wait for one of them itself, such as a load that another request started with
 `cache.remember`.
 
+`Database.connection` lends an ORM the connection of that transaction (`database/loan.ts`): the pool of the driver tells
+the loan which one it gave. The work gets a guard in front of it, which refuses a call once the work or the transaction is
+over, as the pool may have given the connection to another request, and a `begin` or a `commit`, which would store the
+writes too early. SQLite, whose connection lives in its thread, has none to lend.
+
 ## Modules
 
 The table of AGENTS.md lists the folders of `src/` and what each one holds. A folder is a module: the others import its

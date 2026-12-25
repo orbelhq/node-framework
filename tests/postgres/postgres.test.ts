@@ -3,6 +3,7 @@ import { type AddressInfo, createServer, type Socket } from 'node:net';
 import { setTimeout } from 'node:timers/promises';
 import { DummyDriver, Kysely, sql } from 'kysely';
 import { expect, test } from 'bun:test';
+import type { PoolClient } from 'pg';
 
 import { Database, type Queries } from '../../src/database/index.ts';
 import { postgres } from '../../src/postgres/postgres.ts';
@@ -58,12 +59,16 @@ const columnOf = (type: number[]): number[] => [
   ...type,
   ...[0, 4, 0, 0, 0, 0, 0, 0],
 ];
-const answer = Buffer.concat([
-  message('T', [0, 2], columnOf([0, 0, 4, 58]), columnOf([0, 0, 0, 23]).with(0, 98)),
-  message('D', [0, 2], [0, 0, 0, 10], '2026-12-22', [0, 0, 0, 1], '7'),
-  message('C', 'SELECT 1\0'),
-  ready,
-]);
+// The letter names the second column: the first one is `a`.
+const rowWith = (letter: string): Buffer =>
+  Buffer.concat([
+    message('T', [0, 2], columnOf([0, 0, 4, 58]), columnOf([0, 0, 0, 23]).with(0, letter.charCodeAt(0))),
+    message('D', [0, 2], [0, 0, 0, 10], '2026-12-22', [0, 0, 0, 1], '7'),
+    message('C', 'SELECT 1\0'),
+    ready,
+  ]);
+const answer = rowWith('b');
+const twins = rowWith('a');
 
 const refusal = Buffer.concat([message('E', 'SERROR\0', 'C25006\0', 'MThe server only reads.\0', '\0'), ready]);
 const readOnly = Buffer.concat([
@@ -76,6 +81,10 @@ const readOnly = Buffer.concat([
 function answerTo(text: string): Buffer {
   if (text.includes('INSERT')) {
     return refusal;
+  }
+
+  if (text.includes('JOIN')) {
+    return twins;
   }
 
   return text.includes('read_only') ? readOnly : answer;
@@ -128,6 +137,31 @@ test('a server that refuses to write is busy, and its connections are replaced',
   await database.ping();
   await database.ping();
   expect(sockets.length).toBe(2);
+  await database.close();
+});
+
+test('a join on the connection of the transaction keeps the values of the columns that share a name', async () => {
+  const sockets: Socket[] = [];
+  const database = open(await listen(sockets));
+  const { rows } = await database.transaction(() =>
+    database.connection((client: PoolClient) =>
+      client.query<unknown[]>({ text: 'SELECT * FROM books JOIN authors', rowMode: 'array' }),
+    ),
+  );
+
+  expect([rows, sockets.length]).toEqual([[['2026-12-22', 7]], 1]);
+  await database.close();
+});
+
+test('a write of an ORM that the server refuses is an outage, as that of a table is', async () => {
+  const database = open(await listen([]));
+  const write = (client: PoolClient): Promise<unknown> =>
+    client.query('INSERT').catch((cause: unknown) => {
+      throw new Error('Failed query', { cause });
+    });
+  const writing = database.transaction(() => database.connection(write));
+
+  expect(database.outageOf(await writing.catch((error: unknown) => error))).toBe('busy');
   await database.close();
 });
 

@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+
 import { PostgresDialect, type PostgresPool, type RawBuilder, sql } from 'kysely';
 import { type ClientBase, Pool, type PoolConfig, types } from 'pg';
 
@@ -6,6 +8,7 @@ import {
   type Connection,
   cutWhenSilent,
   type DatabaseDriver,
+  type Loan,
   lockForUpdate,
   migrationLockTimeout,
   type Outage,
@@ -84,6 +87,19 @@ function renewed(pool: Pool, renewal: Renewal): PostgresPool {
   return { connect: take, end: pool.end.bind(pool), options: pool.options };
 }
 
+/** The connections of a pool, each one known to the loan of the transaction that takes it. */
+function lending(pool: PostgresPool, loans: AsyncLocalStorage<Loan>): PostgresPool {
+  const connectForLoan = async (): ReturnType<PostgresPool['connect']> => {
+    const client = await pool.connect();
+
+    loans.getStore()?.take(client);
+
+    return client;
+  };
+
+  return { ...pool, connect: connectForLoan };
+}
+
 async function runScript(transaction: Queries, script: string): Promise<void> {
   await sql.raw(script).execute(transaction);
 }
@@ -105,9 +121,10 @@ function limited(settings: PoolConfig, timeouts: DatabaseTimeouts): Pool {
 
 function open(connectionString: string, max?: number, timeouts = databaseTimeouts): Connection {
   const renewal = new Renewal();
-  const pool = renewed(limited({ connectionString, max }, timeouts), renewal);
+  const loans = new AsyncLocalStorage<Loan>();
+  const pool = lending(renewed(limited({ connectionString, max }, timeouts), renewal), loans);
 
-  return { dialect: new PostgresDialect({ pool }), renew: renewal.renew.bind(renewal), runScript };
+  return { dialect: new PostgresDialect({ pool }), renew: renewal.renew.bind(renewal), runScript, loans };
 }
 
 function onlyRead(client: ClientBase, done: (error?: Error) => void): void {

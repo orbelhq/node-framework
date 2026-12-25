@@ -1,5 +1,7 @@
 import type { RowId } from '../database/index.ts';
-import { NotFoundError, RefusedError } from '../domain/index.ts';
+import { NotFoundError } from '../domain/index.ts';
+
+export { ConflictError } from '../database/index.ts';
 
 /** No row of the table has the id: the API answers 404. */
 export class MissingRowError extends NotFoundError {
@@ -18,14 +20,5 @@ export class TakenError extends Error {
   constructor(field: string) {
     super(`The ${field} field is already taken.`);
     this.field = field;
-  }
-}
-
-/** A constraint of the database refuses a write, such as two equal unique values at once: the API answers 409. */
-export class ConflictError extends RefusedError {
-  override readonly name = 'ConflictError';
-
-  constructor(cause: unknown) {
-    super('The request conflicts with what is stored, such as a value that must be unique.', { cause });
   }
 }

@@ -5,6 +5,22 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `app.database.connection(work)` lends an ORM the connection of `pg` or `mysql2` of the open transaction: what the ORM
+  writes is stored or cancelled with the rest, in an idempotent route too. A duplicate and a database that does not
+  answer give the same `409` and `503` as without an ORM. SQLite has no such loan.
+- For the author of a driver: `Connection.loans` and `Loan`, to lend the connection of a transaction.
+
+### Changed
+
+- `orbel check` refuses an ORM (Drizzle, Prisma, TypeORM, Sequelize, MikroORM, Objection) outside a service and
+  `infrastructure/`.
+
+### Fixed
+
+- On MySQL, a query on a connection that closed is an outage with the promises of `mysql2` too.
+
 ## [1.7.2] - 2026-12-25
 
 ### Fixed
