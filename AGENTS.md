@@ -22,7 +22,7 @@ npm). Application code never lives here: it lives in a project started from the 
 `bun audit`. CI runs the same command. `bun install` installs the git hooks: the fast checks before each commit,
 `bun run check` before each push. Bun is the toolchain (pinned in `packageManager`); the code runs on Node.js
 (`engines`). A task is finished only when `bun run check` passes; a step you could not run is reported as not run,
-with its cause, never as passed. A change of `foundation`, `session`, `idempotency`, `data`, `database`, `postgres` or `mysql` also runs
+with its cause, never as passed. A change of `foundation`, `session`, `idempotency`, `jobs`, `data`, `database`, `postgres` or `mysql` also runs
 `bun run servers` on both servers, as the CI job `Database servers` does; that job also runs `bun run node` and `bun run consumer`. The CI job `Duplication` refuses duplicated code
 in `src/`.
 
@@ -120,6 +120,7 @@ says where each one keeps each concept.
   | `throttle`          | The limit of requests of a client                                                              |
   | `session`           | The sessions, by Bearer token or by cookie, kept in the cache, the database or another store   |
   | `idempotency`       | The answers of the requests with an `Idempotency-Key`, kept in the transaction of their writes |
+  | `jobs`              | The background jobs: their declaration, and their table, written in the transaction that asks  |
   | `mcp`               | The Model Context Protocol, and the routes as tools for AI agents                              |
   | `docs`              | The page that shows the routes to a developer, and sends requests to them                      |
   | `http`              | `App`: a `Request` goes in, a `Response` comes out; input, `ETag`, gzip, errors and versions   |
@@ -128,7 +129,7 @@ says where each one keeps each concept.
   | `eslint`            | The limits of the code, for this repository and for the projects, and the roles of a domain    |
   | `console`           | The command `orbel` of a project: it describes, checks, serves and writes the API              |
 
-- Projects import `@orbel/framework`, `/data`, `/database`, `/postgres`, `/mysql`, `/testing`, `/eslint` and
+- Projects import `@orbel/framework`, `/data`, `/database`, `/postgres`, `/mysql`, `/jobs`, `/testing`, `/eslint` and
   `/console` (`exports` of `package.json`). The package
   holds JavaScript, as Node.js does not strip the types of a dependency.
 - `src/docs/client.js` is the only JavaScript of `src`, as a browser runs it unchanged. It has the same checks as the

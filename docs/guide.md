@@ -13,6 +13,7 @@ of each task.
 - [The database](#the-database)
 - [Two clients at once](#two-clients-at-once)
 - [A request sent twice](#a-request-sent-twice)
+- [Background jobs](#background-jobs)
 - [Sessions](#sessions)
 - [Work that ends later, and clients that leave](#work-that-ends-later-and-clients-that-leave)
 - [Tests](#tests)
@@ -362,6 +363,68 @@ npx orbel migrate
 - The handler runs in a transaction: call no slow service in it.
 - **Prefer PostgreSQL.** SQLite has one connection for the process: while an idempotent handler runs, every other query
   waits. That is right for the tests and for a small API, and too slow for one that takes payments.
+
+## Background jobs
+
+A job is work that a request leaves for later, such as an email. It is stored in the same transaction as the row that needs
+it: both are kept, or none. **This version stores the jobs, and does not run them yet.**
+
+```bash
+npx orbel make migration jobs
+npx orbel migrate
+```
+
+A job has a name, the schema of its payload, and the function that will do the work. `order.routes.ts` declares those of its
+domain, beside the routes. An API that declares one does not start without its tables.
+
+```ts
+// src/orders/receipt.job.ts
+import { job } from '@orbel/framework/jobs';
+
+const Receipt = z.object({ number: z.int() });
+
+export const receiptJob = job('orders.send_receipt', Receipt, ({ number }) => sendReceipt(number));
+
+// src/orders/order.routes.ts, in ordersRoutes(app)
+const jobs = app.jobs(receiptJob);
+```
+
+A service gets what `app.jobs` gave, a `Jobs<typeof receiptJob>`, and enqueues in its transaction:
+
+```ts
+await this.#storage.transaction(async () => {
+  const order = await this.#orders.create(params);
+
+  await this.#jobs.enqueue('orders.send_receipt', { number: order.id }, { key: `order:${order.id}` });
+});
+```
+
+`enqueue` answers the `id` of the job, its `state` and whether it was `created`. Without a transaction, the job is stored
+alone.
+
+| Option        | What it says                                                                        | By default             |
+| ------------- | ----------------------------------------------------------------------------------- | ---------------------- |
+| `at`          | When the job may start, a `Date`. `enqueueAt(name, payload, time)` is the short way | Now                    |
+| `key`         | One job for each key of a name: 1 to 200 letters, digits and `. _ : / -`            | None                   |
+| `priority`    | `high`, `normal` or `low`                                                           | `normal`               |
+| `maxAttempts` | How many times the job is tried                                                     | `JOB_MAX_ATTEMPTS`, 10 |
+| `retryWait`   | The seconds before the second attempt, 1 to 3600                                    | 30                     |
+| `lease`       | The seconds that an attempt may last before another process takes the job           | `JOB_LEASE`, 300       |
+| `expiresAt`   | When the job is of no use any more, a `Date` after `at`                             | Never                  |
+
+- A name is declared once, or the API does not start. When two versions list the same routes, declare the jobs in
+  `order.module.ts`, and call it once.
+- With a key that is taken, `enqueue` changes nothing and gives the job that has it, with `created: false`. A key is taken
+  for as long as its job is kept, while it runs and after it failed too.
+- `jobs.cancel(name, key)` deletes a job that did not start, and `jobs.reschedule(name, key, time)` moves it. They answer
+  `cancelled` or `rescheduled`, or else why not: `running`, `failed`, `not_found`, and `expires_first` for a time that is
+  not before `expiresAt`.
+- The payload is an object that JSON can hold, of 65535 bytes at most: give an id rather than a whole row. One that does not
+  follow its schema is refused by an error, before any write, which answers `500`: it is a fault of the code. The error
+  names the wrong fields and never their values.
+- The row keeps the payload as you gave it, with the fields that the schema does not know: put no secret in it.
+- Use `storage.transaction`: Orbel does not see a transaction that Kysely or an ORM opened by itself.
+- The time is the one of the database, so that several servers agree.
 
 ## Sessions
 

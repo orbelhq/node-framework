@@ -5,6 +5,7 @@ import type { Config } from '../config/index.ts';
 import { Database, type DatabaseDriver } from '../database/index.ts';
 import { Uploads } from '../filesystem/index.ts';
 import { IdempotencyKeys } from '../idempotency/index.ts';
+import { type Job, JobRegistry, type Jobs } from '../jobs/index.ts';
 import { safeLogger } from '../log/index.ts';
 import { type McpServer, RouteTools } from '../mcp/index.ts';
 import {
@@ -30,7 +31,7 @@ import { isRead } from './probes.ts';
 import { type ProblemRule, Problems } from './problems.ts';
 import { type RoutedExchange, RouteRunner } from './runner.ts';
 import { readSeeds, seedsFolder } from './seeds.ts';
-import { barePath, checkVersion, type Deprecation, Version } from './version.ts';
+import { barePath, type Deprecation, Versions } from './version.ts';
 
 /** Gives the routes of a module, for the versions that list it: `export function usersRoutes(app: App): RouteList`. */
 export type Routes = (app: App) => RouteList;
@@ -49,11 +50,12 @@ export class App {
   readonly #entryPoints: ReadonlyMap<string, EntryPoint>;
   readonly #dispatcher: Dispatcher;
   readonly #middlewares: Middleware[] = [];
-  readonly #versions = new Map<number, Version>();
+  readonly #versions = new Versions();
   readonly #problems = new Problems();
   readonly #seeds: Seed[] = [];
   readonly #checks: (() => Promise<void>)[] = [];
   readonly #keys: IdempotencyKeys;
+  readonly #jobs: JobRegistry;
   readonly #tools = new RouteTools((exchange) => this.#core.answer(exchange));
   // What answers inside every middleware.
   readonly #core = this.#link((exchange) => this.#dispatch(exchange));
@@ -74,6 +76,7 @@ export class App {
     });
     this.storage = new Storage(this.database);
     this.#keys = new IdempotencyKeys(this.database, config.idempotencyLifetime, this.config.logger);
+    this.#jobs = new JobRegistry(this.database, { maxAttempts: config.jobMaxAttempts, lease: config.jobLease });
     this.cache = new Cache(config.cachePath);
     this.#sessionStore = this.cache;
     this.uploads = new Uploads(config.uploadPath);
@@ -129,13 +132,10 @@ export class App {
    * `app.version(1, usersRoutes, productsRoutes)`.
    */
   version(number: number, ...modules: readonly Routes[]): this {
-    checkVersion(number, this.#versions);
-
-    const version = new Version();
+    const { announce } = this.#versions.add(number);
     const routes = modules.map((routesOf) => routesOf(this));
 
-    this.#versions.set(number, version);
-    flatten(routes, `/v${String(number)}`, [version.announce]).forEach(this.#add.bind(this));
+    flatten(routes, `/v${String(number)}`, [announce]).forEach(this.#add.bind(this));
 
     return this;
   }
@@ -151,15 +151,17 @@ export class App {
 
   /** Announces the end of a version on its responses: `app.deprecate(1, { since: new Date('2026-12-20') })`. */
   deprecate(number: number, deprecation: Deprecation): this {
-    const version = this.#versions.get(number);
-
-    if (version === undefined) {
-      throw new TypeError(`The version ${String(number)} is deprecated before it is declared.`);
-    }
-
-    version.deprecate(deprecation);
+    this.#versions.deprecate(number, deprecation);
 
     return this;
+  }
+
+  /**
+   * Declares background jobs, and gives what enqueues them, for the services:
+   * `const jobs = app.jobs(job('orders.send_receipt', Receipt, sendReceipt))`. It throws for a name declared twice.
+   */
+  jobs<J extends readonly Job[]>(...jobs: J): Jobs<J[number]> {
+    return this.#jobs.add(jobs);
   }
 
   /**
@@ -264,12 +266,13 @@ export class App {
   }
 
   /**
-   * Throws when the database does not answer, has no table for the keys of the idempotent routes, for its sessions or
-   * for its counts, or when one of the `checks` throws: a server that starts then stops at once.
+   * Throws when the database does not answer, has no table for the keys of the idempotent routes, for its jobs, its
+   * sessions or its counts, or when one of the `checks` throws: a server that starts then stops at once.
    */
   async open(): Promise<void> {
     await this.database.ping();
     await this.#keys.check(this.#routes);
+    await this.#jobs.check();
     await this.database.checkTables();
     await Promise.all(this.#checks.map((check) => check()));
   }

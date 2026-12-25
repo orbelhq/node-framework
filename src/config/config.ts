@@ -77,6 +77,10 @@ export interface Config {
   readonly sessionLifetime: number;
   /** Seconds an idempotent route keeps an answer, `IDEMPOTENCY_LIFETIME`. */
   readonly idempotencyLifetime: number;
+  /** How many times a background job is tried, `JOB_MAX_ATTEMPTS`, unless it says otherwise. */
+  readonly jobMaxAttempts: number;
+  /** Seconds a background job may run before another process takes it, `JOB_LEASE`, unless it says otherwise. */
+  readonly jobLease: number;
   /** Lets a browser send its session in a cookie: a request that changes something then needs `X-CSRF-Token`. */
   readonly sessionCookie: boolean;
   readonly timeouts: Timeouts;
@@ -112,6 +116,9 @@ const Seconds = z.int().min(1).max(2_147_483);
 // A day: the databases read these delays in milliseconds, in 32 bits.
 const DatabaseSeconds = z.int().min(1).max(86_400);
 
+/** The most that a column INTEGER holds. */
+export const largestInteger = 2_147_483_647;
+
 const Environment = z.object({
   APP_NAME: z.string().default('Orbel API'),
   APP_VERSION: z.string().default('1.0.0'),
@@ -131,6 +138,8 @@ const Environment = z.object({
   UPLOAD_PATH: z.string().default('storage/uploads'),
   SESSION_LIFETIME: z.int().min(1).default(7200),
   IDEMPOTENCY_LIFETIME: z.int().min(1).default(86_400),
+  JOB_MAX_ATTEMPTS: z.int().min(1).max(largestInteger).default(10),
+  JOB_LEASE: z.int().min(1).default(300),
   SESSION_COOKIE: z.boolean().default(false),
   READ_HEADER_TIMEOUT: Seconds.default(10),
   READ_TIMEOUT: Seconds.default(60),
@@ -188,6 +197,17 @@ function serverSettings(values: Values): Pick<Config, 'host' | 'port' | 'hosts' 
   };
 }
 
+function databaseSettings(
+  values: Values,
+): Pick<Config, 'databaseUrl' | 'databaseReadUrl' | 'databaseMaxConnections' | 'databaseTimeouts'> {
+  return {
+    databaseUrl: values.DATABASE_URL,
+    databaseReadUrl: values.DATABASE_READ_URL,
+    databaseMaxConnections: values.DATABASE_MAX_CONNECTIONS,
+    databaseTimeouts: { acquire: values.DATABASE_ACQUIRE_TIMEOUT, query: values.DATABASE_TIMEOUT },
+  };
+}
+
 function toConfig(values: Values): Omit<Config, 'variables'> {
   return {
     name: values.APP_NAME,
@@ -195,14 +215,13 @@ function toConfig(values: Values): Omit<Config, 'variables'> {
     environment: values.APP_ENV,
     debug: values.APP_DEBUG && isDevelopment({ environment: values.APP_ENV }),
     ...serverSettings(values),
-    databaseUrl: values.DATABASE_URL,
-    databaseReadUrl: values.DATABASE_READ_URL,
-    databaseMaxConnections: values.DATABASE_MAX_CONNECTIONS,
-    databaseTimeouts: { acquire: values.DATABASE_ACQUIRE_TIMEOUT, query: values.DATABASE_TIMEOUT },
+    ...databaseSettings(values),
     cachePath: values.CACHE_PATH,
     uploadPath: values.UPLOAD_PATH,
     sessionLifetime: values.SESSION_LIFETIME,
     idempotencyLifetime: values.IDEMPOTENCY_LIFETIME,
+    jobMaxAttempts: values.JOB_MAX_ATTEMPTS,
+    jobLease: values.JOB_LEASE,
     sessionCookie: values.SESSION_COOKIE,
     logger: new Logger(values.LOG_LEVEL),
     accessLevel: values.ACCESS_LOG_LEVEL,

@@ -70,13 +70,14 @@ test('a migration needs a name', async () => {
   await expect(textOf(newProject(), 'make migration')).rejects.toThrow('write it as create_posts');
 });
 
-test('the table of the idempotency keys has a migration of its own, once', async () => {
+test.each([
+  ['make migration idempotency', '0001_create_idempotency_keys.sql'],
+  ['make migration jobs', '0001_create_orbel_jobs.sql'],
+])('%s writes %s, once', async (command, name) => {
   const root = newProject();
-  const keys = 'database/migrations/0001_create_idempotency_keys.sql';
+  const path = `database/migrations/${name}`;
 
-  expect(await textOf(root, 'make migration idempotency')).toBe(
-    `Created: ${keys}\nCreate its table: npx orbel migrate`,
-  );
-  expect(await textOf(root, 'migrate')).toBe('Applied: 0001_create_idempotency_keys.sql');
-  await expect(textOf(root, 'make migration idempotency')).rejects.toThrow(`${keys} exists already`);
+  expect(await textOf(root, command)).toBe(`Created: ${path}\nCreate its table: npx orbel migrate`);
+  expect(await textOf(root, 'migrate')).toBe(`Applied: ${name}`);
+  await expect(textOf(root, command)).rejects.toThrow(`${path} exists already`);
 });

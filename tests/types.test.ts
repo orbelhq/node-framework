@@ -6,7 +6,8 @@ import ts from 'typescript';
 // What a project writes, and what the compiler has to say of it. No directive may expect an error (AGENTS.md, Never).
 const start = `
 import { z } from 'zod';
-import { accepted, type Authenticator, created, Reply, route, versioned } from '../src/index.ts';
+import { accepted, type App, type Authenticator, created, Reply, route, versioned } from '../src/index.ts';
+import { job } from '../src/jobs/index.ts';
 
 const Payment = z.object({ id: z.string() });
 const payment = { id: '9' };
@@ -15,6 +16,9 @@ declare const accounts: Authenticator<{ readonly account: string }>;
 declare const mixed: Authenticator<{ readonly account: string } | { readonly name: string }>;
 declare const status: 200 | 204;
 declare const names: Authenticator<{ readonly name: string }>;
+declare const app: App;
+const Copy = z.object({ copies: z.int().default(1) });
+const jobs = app.jobs(job('orders.pay', Payment, () => undefined), job('orders.copy', Copy, () => undefined));
 `;
 
 const accepts = [
@@ -29,6 +33,9 @@ const accepts = [
   "route.post('/a').idempotent().handle(() => undefined)",
   'versioned(Payment, (shown) => shown.version)',
   'versioned(Payment, (shown: { id: string; revision: number }) => shown.revision)',
+  "jobs.enqueue('orders.pay', payment)",
+  "jobs.enqueue('orders.copy', {}, { key: 'a' })",
+  "job('orders.copy', Copy, ({ copies }) => copies.toFixed())",
 ];
 
 const refusals = [
@@ -45,6 +52,9 @@ const refusals = [
   ["route.group('/a').requireSession(names).post('').idempotent()", /has an account, a text/],
   ["route.post('/a').requireSession(mixed).idempotent()", /has an account, a text/],
   ['versioned(Payment, (shown) => shown.revision)', /'revision' does not exist/],
+  ["jobs.enqueue('orders.other', payment)", /not assignable to .*orders\.pay/],
+  ["jobs.enqueue('orders.pay', { id: 9 })", /not assignable to type 'string'/],
+  ["job('orders.pay', z.string(), () => undefined)", /not assignable/],
 ] as const;
 
 // One program for every line: loading the types is what takes time.

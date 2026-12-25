@@ -64,13 +64,35 @@ export class Version {
     appendHeaders(setHeaders(await next(), this.#headers), this.#link);
 }
 
-/** Refuses a number that no path can hold, or that a version has already. */
-export function checkVersion(number: number, versions: ReadonlyMap<number, Version>): void {
-  if (!/^[1-9]\d*$/.test(String(number))) {
-    throw new TypeError(`The version ${String(number)} is not a whole number from 1.`);
+/** The versions of an API, by their number. */
+export class Versions {
+  readonly #byNumber = new Map<number, Version>();
+
+  /** Adds a version. Refuses a number that no path can hold, or that a version has already. */
+  add(number: number): Version {
+    if (!/^[1-9]\d*$/.test(String(number))) {
+      throw new TypeError(`The version ${String(number)} is not a whole number from 1.`);
+    }
+
+    if (this.#byNumber.has(number)) {
+      throw new TypeError(`The version ${String(number)} is declared twice.`);
+    }
+
+    const version = new Version();
+
+    this.#byNumber.set(number, version);
+
+    return version;
   }
 
-  if (versions.has(number)) {
-    throw new TypeError(`The version ${String(number)} is declared twice.`);
+  /** Announces the end of a version that was added. */
+  deprecate(number: number, deprecation: Deprecation): void {
+    const version = this.#byNumber.get(number);
+
+    if (version === undefined) {
+      throw new TypeError(`The version ${String(number)} is deprecated before it is declared.`);
+    }
+
+    version.deprecate(deprecation);
   }
 }

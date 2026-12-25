@@ -74,6 +74,13 @@ test('the environment says how the sessions are kept', () => {
   });
 });
 
+test('the environment says how often a job is tried, and how long it may hold its lease', () => {
+  expect(loadConfig({})).toMatchObject({ jobMaxAttempts: 10, jobLease: 300 });
+  expect(loadConfig({ JOB_MAX_ATTEMPTS: '3', JOB_LEASE: '60' })).toMatchObject({ jobMaxAttempts: 3, jobLease: 60 });
+  expect(() => loadConfig({ JOB_MAX_ATTEMPTS: '0' })).toThrow('JOB_MAX_ATTEMPTS');
+  expect(() => loadConfig({ JOB_LEASE: '0' })).toThrow('JOB_LEASE');
+});
+
 test('debug needs an environment that says it is no public server', () => {
   const debugIn = (environment: Record<string, string>): boolean =>
     loadConfig({ APP_DEBUG: 'true', ...environment }).debug;

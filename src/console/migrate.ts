@@ -1,9 +1,16 @@
 import { join } from 'node:path';
 
 import { isDevelopment } from '../config/index.ts';
-import { findMigration, type Migration, migrationsFolder, writeMigration } from '../database/index.ts';
+import {
+  type DatabaseDriver,
+  findMigration,
+  type Migration,
+  migrationsFolder,
+  writeMigration,
+} from '../database/index.ts';
 import type { App } from '../http/index.ts';
 import { keysTable } from '../idempotency/index.ts';
+import { jobsTables } from '../jobs/index.ts';
 import { type Call, changed, type Command, migrateNext, onApi, type Output, table } from './command.ts';
 
 async function migrate({ database }: App, { root }: Call): Promise<Output> {
@@ -40,21 +47,22 @@ async function showStatus({ database }: App, { root }: Call): Promise<Output> {
 }
 
 // Once: a second migration would create the same table, and fail.
-function makeIdempotency({ database: { driver } }: App, { root }: Call): Output {
-  const folder = join(root, migrationsFolder);
-  const name = 'create_idempotency_keys';
-  const present = findMigration(folder, name);
+function makeTables(name: string, scriptOf: (driver: DatabaseDriver) => string): Command['run'] {
+  return onApi(({ database: { driver } }, { root }) => {
+    const folder = join(root, migrationsFolder);
+    const present = findMigration(folder, name);
 
-  if (present !== undefined) {
-    throw new Error(`${migrationsFolder}/${present} exists already: nothing was written.`);
-  }
+    if (present !== undefined) {
+      throw new Error(`${migrationsFolder}/${present} exists already: nothing was written.`);
+    }
 
-  const file = writeMigration(folder, name, keysTable(driver));
+    const file = writeMigration(folder, name, scriptOf(driver));
 
-  return changed({
-    created: [`${migrationsFolder}/${file}`],
-    updated: [],
-    next: migrateNext,
+    return changed({
+      created: [`${migrationsFolder}/${file}`],
+      updated: [],
+      next: migrateNext,
+    });
   });
 }
 
@@ -86,6 +94,11 @@ export const migrateCommands: readonly Command[] = [
   {
     name: 'make migration idempotency',
     description: 'Create the migration of the table of the idempotent routes, for the database of DATABASE_URL',
-    run: onApi(makeIdempotency),
+    run: makeTables('create_idempotency_keys', keysTable),
+  },
+  {
+    name: 'make migration jobs',
+    description: 'Create the migration of the tables of the background jobs, for the database of DATABASE_URL',
+    run: makeTables('create_orbel_jobs', jobsTables),
   },
 ];
