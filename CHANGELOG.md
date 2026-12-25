@@ -5,6 +5,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `orbel check` no longer refuses the format of `pnpm-lock.yaml`, which pnpm writes, in a project outside a workspace.
+
 ## [1.7.0] - 2026-12-25
 
 ### Added

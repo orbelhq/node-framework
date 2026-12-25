@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'bun:test';
-import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { chmodSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 
 import { checkCommands } from '../../src/console/check.ts';
 import { withoutApi } from '../../src/console/project.ts';
@@ -46,7 +46,7 @@ const testLine = [
 
 test('a check runs the tools of the project, with the rules of the framework', () => {
   const steps = [
-    { name: 'format', passed: true, output: 'node_modules/prettier/bin/prettier.cjs --check .\n' },
+    { name: 'format', passed: true, output: 'node_modules/prettier/bin/prettier.cjs --check . !**/pnpm-lock.yaml\n' },
     { name: 'types', passed: true, output: 'node_modules/typescript/bin/tsc --noEmit\n' },
     {
       name: 'lint',
@@ -105,6 +105,52 @@ test('npm goes through the shell of Windows, where it is a batch file', () => {
   Object.defineProperty(process, 'platform', { value: 'win32' });
 
   expect(check(root, 'audit')).toMatchObject({ value: { steps: [{ output: '/d /c npm audit\n' }] }, code: 0 });
+});
+
+// As pnpm writes it: Prettier would put spaces inside the braces.
+const pnpmLockfile = `lockfileVersion: '9.0'
+
+packages:
+
+  zod@4.6.7:
+    resolution: {integrity: sha512-orbel}
+`;
+
+/** A project that the real Prettier accepts, but for the files given. */
+function formattedProjectWith(files: Readonly<Record<string, string>>): string {
+  const root = projectWith({
+    'package.json': '{}\n',
+    'tsconfig.json': '{}\n',
+    '.prettierrc.json': '{ "printWidth": 120, "singleQuote": true }\n',
+    ...files,
+  });
+
+  symlinkSync(resolve('node_modules'), join(root, 'node_modules'));
+
+  return root;
+}
+
+test('in a project of its own, the lockfile of pnpm is not checked and stays as pnpm wrote it', () => {
+  const root = formattedProjectWith({ 'pnpm-lock.yaml': pnpmLockfile });
+
+  expect(check(root, 'format')).toMatchObject({ code: 0 });
+  expect(lines).toEqual(['✓ format']);
+  expect(readFileSync(join(root, 'pnpm-lock.yaml'), 'utf8')).toBe(pnpmLockfile);
+});
+
+test('in a pnpm workspace, a project passes with the lockfile at the root', () => {
+  const root = formattedProjectWith({ 'pnpm-lock.yaml': pnpmLockfile, 'apps/api/package.json': '{}\n' });
+
+  expect(check(join(root, 'apps', 'api'), 'format')).toMatchObject({ code: 0 });
+  expect(lines).toEqual(['✓ format']);
+});
+
+test('another YAML file out of format still fails, beside the lockfile of pnpm', () => {
+  const root = formattedProjectWith({ 'pnpm-lock.yaml': pnpmLockfile, 'compose.yaml': 'services: {api: {}}\n' });
+
+  expect(check(root, 'format')).toMatchObject({ value: { passed: false }, code: 1 });
+  expect(lines[0]).toContain('compose.yaml');
+  expect(lines[0]).not.toContain('pnpm-lock.yaml');
 });
 
 test('an unknown step is refused before any runs', () => {
