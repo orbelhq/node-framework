@@ -5,6 +5,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-25
+
 ### Added
 
 - `/ready` says `"database": "read_only"` while PostgreSQL or MySQL refuses the writes, and a line of the log warns when
