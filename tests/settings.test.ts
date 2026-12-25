@@ -39,10 +39,12 @@ test('tsconfig.json checks src, tests, servers and the root files, and excludes 
   ]);
 });
 
-test('bunfig.toml keeps the coverage of every line and function', () => {
+test('bunfig.toml keeps the coverage of every line and function, and the tests away from a hook', () => {
   const settings = readFileSync('bunfig.toml', 'utf8').replace(/^#.*\n/gm, '');
 
-  expect(settings).toBe('[test]\ncoverage = true\ncoverageThreshold = 1\ncoverageSkipTestFiles = true\n');
+  expect(settings).toBe(
+    '[test]\npreload = ["./tests/git.ts"]\ncoverage = true\ncoverageThreshold = 1\ncoverageSkipTestFiles = true\n',
+  );
 });
 
 test('Prettier keeps its settings in .prettierrc.json alone', () => {

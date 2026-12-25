@@ -1,5 +1,6 @@
 # Every line and every function that a test loads runs (AGENTS.md, Code).
 [test]
+preload = ["./tests/git.ts"]
 coverage = true
 coverageThreshold = 1
 coverageSkipTestFiles = true
