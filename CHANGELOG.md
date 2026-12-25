@@ -21,8 +21,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- `orbel check` refuses an ORM (Drizzle, Prisma, TypeORM, Sequelize, MikroORM, Objection) outside a service and
-  `infrastructure/`.
+- `orbel check` refuses an ORM (Drizzle, Prisma, TypeORM, Sequelize, MikroORM, Objection) outside the storage of a domain:
+  `infrastructure/` alone in layers; its service, its model or a file that the service calls in a flat one. See
+  `UPGRADE.md`.
 
 ### Fixed
 

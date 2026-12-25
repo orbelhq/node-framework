@@ -2,6 +2,14 @@
 
 Each version that requires a change in your code has a section here, newest first. `CHANGELOG.md` lists everything else.
 
+## From 1.7 to 1.8
+
+Nothing to change in a project without an ORM. Look at this:
+
+- `orbel check` refuses the import of an ORM (Drizzle, Prisma, TypeORM, Sequelize, MikroORM, Objection) outside the storage
+  of a domain. In layers, move it to `infrastructure/`. In a flat domain, move it to the service, to a file that the
+  service calls, or to the model when the mapping only declares. The API itself runs as before.
+
 ## From 1.6 to 1.7
 
 Nothing to change in most projects. Look at these:
