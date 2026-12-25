@@ -1,7 +1,7 @@
 import { Kysely, type KyselyPlugin, type OperationNode, RawNode, SelectQueryNode } from 'kysely';
 
 import type { Database, DatabaseOptions, Source } from './database.ts';
-import type { DatabaseDriver, Queries } from './driver.ts';
+import { confirmedDialect, type Connection, type DatabaseDriver, type Listener, type Queries } from './driver.ts';
 
 function refusal(): Error {
   return new TypeError('The replica only reads: write with the storage itself, not with its replica.');
@@ -34,7 +34,7 @@ function checkUrl(url: string): void {
   }
 }
 
-function openReplica(driver: DatabaseDriver, url: string, { maxConnections, timeouts }: DatabaseOptions): Queries {
+function openReplica(driver: DatabaseDriver, url: string, { maxConnections, timeouts }: DatabaseOptions): Connection {
   const [scheme = ''] = url.split(':', 1);
 
   // The URL may hold a password: no error shows it.
@@ -46,9 +46,7 @@ function openReplica(driver: DatabaseDriver, url: string, { maxConnections, time
 
   checkUrl(url);
 
-  const { dialect } = driver.openReplica(url, maxConnections, timeouts);
-
-  return new Kysely({ dialect, plugins: [readOnly] });
+  return driver.openReplica(url, maxConnections, timeouts);
 }
 
 /** What reads a database on its replica, or on the database itself when it has none. It refuses to write. */
@@ -57,9 +55,14 @@ export class Replica implements Source {
   readonly #queries: Queries | undefined;
 
   /** Opens the replica of a database, if the options name one. It connects with its first query. */
-  constructor(database: Database, options: DatabaseOptions) {
+  constructor(database: Database, options: DatabaseOptions, hear: Listener['hear']) {
     this.#database = database;
-    this.#queries = options.readUrl === undefined ? undefined : openReplica(database.driver, options.readUrl, options);
+
+    if (options.readUrl !== undefined) {
+      const { dialect } = openReplica(database.driver, options.readUrl, options);
+
+      this.#queries = new Kysely({ dialect: confirmedDialect(dialect, { hear }), plugins: [readOnly] });
+    }
   }
 
   get driver(): DatabaseDriver {

@@ -1,4 +1,4 @@
-export { Database, type DatabaseOptions, type Source } from './database.ts';
+export { Database, type DatabaseOptions, type Origin, type Source } from './database.ts';
 export {
   type Access,
   type Connection,

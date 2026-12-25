@@ -5,6 +5,19 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- A migration whose first line is `-- orbel:no-transaction` runs outside a transaction, on PostgreSQL and MySQL: for a
+  statement that refuses one, such as `CREATE INDEX CONCURRENTLY`.
+- The `outage` line of the log says `"database": "primary"` or `"replica"` when the error comes from a database.
+
+### Changed
+
+- `orbel migrate` waits for another process that migrates for a minute at most, then fails: it waited without end.
+- `table.paginate` reads no row for a page past the last one: it answers the same, sooner.
+- For the author of a driver: `migrationLock.take` no longer waits, and says as `held` whether it took the lock. One that
+  waits still works, but not with `-- orbel:no-transaction`.
+
 ## [1.6.0] - 2026-12-25
 
 ### Added

@@ -83,6 +83,18 @@ await test('of two processes that migrate at once, one applies each file', async
   assert.deepEqual(applied.flat(), ['0002_more.sql']);
 });
 
+const indexed = `-- orbel:no-transaction
+CREATE INDEX ${server === 'mysql' ? '' : 'CONCURRENTLY'} orders_rank ON orders (${rank})`;
+
+await test('processes that migrate at once add an index outside a transaction, and one applies it', async () => {
+  const folder = folderOf({ '0001_orders.sql': createOrders, '0002_index.sql': indexed, '0003_index.sql': 'SELECT 1' });
+  const others = [1, 2, 3].map(() => new Database(String(process.env['DATABASE_URL']), [postgres, mysql]));
+  const applied = await Promise.all([database, ...others].map((one) => one.migrate(folder)));
+
+  await Promise.all(others.map((one) => one.close()));
+  assert.deepEqual(applied.flat(), ['0002_index.sql', '0003_index.sql']);
+});
+
 await test('a migration that fails is not recorded, and MySQL says what it keeps', async () => {
   const folder = folderOf({ '0002_wrong.sql': 'CREATE TABLE half_done (id INTEGER); INSERT INTO nowhere VALUES (1);' });
   const failure = await database.migrate(folder).catch(String);

@@ -151,7 +151,7 @@ export const postgres: DatabaseDriver = {
   access:
     "SELECT CASE current_setting('transaction_read_only') WHEN 'on' THEN 'read_only' ELSE 'read_write' END AS access",
   migrationLock: {
-    take: "SELECT pg_advisory_lock(hashtext('orbel.migrations'))",
+    take: "SELECT pg_try_advisory_lock(hashtext('orbel.migrations')) AS held",
     release: "SELECT pg_advisory_unlock(hashtext('orbel.migrations'))",
   },
   eraser: "SELECT format('DROP SCHEMA %1$I CASCADE; CREATE SCHEMA %1$I', current_schema()) AS script",

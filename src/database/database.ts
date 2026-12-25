@@ -5,11 +5,11 @@ import { CompiledQuery, Kysely, type QueryResult, sql } from 'kysely';
 import type { DatabaseTimeouts } from '../config/index.ts';
 import {
   type Access,
-  type Confirm,
   confirmedDialect,
   type Connection,
   type DatabaseDriver,
   type Insertion,
+  type Listener,
   type Outage,
   type Queries,
   upsertOnConflict,
@@ -72,6 +72,9 @@ export interface Source {
   readonly replica: Source;
 }
 
+/** The database that an error comes from: the one of `DATABASE_URL`, or its replica. */
+export type Origin = 'primary' | 'replica';
+
 /** The SQL database of an API, at its `DATABASE_URL`. It connects with its first query. */
 export class Database implements Source {
   readonly driver: DatabaseDriver;
@@ -86,6 +89,7 @@ export class Database implements Source {
   #told: Access = 'read_write';
   // The errors of the writes that a server refused as it only reads.
   readonly #refusals = new WeakSet<object>();
+  readonly #origins = new WeakMap<object, Origin>();
   // Followed by each `await` of the work: a table that was made before the transaction then writes in it.
   readonly #transaction = new AsyncLocalStorage<Queries>();
 
@@ -97,8 +101,11 @@ export class Database implements Source {
     this.#onAccess = settings.onAccess;
     this.driver = driverOf(url, drivers);
     this.#connection = this.driver.open(url, settings.maxConnections, settings.timeouts);
-    this.#queries = new Kysely({ dialect: confirmedDialect(this.#connection.dialect, this.#confirm.bind(this)) });
-    this.replica = new Replica(this, settings);
+
+    const listener = { hear: this.#hearFrom('primary'), confirm: this.#confirm.bind(this) };
+
+    this.#queries = new Kysely({ dialect: confirmedDialect(this.#connection.dialect, listener) });
+    this.replica = new Replica(this, settings, this.#hearFrom('replica'));
   }
 
   /**
@@ -187,7 +194,7 @@ export class Database implements Source {
 
   // A mistake in the code may have the same error, such as a write in a transaction that was asked to only read: the
   // server says which one it is, on the connection of the refusal. One that does not answer leaves the error as it is.
-  async #confirm(errors: readonly unknown[], execute: Parameters<Confirm>[1]): Promise<void> {
+  async #confirm(errors: readonly unknown[], execute: Parameters<Required<Listener>['confirm']>[1]): Promise<void> {
     const suspects = errors.filter((error) => this.driver.isReadOnly?.(error));
 
     if (suspects.length === 0) {
@@ -199,6 +206,19 @@ export class Database implements Source {
     if (access === 'read_only') {
       suspects.forEach((error) => this.#refusals.add(error as object));
     }
+  }
+
+  #hearFrom(origin: Origin): Listener['hear'] {
+    return (error) => {
+      if (error instanceof Error) {
+        this.#origins.set(error, origin);
+      }
+    };
+  }
+
+  /** The database that an error comes from, if it is one of theirs. */
+  originOf(error: unknown): Origin | undefined {
+    return this.#origins.get(error as object);
   }
 
   /** Why the database could not answer a query, if it is not the query itself. */
@@ -222,7 +242,10 @@ export class Database implements Source {
     return readMigrations(this.queries, folder);
   }
 
-  /** Applies the migrations of `database/migrations` that wait, each in a transaction, and gives their names. */
+  /**
+   * Applies the migrations of `database/migrations` that wait, and gives their names. Each is in a transaction, unless
+   * its first line refuses it.
+   */
   migrate(folder = migrationsFolder): Promise<readonly string[]> {
     return this.#onScripts((scripts) => applyMigrations(scripts, folder));
   }

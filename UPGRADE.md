@@ -2,6 +2,13 @@
 
 Each version that requires a change in your code has a section here, newest first. `CHANGELOG.md` lists everything else.
 
+## From 1.6 to 1.7
+
+Nothing to change in most projects. Look at these:
+
+- `orbel migrate` fails when another process still applies the migrations after a minute: run it again. It waited without
+  end before.
+
 ## From 1.5 to 1.6
 
 Nothing to change in most projects. Look at these:

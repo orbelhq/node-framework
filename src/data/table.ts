@@ -65,15 +65,20 @@ export class Table<T extends Model, Input = T> {
     this.#rows = rows;
   }
 
-  /** One page of the rows that the selection keeps. */
+  /**
+   * One page of the rows that the selection keeps, which it counts too: on a large table, filter and sort by columns
+   * that have an index.
+   */
   async paginate(page: PageRequest, selection: Selection<T> = {}): Promise<Page<T>> {
     const query = this.#queryOf(selection);
     const total = await this.#rows.count(query.where);
-    const rows = await this.#rows.select(query, page);
+    const meta = pageMeta(page, total);
+    // The database would read every row to find that none is left.
+    const rows = page.number > meta.last_page ? [] : await this.#rows.select(query, page);
 
     return new Page(
       rows.map((row) => this.#toModel(row)),
-      pageMeta(page, total),
+      meta,
     );
   }
 
