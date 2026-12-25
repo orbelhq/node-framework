@@ -5,7 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
+import { sql as ormSql } from 'drizzle-orm';
+import { drizzle as drizzleOnMysql } from 'drizzle-orm/mysql2';
+import { drizzle as drizzleOnPostgres } from 'drizzle-orm/node-postgres';
 import { sql } from 'kysely';
+import type { PoolConnection } from 'mysql2';
+import type { PoolClient } from 'pg';
 import { z } from 'zod';
 
 import { App, route } from '@orbel/framework';
@@ -30,6 +35,19 @@ const folder = mkdtempSync(join(tmpdir(), 'orbel-'));
 
 writeMigration(folder, 'create_idempotency_keys', keysTable(driver));
 
+/** Writes a payment with an ORM, on the connection of the transaction that runs. */
+function payWithOrm(cents: number): Promise<void> {
+  const insertion = ormSql`INSERT INTO payments (cents) VALUES (${cents})`;
+
+  return driver.name === 'mysql'
+    ? app.database.connection(async (connection: PoolConnection) => {
+        await drizzleOnMysql({ client: connection.promise() }).execute(insertion);
+      })
+    : app.database.connection(async (client: PoolClient) => {
+        await drizzleOnPostgres({ client }).execute(insertion);
+      });
+}
+
 app.routes(() => [
   route
     .post('/payments')
@@ -40,6 +58,8 @@ app.routes(() => [
       const payment = await payments.create(body);
 
       if (body.cents === 0) {
+        await payWithOrm(9);
+
         throw new Error('stopped');
       }
 

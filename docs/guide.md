@@ -258,6 +258,34 @@ PostgreSQL gives. Its message is left out when it may hold a value that a client
 
 `orbel migrate` has no such limit, but waits 5 seconds for the lock of a table: run it again when a request held it.
 
+### Using an ORM
+
+An ORM that opens its own connections writes outside of your transactions. `app.database.connection` lends it the one of the
+transaction that is open, on PostgreSQL and MySQL. With Drizzle, in a service that gets `app.database`:
+
+```ts
+import { drizzle } from 'drizzle-orm/node-postgres';
+import type { PoolClient } from 'pg';
+
+await this.#database.transaction(() =>
+  this.#database.connection(async (client: PoolClient) => {
+    await drizzle({ client }).insert(orders).values(order);
+  }),
+);
+```
+
+On MySQL, the connection is a `PoolConnection` of `mysql2`: `drizzle({ client: connection.promise() })`.
+
+- An idempotent route has a transaction already: call `connection` alone in it. Without a transaction, or on SQLite, it
+  throws.
+- Await every query inside the work: the connection is refused after it.
+- Orbel starts and ends the transaction, so `db.transaction` of the ORM is refused. On MySQL, a statement such as
+  `CREATE TABLE` ends it too, and nothing refuses that one.
+- A duplicate leaves `connection` as a `ConflictError`, which answers `409`, and an outage answers `503`. To give either
+  another meaning, catch it around `connection`.
+- Any other error stays the one of the ORM. Its message may hold the values of the query, and then the log does too.
+- Only a service, or `infrastructure/`, imports an ORM: `orbel check` refuses the others.
+
 ### Reading a replica
 
 `DATABASE_READ_URL`, optional, names a replica of the database, on a server of the same kind. `app.storage.replica` has

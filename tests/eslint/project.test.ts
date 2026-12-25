@@ -119,6 +119,51 @@ test.each([
   expect(await rulesOf(importing(named(path), name), named(file))).toEqual(['no-restricted-imports']);
 });
 
+const orms = [
+  'drizzle-orm',
+  'drizzle-orm/node-postgres',
+  '@prisma/client',
+  'typeorm',
+  'sequelize',
+  '@sequelize/core',
+  '@mikro-orm/postgresql',
+  'objection',
+];
+
+test.each(orms)('%s is for a service or the infrastructure, and a controller never imports it', async (orm) => {
+  const code = importing(orm, 'orm');
+  const refused = ['src/users/controller.ts', 'src/users/user.controller.ts', 'src/orders/http/controller.ts'];
+  const accepted = ['src/users/service.ts', 'src/users/user.service.ts', 'src/orders/infrastructure/sql-orders.ts'];
+
+  expect(await Promise.all(refused.map((file) => rulesOf(code, file)))).toEqual(
+    refused.map(() => ['no-restricted-imports']),
+  );
+  expect(await Promise.all(accepted.map((file) => rulesOf(code, file)))).toEqual(accepted.map(() => []));
+});
+
+test.each([
+  'src/main.ts',
+  'src/users/user.ts',
+  'src/users/params.ts',
+  'src/users/response.ts',
+  'src/users/routes.ts',
+  'src/users/queries/late-users.ts',
+  'src/orders/module.ts',
+  'src/orders/domain/order.ts',
+  'src/orders/domain/rules/total.ts',
+  'src/orders/application/place-order.ts',
+  'bootstrap/app.ts',
+  'bootstrap/routes.ts',
+  'bootstrap/middleware/audit.ts',
+  'database/seeds/users.ts',
+])('%s never imports an ORM', async (file) => {
+  expect(await rulesOf(importing('drizzle-orm', 'eq'), file)).toEqual(['no-restricted-imports']);
+});
+
+test('a package whose name starts as that of an ORM is not one', async () => {
+  expect(await rulesOf(importing('typeorm-naming', 'naming'), 'src/users/controller.ts')).toEqual([]);
+});
+
 // The healthy paths above pass: a detour is refused in every layer, however it is written.
 test.each([
   ['src/orders/domain/order.ts', './../http/response.ts'],

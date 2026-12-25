@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+
 import { CompiledQuery, MysqlDialect, type MysqlPool, sql } from 'kysely';
 import { createPool, type Pool, type PoolConnection, type PoolOptions } from 'mysql2';
 
@@ -6,6 +8,7 @@ import {
   type Connection,
   cutWhenSilent,
   type DatabaseDriver,
+  type Loan,
   lockForUpdate,
   migrationLockTimeout,
   type Outage,
@@ -32,18 +35,23 @@ interface Failure {
   readonly code?: unknown;
   readonly errno?: unknown;
   readonly fatal?: boolean;
+  readonly message?: string;
 }
 
 // An option of the server prevents the statement, `--read-only` or another one; or InnoDB only reads.
 const refusals: ReadonlySet<unknown> = new Set(['ER_OPTION_PREVENTS_STATEMENT', 'ER_READ_ONLY_MODE']);
 
+// What it says of a query on a connection that closed before it. The connection with promises, that an ORM uses, may
+// leave out that the error is fatal.
+const closed = /^Can't add new command when connection is in closed state/;
+
 // So has the query on a connection that broke before it, whose error is fatal.
-function outageWithoutCode({ errno, fatal }: Failure): Outage | undefined {
+function outageWithoutCode({ errno, fatal, message = '' }: Failure): Outage | undefined {
   if (errno === slowQuery) {
     return 'busy';
   }
 
-  return fatal === true ? 'lost' : undefined;
+  return fatal === true || closed.test(message) ? 'lost' : undefined;
 }
 
 function outageOf(error: unknown): Outage | undefined {
@@ -109,6 +117,22 @@ function inTime(pool: Pool, timeouts: DatabaseTimeouts, renewal?: Renewal): Mysq
   };
 }
 
+/** The connections of a pool, each one known to the loan of the transaction that takes it. */
+function lending(pool: MysqlPool, loans: AsyncLocalStorage<Loan>): MysqlPool {
+  return {
+    end: pool.end.bind(pool),
+    getConnection: (give) => {
+      // The pool answers out of the context of who asks.
+      const loan = loans.getStore();
+
+      pool.getConnection((error, connection) => {
+        loan?.take(connection);
+        give(error, connection);
+      });
+    },
+  };
+}
+
 // MySQL and MariaDB name the time of a query their own way: each one skips the comment of the other.
 function sessionOf({ query }: DatabaseTimeouts): string {
   const seconds = String(query);
@@ -166,12 +190,14 @@ function open(uri: string, connectionLimit = 10, timeouts = databaseTimeouts): C
 
   const pool = limited({ uri, connectionLimit }, timeouts);
   const renewal = new Renewal();
+  const loans = new AsyncLocalStorage<Loan>();
 
   pool.on('connection', renewal.opened.bind(renewal));
 
   return {
-    ...connect(inTime(pool, timeouts, renewal), sessionOf(timeouts)),
+    ...connect(lending(inTime(pool, timeouts, renewal), loans), sessionOf(timeouts)),
     renew: renewal.renew.bind(renewal),
+    loans,
   };
 }
 

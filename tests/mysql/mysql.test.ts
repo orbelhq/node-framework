@@ -3,7 +3,7 @@ import { type AddressInfo, createServer as listen } from 'node:net';
 import { setTimeout } from 'node:timers/promises';
 import { DummyDriver, Kysely, sql } from 'kysely';
 import { expect, test } from 'bun:test';
-import { type Connection, createServer } from 'mysql2';
+import { type Connection, createServer, type PoolConnection } from 'mysql2';
 
 import { Database } from '../../src/database/index.ts';
 import { mysql } from '../../src/mysql/mysql.ts';
@@ -223,7 +223,27 @@ test('an insertion changes the row that has its id, or leaves it alone', () => {
 });
 
 test('a slow query of MariaDB and a connection that broke have no code', () => {
-  const failures = [{ errno: 1969 }, { fatal: true }, { errno: 1054 }];
+  const closed = new Error("Can't add new command when connection is in closed state");
+  const failures = [{ errno: 1969 }, { fatal: true }, closed, { errno: 1054 }];
 
-  expect(failures.map((failure) => mysql.outageOf(failure))).toEqual(['busy', 'lost', undefined]);
+  expect(failures.map((failure) => mysql.outageOf(failure))).toEqual(['busy', 'lost', 'lost', undefined]);
+});
+
+test('a transaction lends its connection of mysql2, with promises too, until its end', async () => {
+  const asked: string[] = [];
+  const url = await serve(welcome.bind(undefined, asked));
+  const database = new Database(url, [mysql], { maxConnections: 1 });
+  const kept = await database.transaction(() =>
+    database.connection(async (connection: PoolConnection) => {
+      const client = connection.promise();
+
+      await client.query('SELECT 2');
+
+      return client;
+    }),
+  );
+
+  expect(asked).toContain('SELECT 2');
+  expect(() => kept.query('SELECT 3')).toThrow('This connection went back to its transaction');
+  await database.close();
 });

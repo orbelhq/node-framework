@@ -15,6 +15,7 @@ import {
   upsertOnConflict,
 } from './driver.ts';
 import { deleteExpiredRows } from './expired.ts';
+import { lend, lentFailures, type LentWork, withLoan } from './loan.ts';
 import { applyMigrations, type Migration, migrationsFolder, readMigrations, type Target } from './migrations.ts';
 import { Replica } from './replica.ts';
 import { sqlite } from './sqlite.ts';
@@ -123,7 +124,18 @@ export class Database implements Source {
   transaction<R>(work: () => Promise<R>): Promise<R> {
     return this.#transaction.getStore()
       ? work()
-      : this.#queries.transaction().execute((transaction) => this.#transaction.run(transaction, work));
+      : withLoan(this.#connection, work, (held) =>
+          this.#queries.transaction().execute((transaction) => this.#transaction.run(transaction, held)),
+        );
+  }
+
+  /**
+   * Lends an ORM the connection of the transaction that is open, the one of `pg` or `mysql2`, for as long as `work`
+   * lasts: `database.connection((client: PoolClient) => drizzle({ client }).insert(users).values(user))`. It throws
+   * without a transaction, and on SQLite.
+   */
+  connection<C extends object, R>(work: LentWork<C, R>): Promise<R> {
+    return lend(work, { lender: this.#connection, driver: this.driver, hear: this.#hearFrom('primary') });
   }
 
   /**
@@ -195,7 +207,7 @@ export class Database implements Source {
   // A mistake in the code may have the same error, such as a write in a transaction that was asked to only read: the
   // server says which one it is, on the connection of the refusal. One that does not answer leaves the error as it is.
   async #confirm(errors: readonly unknown[], execute: Parameters<Required<Listener>['confirm']>[1]): Promise<void> {
-    const suspects = errors.filter((error) => this.driver.isReadOnly?.(error));
+    const suspects = [...errors, ...lentFailures(this.#connection)].filter((error) => this.driver.isReadOnly?.(error));
 
     if (suspects.length === 0) {
       return;

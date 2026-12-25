@@ -12,6 +12,7 @@ import {
 } from 'kysely';
 
 import type { DatabaseTimeouts } from '../config/index.ts';
+import type { Lender } from './loan.ts';
 
 /** The id of a row: the number that its table gives, or the text that its domain does, such as a UUID. */
 export type RowId = number | string;
@@ -26,7 +27,7 @@ export type Insertion = InsertQueryBuilder<Record<string, Record<string, unknown
 export type RowSelection = SelectQueryBuilder<Record<string, Record<string, unknown>>, string, Record<string, unknown>>;
 
 /** A database that a driver opened. Nothing connects before the first query. */
-export interface Connection {
+export interface Connection extends Lender {
   readonly dialect: Dialect;
   /** Runs every statement of a migration inside its transaction. */
   readonly runScript: (transaction: Queries, script: string) => Promise<void>;

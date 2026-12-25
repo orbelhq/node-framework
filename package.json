@@ -75,6 +75,7 @@
     "@types/bun": "1.5.0",
     "@types/node": "26.6.12",
     "@types/pg": "8.23.1",
+    "drizzle-orm": "0.45.2",
     "eslint": "10.17.0",
     "expect": "30.5.2",
     "kysely": "0.29.10",
