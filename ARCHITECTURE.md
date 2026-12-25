@@ -47,8 +47,8 @@ Any error (http/failure.ts)         → application/problem+json: a Problem as i
                                       instance is the id of the request; once the client left, a failure is a line of debug
 ```
 
-`run` (`foundation/run.ts`) opens the application first: the database answers, and the table of the idempotent routes exists. A
-SIGINT, a SIGTERM or an error that nobody caught (`foundation/stop.ts`) then ends it: no new connection, up to
+`run` (`foundation/run.ts`) opens the application first: the database answers, and the tables of the idempotent routes and of
+the jobs exist. A SIGINT, a SIGTERM or an error that nobody caught (`foundation/stop.ts`) then ends it: no new connection, up to
 `SHUTDOWN_TIMEOUT` seconds for the requests in flight, 2 for the connections of the database, and the code 1 after an error,
 whose line is in the log.
 
@@ -78,6 +78,22 @@ of the process wait: it must not wait for one of them itself, such as a load tha
 the loan which one it gave. The work gets a guard in front of it, which refuses a call once the work or the transaction is
 over, as the pool may have given the connection to another request, and a `begin` or a `commit`, which would store the
 writes too early. SQLite, whose connection lives in its thread, has none to lend.
+
+## A background job
+
+`app.jobs` declares the jobs (`jobs/registry.ts`), and gives a `Jobs`, whose types are those of the names and of the schemas
+(`jobs/jobs.ts`). The queue is the table `orbel_jobs`, that `orbel make migration jobs` creates (`jobs/table.ts`) with
+`orbel_job_schedules` and `orbel_job_workers`, for what will run them. Nothing runs them yet.
+
+1. The name, the payload and the options are checked before any write. The payload is checked as JSON gives it back, since
+   that is what the job will read (`jobs/payload.ts`). An error names fields, and never a value.
+2. The row goes in with all its values, those by default too, in the transaction of `Database.transaction` if one is open
+   (`jobs/queue.ts`). A key that is taken updates its row to the same key: the row is held, and read in the same transaction.
+3. `cancel` and `reschedule` change a job that is `queued`. PostgreSQL and MySQL hold the row with `SELECT ... FOR UPDATE`
+   before the write; SQLite, which has no such lock, writes first and reads after. The answer is the state that decided.
+
+`jobs/dialect.ts` holds what each database writes its own way: its clock, which is the only one that counts, its types and
+its answer to a key that is taken.
 
 ## Modules
 
@@ -119,6 +135,6 @@ adds one of them starts by showing what changed in its reason.
 | Decorators, `reflect-metadata`                     | Node.js does not run a decorator, and the types that it would read are gone once it runs. A route is a value, which the compiler checks                                            |
 | A container that builds the objects                | `user.routes.ts` of a flat domain, or `order.module.ts`, calls the constructors: the compiler says what is missing, and a reader sees what depends on what                         |
 | Relations between models, lazy loading             | A read that hides queries is slow without a sign of it. A join is written with Kysely, in the `user.service.ts` or the `infrastructure/` of its domain                             |
-| A bus of events, a queue                           | A use case calls another one. Work that must survive a crash belongs to a queue that the project chooses, behind a port                                                            |
+| A bus of events                                    | A use case calls another one. Work that must survive a crash is a background job, stored in the transaction of the row that needs it                                               |
 | Plugins                                            | A middleware, a driver, a store and a counter are functions and objects that the project gives (see Extension points)                                                              |
 | Another validator beside Zod                       | One schema gives the check, the type and the OpenAPI document: two libraries would give two truths                                                                                 |

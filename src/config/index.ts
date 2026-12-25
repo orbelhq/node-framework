@@ -4,6 +4,7 @@ export {
   type DatabaseTimeouts,
   databaseTimeouts,
   isDevelopment,
+  largestInteger,
   loadConfig,
   type Timeouts,
   type Variables,

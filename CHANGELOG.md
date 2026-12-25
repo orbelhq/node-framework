@@ -11,6 +11,13 @@ and the project uses [Semantic Versioning](https://semver.org/).
   writes is stored or cancelled with the rest, in an idempotent route too. A duplicate and a database that does not
   answer give the same `409` and `503` as without an ORM. SQLite has no such loan.
 - For the author of a driver: `Connection.loans` and `Loan`, to lend the connection of a transaction.
+- `app.jobs(job(name, schema, run))` declares background jobs, and gives `enqueue`, `enqueueAt`, `cancel` and
+  `reschedule`. A job is stored in the transaction that is open, with the rows that need it or not at all. A `key` keeps
+  one job for several calls. **Nothing runs the jobs yet**: this version stores them.
+- `orbel make migration jobs` writes the migration of their three tables, for SQLite, PostgreSQL or MySQL. An API that
+  declares a job does not start without them.
+- `JOB_MAX_ATTEMPTS`, 10 by default, and `JOB_LEASE`, 300 seconds by default.
+- The entry point `@orbel/framework/jobs`, that a service may import.
 
 ### Changed
 

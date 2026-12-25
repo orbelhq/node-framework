@@ -9,6 +9,7 @@ import type { Table } from '@orbel/framework/data';
 import { Database } from '@orbel/framework/database';
 import { RefusedError } from '@orbel/framework/domain';
 import * as rules from '@orbel/framework/eslint';
+import { job } from '@orbel/framework/jobs';
 import { mysql } from '@orbel/framework/mysql';
 import { postgres } from '@orbel/framework/postgres';
 import { answerOf, client, testConfig } from '@orbel/framework/testing';
@@ -46,12 +47,16 @@ function hasMappedStack({ stack }: Error): boolean {
   return /node_modules\/@orbel\/framework\/src\/database\/\w+\.ts:\d+/.test(String(stack));
 }
 
-const calls = client(new App(testConfig({ logger: console }), [postgres, mysql]).version(1, payRoutes));
+const app = new App(testConfig({ logger: console }), [postgres, mysql]).version(1, payRoutes);
+const calls = client(app);
+const jobs = app.jobs(job('payments.send_receipt', Payment, ({ amount }) => amount));
 const paid = await calls.post('/v1/orders/7/payments', { amount: 5 });
 
 assert.deepEqual([paid.status, paid.headers.get('Location')], [201, '/v1/payments/70']);
 assert.deepEqual(await answerOf(paid, Payment), { id: 70, amount: 5 });
 assert.equal((await calls.post('/v1/orders/7/payments', { amount: 0 })).status, 409);
+await assert.rejects(app.open(), /npx orbel make migration jobs/);
+await assert.rejects(jobs.enqueue('payments.send_receipt', { id: 7, amount: 0.5 }), /amount \(invalid_type\)/);
 await new Database('sqlite::memory:').close();
 assert.throws(() => new Database('none://'), hasMappedStack);
 assert.ok(Object.keys(commands).length > 0 && Object.keys(rules).length > 0);
