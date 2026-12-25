@@ -4,11 +4,19 @@ Each version that requires a change in your code has a section here, newest firs
 
 ## From 1.7 to 1.8
 
-Nothing to change in a project without an ORM. Look at this:
+Nothing to change in most projects. Look at these:
 
 - `orbel check` refuses the import of an ORM (Drizzle, Prisma, TypeORM, Sequelize, MikroORM, Objection) outside the storage
   of a domain. In layers, move it to `infrastructure/`. In a flat domain, move it to the service, to a file that the
   service calls, or to the model when the mapping only declares. The API itself runs as before.
+- `orbel check` refuses the import of Kysely, and of a driver such as `pg`, in the routes, the controller, `http/` and
+  `bootstrap/`: move the query to the service, or to `infrastructure/` in layers. A type that an answer needs is one of
+  your own.
+- `orbel check` refuses `app.storage.table(...)`, a query and a transaction in the same files and in the module of a
+  domain: open the table in a service or in an adapter, that gets `app.storage`.
+- `bootstrap/app.ts` no longer imports `Storage`, `Table` nor `Database`: `app.storage` gives the storage without it.
+- In a domain in layers, a file beside the layers no longer imports `@orbel/framework/data`, `@orbel/framework/database` nor
+  Kysely: move it to `infrastructure/`. Its service and its module still name `Storage`, to hand it to an adapter.
 
 ## From 1.6 to 1.7
 

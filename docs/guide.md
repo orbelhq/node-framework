@@ -56,11 +56,13 @@ import { z } from 'zod';
 
 import { type App, created, route, type RouteList } from '@orbel/framework';
 
+import { ProductService } from './product.service.ts'; // it opens the table, with app.storage
+
 const Product = z.object({ id: z.int(), name: z.string(), price: z.number() });
 const CreateProductParams = Product.omit({ id: true });
 
 export function productsRoutes(app: App): RouteList {
-  const products = app.storage.table('products', Product);
+  const products = new ProductService(app.storage);
 
   return [
     route
@@ -180,6 +182,13 @@ test('a closed order changes no more', () => {
   assert.throws(() => order.pay().cancel(), /already paid/);
 });
 ```
+
+Only `infrastructure/` reads and writes the database. When another domain calls this one, `order.service.ts`, beside the
+layers, gets the `Storage`, hands it to the adapters and gives the use cases: it opens no table and writes no query.
+
+In both forms, `app.storage` and `app.database` go from the routes or the module to the constructor of a service or of an
+adapter. `orbel check` refuses `app.storage.table(...)`, a query or a transaction written there, in a controller or in
+`bootstrap/`, and the import of Kysely or of a driver such as `pg`.
 
 Start flat. Move to the layers when the rules ask for it, and never mix both in one domain.
 
@@ -321,7 +330,7 @@ of the `context` of the query, which they share.
 the tables and the queries of `app.storage`, and reads them there:
 
 ```ts
-const page = await app.storage.replica.table('orders', Order).paginate({ number: 1, size: 20 });
+const page = await this.#storage.replica.table('orders', Order).paginate({ number: 1, size: 20 });
 ```
 
 - Nothing else reads the replica: neither the other queries, nor the sessions, the counters and the idempotent routes.
