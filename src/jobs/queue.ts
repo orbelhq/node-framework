@@ -155,10 +155,8 @@ export class JobQueue {
   // first write of SQLite holds the whole file, so it comes before the read.
   #change(job: KeyedJob, write: () => Promise<bigint>): Promise<Refusal | undefined> {
     return this.#database.transaction(async () => {
-      const state = this.#dialect.holdsRows ? await this.#stateOf(job) : 'queued';
-
-      if (state !== 'queued') {
-        return refusalOf(state);
+      if (this.#dialect.holdsRows) {
+        await this.#stateOf(job);
       }
 
       return (await write()) > 0n ? undefined : refusalOf(await this.#stateOf(job));
