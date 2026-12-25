@@ -26,7 +26,7 @@ class Native {
     return this.asked.push('release');
   }
 
-  promise(): Native {
+  promise(): this {
     return this;
   }
 }

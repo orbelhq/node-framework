@@ -43,7 +43,7 @@ const refusals: ReadonlySet<unknown> = new Set(['ER_OPTION_PREVENTS_STATEMENT', 
 
 // What it says of a query on a connection that closed before it. The connection with promises, that an ORM uses, may
 // leave out that the error is fatal.
-const closed = /^Can't add new command when connection is in closed state/;
+const closed = "Can't add new command when connection is in closed state";
 
 // So has the query on a connection that broke before it, whose error is fatal.
 function outageWithoutCode({ errno, fatal, message = '' }: Failure): Outage | undefined {
@@ -51,7 +51,7 @@ function outageWithoutCode({ errno, fatal, message = '' }: Failure): Outage | un
     return 'busy';
   }
 
-  return fatal === true || closed.test(message) ? 'lost' : undefined;
+  return fatal === true || message.startsWith(closed) ? 'lost' : undefined;
 }
 
 function outageOf(error: unknown): Outage | undefined {

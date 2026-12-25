@@ -51,20 +51,17 @@ function checkCall(method: string | symbol, inputs: readonly unknown[]): void {
 function guard<C extends object>(connection: C, check: () => void): C {
   const get = (owner: C, name: string | symbol): unknown => {
     const member: unknown = Reflect.get(owner, name, owner);
-
-    if (typeof member !== 'function') {
-      return member;
-    }
-
-    return (...inputs: readonly unknown[]): unknown => {
+    const call = (...inputs: readonly unknown[]): unknown => {
       check();
       checkCall(name, inputs);
 
-      const answer: unknown = Reflect.apply(member, owner, inputs);
+      const answer: unknown = Reflect.apply(member as () => unknown, owner, inputs);
 
       // The same connection of `mysql2`, with promises.
       return name === 'promise' ? guard(answer as object, check) : answer;
     };
+
+    return typeof member === 'function' ? call : member;
   };
 
   return new Proxy(connection, { get });
@@ -155,7 +152,7 @@ function isKnown(error: Error, { isConflict, outageOf, isReadOnly }: DatabaseDri
   return isConflict(error) || outageOf(error) !== undefined || isReadOnly?.(error) === true;
 }
 
-/** The error of the driver that an ORM wrapped,if the database refused a write or did not answer. */
+/** The error of the driver that an ORM wrapped, if the database refused a write or did not answer. */
 function failureIn(error: unknown, driver: DatabaseDriver): Error | undefined {
   // The project has already said what this one means.
   if (error instanceof RefusedError || error instanceof NotFoundError) {

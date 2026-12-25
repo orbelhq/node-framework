@@ -1,13 +1,9 @@
 // An ORM, Drizzle, on the connection of a transaction, on the server that DATABASE_URL names, PostgreSQL or MySQL.
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import { after, beforeEach, test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 
-import { eq } from 'drizzle-orm';
-import { int, mysqlTable, varchar } from 'drizzle-orm/mysql-core';
-import { drizzle as drizzleOnMysql } from 'drizzle-orm/mysql2';
-import { drizzle as drizzleOnPostgres } from 'drizzle-orm/node-postgres';
-import { integer, pgTable, text } from 'drizzle-orm/pg-core';
 import { sql } from 'kysely';
 import type { PoolConnection } from 'mysql2';
 import type { PoolClient } from 'pg';
@@ -24,51 +20,50 @@ const admin = new Database(url, [postgres, mysql]);
 const isMysql = database.driver.name === 'mysql';
 const { queries } = database;
 
-const pgAuthors = pgTable('orm_authors', { id: integer('id').primaryKey(), name: text('name').notNull() });
-const pgBooks = pgTable('orm_books', {
-  id: integer('id').primaryKey(),
-  name: text('name').notNull(),
-  author: integer('author').notNull(),
-});
-const mysqlAuthors = mysqlTable('orm_authors', {
-  id: int('id').primaryKey(),
-  name: varchar('name', { length: 80 }).notNull(),
-});
-const mysqlBooks = mysqlTable('orm_books', {
-  id: int('id').primaryKey(),
-  name: varchar('name', { length: 80 }).notNull(),
-  author: int('author').notNull(),
+type Columns = Readonly<Record<string, object>>;
+type MakeTable = (name: string, columns: Columns) => Columns;
+type MakeColumn = (name: string, options?: { readonly length: number }) => object;
+
+/** What these tests use of Drizzle. */
+interface Orm {
+  insert(table: Columns): { values(row: object): Promise<unknown> };
+  select(): { from(table: Columns): { innerJoin(other: Columns, on: object): Promise<unknown> } };
+}
+
+// `import` would have the compiler read the declarations of Drizzle, which TypeScript 6 refuses: `skipLibCheck` is off.
+const load = createRequire(import.meta.url);
+const { eq } = load('drizzle-orm') as { eq: (left: unknown, right: unknown) => object };
+const { drizzle } = load(isMysql ? 'drizzle-orm/mysql2' : 'drizzle-orm/node-postgres') as {
+  drizzle: (options: { readonly client: object }) => Orm;
+};
+const core = load(isMysql ? 'drizzle-orm/mysql-core' : 'drizzle-orm/pg-core') as Record<string, unknown>;
+const table = core[isMysql ? 'mysqlTable' : 'pgTable'] as MakeTable;
+const integer = core[isMysql ? 'int' : 'integer'] as MakeColumn;
+const varchar = core['varchar'] as MakeColumn;
+
+const ormAuthors = table('orm_authors', { id: integer('id'), name: varchar('name', { length: 80 }) });
+const ormBooks = table('orm_books', {
+  id: integer('id'),
+  name: varchar('name', { length: 80 }),
+  author: integer('author'),
 });
 
 // The table numbers its own rows from 1.
 const ada = { id: 9, name: 'Ada' };
 const notes = { id: 7, name: 'Notes', author: 9 };
 
-const onPostgres = {
-  add: () =>
-    database.connection(async (client: PoolClient) => {
-      await drizzleOnPostgres({ client }).insert(pgAuthors).values(ada);
-    }),
-  join: () =>
-    database.connection(async (client: PoolClient) => {
-      const orm = drizzleOnPostgres({ client });
+/** Runs a work of the ORM on the connection of the transaction. */
+function withOrm<R>(work: (orm: Orm) => Promise<R>): Promise<R> {
+  return isMysql
+    ? database.connection((connection: PoolConnection) => work(drizzle({ client: connection.promise() })))
+    : database.connection((client: PoolClient) => work(drizzle({ client })));
+}
 
-      return await orm.select().from(pgBooks).innerJoin(pgAuthors, eq(pgBooks.author, pgAuthors.id));
-    }),
-};
-const onMysql = {
-  add: () =>
-    database.connection(async (connection: PoolConnection) => {
-      await drizzleOnMysql({ client: connection.promise() }).insert(mysqlAuthors).values(ada);
-    }),
-  join: () =>
-    database.connection(async (connection: PoolConnection) => {
-      const orm = drizzleOnMysql({ client: connection.promise() });
-
-      return await orm.select().from(mysqlBooks).innerJoin(mysqlAuthors, eq(mysqlBooks.author, mysqlAuthors.id));
-    }),
-};
-const { add: addWithOrm, join: joinWithOrm } = isMysql ? onMysql : onPostgres;
+const addWithOrm = (): Promise<unknown> => withOrm(async (orm) => await orm.insert(ormAuthors).values(ada));
+const joinWithOrm = (): Promise<unknown> =>
+  withOrm(
+    async (orm) => await orm.select().from(ormBooks).innerJoin(ormAuthors, eq(ormBooks['author'], ormAuthors['id'])),
+  );
 
 const authors = new Storage(database).table('orm_authors', z.object({ id: z.int(), name: z.string() }));
 const addWithoutOrm = (): Promise<unknown> => authors.create({ name: 'Ada' });
@@ -119,7 +114,7 @@ await test('a join of two tables that name their columns alike keeps every value
   await queries.insertInto('orm_authors').values(ada).execute();
   await queries.insertInto('orm_books').values(notes).execute();
 
-  assert.deepEqual(await database.transaction<unknown>(joinWithOrm), [{ orm_books: notes, orm_authors: ada }]);
+  assert.deepEqual(await database.transaction(joinWithOrm), [{ orm_books: notes, orm_authors: ada }]);
 });
 
 await test('a duplicate is the same conflict with an ORM and without', async () => {

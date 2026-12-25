@@ -1,13 +1,11 @@
 // The idempotent routes on a real server, PostgreSQL or MySQL, that DATABASE_URL names.
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { sql as ormSql } from 'drizzle-orm';
-import { drizzle as drizzleOnMysql } from 'drizzle-orm/mysql2';
-import { drizzle as drizzleOnPostgres } from 'drizzle-orm/node-postgres';
 import { sql } from 'kysely';
 import type { PoolConnection } from 'mysql2';
 import type { PoolClient } from 'pg';
@@ -35,17 +33,21 @@ const folder = mkdtempSync(join(tmpdir(), 'orbel-'));
 
 writeMigration(folder, 'create_idempotency_keys', keysTable(driver));
 
+// `import` would have the compiler read the declarations of Drizzle, which TypeScript 6 refuses: `skipLibCheck` is off.
+const load = createRequire(import.meta.url);
+const { drizzle } = load(driver.name === 'mysql' ? 'drizzle-orm/mysql2' : 'drizzle-orm/node-postgres') as {
+  drizzle: (options: { readonly client: object }) => { execute(statement: string): Promise<unknown> };
+};
+
 /** Writes a payment with an ORM, on the connection of the transaction that runs. */
-function payWithOrm(cents: number): Promise<void> {
-  const insertion = ormSql`INSERT INTO payments (cents) VALUES (${cents})`;
+function payWithOrm(): Promise<unknown> {
+  const statement = 'INSERT INTO payments (cents) VALUES (9)';
 
   return driver.name === 'mysql'
-    ? app.database.connection(async (connection: PoolConnection) => {
-        await drizzleOnMysql({ client: connection.promise() }).execute(insertion);
-      })
-    : app.database.connection(async (client: PoolClient) => {
-        await drizzleOnPostgres({ client }).execute(insertion);
-      });
+    ? app.database.connection((connection: PoolConnection) =>
+        drizzle({ client: connection.promise() }).execute(statement),
+      )
+    : app.database.connection((client: PoolClient) => drizzle({ client }).execute(statement));
 }
 
 app.routes(() => [
@@ -58,7 +60,7 @@ app.routes(() => [
       const payment = await payments.create(body);
 
       if (body.cents === 0) {
-        await payWithOrm(9);
+        await payWithOrm();
 
         throw new Error('stopped');
       }
