@@ -2,6 +2,12 @@
 
 Each version that requires a change in your code has a section here, newest first. `CHANGELOG.md` lists everything else.
 
+## From 1.5 to 1.6
+
+Nothing to change in most projects. Look at these:
+
+- An API that uses `DatabaseSessions` or `DatabaseCounter` does not start before the migration of its table is applied.
+
 ## From 1.3 to 1.4
 
 Nothing to change in the code. Look at these:

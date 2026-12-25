@@ -2,7 +2,7 @@ import { sql } from 'kysely';
 import { expect, test } from 'bun:test';
 
 import { Database } from '../../src/database/database.ts';
-import type { DatabaseDriver } from '../../src/database/driver.ts';
+import type { DatabaseDriver, Queries } from '../../src/database/driver.ts';
 import { sqlite } from '../../src/database/sqlite.ts';
 
 const inMemory = { ...sqlite, schemes: ['other'], open: () => sqlite.open('sqlite::memory:') };
@@ -13,6 +13,125 @@ test('a database answers, until it is closed', async () => {
   await database.ping();
   await database.close();
   await expect(database.ping()).rejects.toThrow();
+});
+
+test('a ping that finds a server which only reads has its connections replaced', async () => {
+  let renewals = 0;
+  const connection = sqlite.open('sqlite::memory:');
+  const renew = (): void => {
+    renewals += 1;
+  };
+  const open = (): typeof connection => ({ ...connection, renew });
+  const pinged = async (access: string): Promise<unknown> => {
+    const database = new Database('other://shop', [{ ...inMemory, open, access: `SELECT '${access}' AS access` }]);
+
+    await database.ping();
+
+    return [database.access, renewals];
+  };
+
+  expect([await pinged('read_write'), await pinged('read_only')]).toEqual([
+    ['read_write', 0],
+    ['read_only', 1],
+  ]);
+});
+
+test('a refused write is an outage when the server says that it only reads, and a mistake otherwise', async () => {
+  const told: string[] = [];
+  const driver = { ...inMemory, access: 'SELECT access FROM modes', isReadOnly: () => true };
+  const database = new Database('other://shop', [driver], { onAccess: (access) => told.push(access) });
+  const outageWith = async (access: string): Promise<unknown> => {
+    await sql`UPDATE modes SET access = ${access}`.execute(database.queries);
+
+    const refused: unknown = await sql`REFUSED`.execute(database.queries).catch((error: unknown) => error);
+
+    return database.outageOf(refused);
+  };
+
+  await sql`CREATE TABLE modes AS SELECT '' AS access`.execute(database.queries);
+  expect([await outageWith('read_write'), await outageWith('read_only'), await outageWith('read_write')]).toEqual([
+    undefined,
+    'busy',
+    undefined,
+  ]);
+  expect(told).toEqual(['read_only', 'read_write']);
+});
+
+type Work = (queries: Queries) => Promise<unknown>;
+
+const refusedWorks: Readonly<Record<string, Work>> = {
+  'with a signal': (queries) =>
+    queries
+      .insertInto('none')
+      .values({ id: 1 })
+      .execute({ signal: AbortSignal.timeout(9000) }),
+  'in a transaction': (queries) => queries.transaction().execute((transaction) => sql`REFUSED`.execute(transaction)),
+  'in a transaction ended by hand': async (queries) => {
+    const transaction = await queries.startTransaction().execute();
+
+    try {
+      await sql`REFUSED`.execute(transaction);
+    } finally {
+      await transaction.rollback().execute();
+    }
+  },
+  'after a transaction': async (queries) => {
+    await queries.transaction().execute((transaction) => sql`SELECT 1`.execute(transaction));
+    await sql`REFUSED`.execute(queries);
+  },
+  'at the end of a transaction': (queries) =>
+    queries.transaction().execute((transaction) => sql`INSERT INTO seats (hall) VALUES (1)`.execute(transaction)),
+};
+
+test.each(Object.entries(refusedWorks))('a write refused %s is an outage too', async (_, work) => {
+  const driver = { ...inMemory, access: `SELECT 'read_only' AS access`, isReadOnly: () => true };
+  const database = new Database('other://shop', [driver]);
+
+  await sql`CREATE TABLE halls (id INTEGER PRIMARY KEY)`.execute(database.queries);
+  await sql`CREATE TABLE seats (hall INTEGER REFERENCES halls (id) DEFERRABLE INITIALLY DEFERRED)`.execute(
+    database.queries,
+  );
+
+  const refused: unknown = await work(database.queries).catch((error: unknown) => error);
+
+  expect(database.outageOf(refused)).toBe('busy');
+  await database.close();
+});
+
+test('the server says whether it only reads after the transaction', async () => {
+  const told: string[] = [];
+  const driver = { ...inMemory, access: 'SELECT access FROM modes', isReadOnly: () => true };
+  const database = new Database('other://shop', [driver], { onAccess: (access) => told.push(access) });
+
+  await sql`CREATE TABLE modes AS SELECT 'read_only' AS access`.execute(database.queries);
+
+  const refused: unknown = await database
+    .transaction(async () => {
+      await sql`UPDATE modes SET access = 'read_write'`.execute(database.queries);
+      await sql`REFUSED`.execute(database.queries);
+    })
+    .catch((error: unknown) => error);
+
+  expect([database.outageOf(refused), told]).toEqual(['busy', ['read_only']]);
+  await database.close();
+});
+
+test('a server that does not say whether it only reads leaves the error as it is', async () => {
+  const database = new Database('other://shop', [{ ...inMemory, access: 'SILENT', isReadOnly: () => true }]);
+
+  await expect(sql`REFUSED`.execute(database.queries)).rejects.toThrow('REFUSED');
+  await database.close();
+});
+
+test('a table that the API needs is missed by its name', async () => {
+  const database = new Database('sqlite::memory:');
+
+  await database.checkTables();
+  database.expires('counters');
+  await expect(database.checkTables()).rejects.toThrow('The API needs the table counters and cannot read it');
+  await sql`CREATE TABLE counters (id INTEGER)`.execute(database.queries);
+  await database.checkTables();
+  await database.close();
 });
 
 test('the project gives the drivers that it uses, and an error never shows the password', () => {
@@ -70,7 +189,7 @@ test('a driver without an eraser erases nothing', async () => {
 test('an error that has a code and no message is said by its code', async () => {
   const failure = Object.assign(new AggregateError([], ''), { code: 'ECONNREFUSED' });
   const connection = sqlite.open('sqlite::memory:');
-  const failing = { init: () => Promise.reject(failure) };
+  const failing = Object.assign(connection.dialect.createDriver(), { init: () => Promise.reject(failure) });
   const dialect = Object.assign(connection.dialect, { createDriver: () => failing });
   const database = new Database('other://shop', [{ ...inMemory, open: () => ({ ...connection, dialect }) }]);
 

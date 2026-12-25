@@ -1,9 +1,19 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
-import { Kysely, sql } from 'kysely';
+import { CompiledQuery, Kysely, type QueryResult, sql } from 'kysely';
 
 import type { DatabaseTimeouts } from '../config/index.ts';
-import { type Connection, type DatabaseDriver, type Insertion, type Queries, upsertOnConflict } from './driver.ts';
+import {
+  type Access,
+  type Confirm,
+  confirmedDialect,
+  type Connection,
+  type DatabaseDriver,
+  type Insertion,
+  type Outage,
+  type Queries,
+  upsertOnConflict,
+} from './driver.ts';
 import { deleteExpiredRows } from './expired.ts';
 import { applyMigrations, type Migration, migrationsFolder, readMigrations, type Target } from './migrations.ts';
 import { Replica } from './replica.ts';
@@ -28,6 +38,11 @@ function reasonOf({ message, code }: { readonly message?: string; readonly code?
   return message === '' ? String(code) : String(message);
 }
 
+// SQLite has no replica: it does not say.
+const unknownAccess = 'SELECT NULL AS access';
+
+type AccessRow = Readonly<{ access: Access | null }>;
+
 async function eraseWith({ driver, queries, connection }: Target): Promise<void> {
   if (driver.eraser === undefined) {
     throw new TypeError(`The driver of ${driver.name} has no eraser: the database cannot be erased.`);
@@ -44,6 +59,8 @@ export interface DatabaseOptions {
   readonly timeouts?: DatabaseTimeouts;
   /** The `DATABASE_READ_URL` of a replica, if any: it has as many connections, and as much time. */
   readonly readUrl?: string | undefined;
+  /** Hears that the database stops, or starts again, to take writes. */
+  readonly onAccess?: (access: Access) => void;
 }
 
 /** What the tables read and write: a database, or its replica. */
@@ -64,6 +81,11 @@ export class Database implements Source {
   readonly #connection: Connection;
   readonly #queries: Queries;
   readonly #expiring = new Set<string>();
+  readonly #onAccess: DatabaseOptions['onAccess'];
+  #access: Access | undefined;
+  #told: Access = 'read_write';
+  // The errors of the writes that a server refused as it only reads.
+  readonly #refusals = new WeakSet<object>();
   // Followed by each `await` of the work: a table that was made before the transaction then writes in it.
   readonly #transaction = new AsyncLocalStorage<Queries>();
 
@@ -72,9 +94,10 @@ export class Database implements Source {
     const settings = typeof options === 'number' ? { maxConnections: options } : options;
 
     this.#url = url;
+    this.#onAccess = settings.onAccess;
     this.driver = driverOf(url, drivers);
     this.#connection = this.driver.open(url, settings.maxConnections, settings.timeouts);
-    this.#queries = new Kysely({ dialect: this.#connection.dialect });
+    this.#queries = new Kysely({ dialect: confirmedDialect(this.#connection.dialect, this.#confirm.bind(this)) });
     this.replica = new Replica(this, settings);
   }
 
@@ -107,8 +130,8 @@ export class Database implements Source {
   }
 
   /**
-   * Has `deleteExpired` delete the rows of a table whose time is over: its `id` names a row, and its `expires_at` is in
-   * seconds since 1970.
+   * Has `deleteExpired` delete the rows of a table whose time is over, and `checkTables` read it: its `id` names a row,
+   * and its `expires_at` is in seconds since 1970.
    */
   expires(table: string): void {
     this.#expiring.add(table);
@@ -121,12 +144,76 @@ export class Database implements Source {
     }
   }
 
-  /** Throws when the database does not answer. */
+  /** Whether the database took writes when it last said so, at a `ping` or a refusal. SQLite never says it. */
+  get access(): Access | undefined {
+    return this.#access;
+  }
+
+  /** Throws when the database does not answer. One that only reads does. */
   async ping(): Promise<void> {
     try {
-      await sql`SELECT 1`.execute(this.queries);
+      await this.#ask((query) => sql.raw<AccessRow>(query).execute(this.queries));
     } catch (cause) {
       throw new Error(`The database of DATABASE_URL does not answer: ${reasonOf(cause as Error)}`, { cause });
+    }
+  }
+
+  async #ask(run: (query: string) => Promise<QueryResult<AccessRow>>): Promise<Access | undefined> {
+    const { access: query = unknownAccess } = this.driver;
+    const { rows } = await run(query);
+    const access = rows[0]?.access ?? undefined;
+
+    this.#note(access);
+
+    return access;
+  }
+
+  #note(access: Access | undefined): void {
+    if (access === 'read_only') {
+      // Another server may have taken over: the next queries look for it on new connections.
+      this.#connection.renew?.();
+    }
+
+    this.#access = access;
+    this.#tell(access ?? this.#told);
+  }
+
+  #tell(access: Access): void {
+    if (access !== this.#told) {
+      this.#told = access;
+      this.#onAccess?.(access);
+    }
+  }
+
+  // A mistake in the code may have the same error, such as a write in a transaction that was asked to only read: the
+  // server says which one it is, on the connection of the refusal. One that does not answer leaves the error as it is.
+  async #confirm(errors: readonly unknown[], execute: Parameters<Confirm>[1]): Promise<void> {
+    const suspects = errors.filter((error) => this.driver.isReadOnly?.(error));
+
+    if (suspects.length === 0) {
+      return;
+    }
+
+    const access = await this.#ask((query) => execute(CompiledQuery.raw(query))).catch(() => undefined);
+
+    if (access === 'read_only') {
+      suspects.forEach((error) => this.#refusals.add(error as object));
+    }
+  }
+
+  /** Why the database could not answer a query, if it is not the query itself. */
+  outageOf(error: unknown): Outage | undefined {
+    return this.#refusals.has(error as object) ? 'busy' : this.driver.outageOf(error);
+  }
+
+  /** Throws when a table that `expires` names cannot be read: each request that needs it would fail. */
+  async checkTables(): Promise<void> {
+    for (const table of this.#expiring) {
+      try {
+        await this.queries.selectFrom(table).select('id').limit(0).execute();
+      } catch (cause) {
+        throw new Error(`The API needs the table ${table} and cannot read it: is its migration applied?`, { cause });
+      }
     }
   }
 

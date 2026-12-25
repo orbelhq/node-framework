@@ -123,13 +123,13 @@ export class Table<T extends Model, Input = T> {
    * refuse. Of two requests at once, the second gets what the first stored. The rule may run no query.
    */
   change(id: T['id'], rule: (stored: T) => Changes<Input>): Promise<T> {
-    return this.#retried(() => this.#rows.locked(id, () => this.#change(id, rule)));
+    return this.#retried(() => this.#rows.locked(id, (row) => this.#change(this.#present(id, row), rule)));
   }
 
   /** Removes the row of the id, once `check` accepts it. Throws a `MissingRowError` when there is none. */
   delete(id: T['id'], check?: Check<T>): Promise<void> {
-    return this.#rows.locked(id, async () => {
-      const stored = await this.find(id);
+    return this.#rows.locked(id, async (row) => {
+      const stored = this.#present(id, row);
 
       check?.(stored);
       await this.#rows.delete(id);
@@ -157,8 +157,9 @@ export class Table<T extends Model, Input = T> {
     return this.#toModel(await this.#rows.insert(values));
   }
 
-  async #change(id: T['id'], rule: (stored: T) => Changes<Input>): Promise<T> {
-    const changes = this.#sentOf(rule(await this.find(id)));
+  async #change(stored: T, rule: (stored: T) => Changes<Input>): Promise<T> {
+    const { id } = stored;
+    const changes = this.#sentOf(rule(stored));
 
     await this.#checkUnique(changes, id);
 

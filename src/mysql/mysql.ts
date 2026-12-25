@@ -10,6 +10,7 @@ import {
   migrationLockTimeout,
   type Outage,
   outagesOf,
+  Renewal,
 } from '../database/index.ts';
 
 // A duplicate entry, then the two sides of a foreign key. A missing value is a bug instead.
@@ -17,10 +18,10 @@ const conflicts: ReadonlySet<unknown> = new Set([1062, 1451, 1452]);
 
 const noConnection = 'NO_CONNECTION_IN_TIME';
 
-// No connection in time, too many of them, a wait for a lock that lasts, a deadlock; then a connection that breaks or a
-// server that stops.
+// No connection in time, too many of them, a wait for a lock that lasts, a deadlock, and for MariaDB a row that changed
+// since the transaction began to read; then a connection that breaks or a server that stops.
 const outages = outagesOf(
-  [noConnection, 'ER_CON_COUNT_ERROR', 'ER_LOCK_WAIT_TIMEOUT', 'ER_LOCK_DEADLOCK', 'ER_QUERY_TIMEOUT'],
+  [noConnection, 'ER_CON_COUNT_ERROR', 'ER_LOCK_WAIT_TIMEOUT', 'ER_LOCK_DEADLOCK', 'ER_CHECKREAD', 'ER_QUERY_TIMEOUT'],
   ['PROTOCOL_CONNECTION_LOST', 'ER_SERVER_SHUTDOWN'],
 );
 
@@ -32,6 +33,9 @@ interface Failure {
   readonly errno?: unknown;
   readonly fatal?: boolean;
 }
+
+// An option of the server prevents the statement, `--read-only` or another one; or InnoDB only reads.
+const refusals: ReadonlySet<unknown> = new Set(['ER_OPTION_PREVENTS_STATEMENT', 'ER_READ_ONLY_MODE']);
 
 // So has the query on a connection that broke before it, whose error is fatal.
 function outageWithoutCode({ errno, fatal }: Failure): Outage | undefined {
@@ -81,14 +85,26 @@ class Waiting {
   }
 }
 
+// Gives a request that waits a connection that no renewal ended.
+function take(pool: Pool, waiting: Waiting, renewal?: Renewal): void {
+  pool.getConnection((error, connection: PoolConnection | undefined) => {
+    if (connection === undefined || renewal?.isOver(connection) !== true) {
+      waiting.end(error, connection);
+
+      return;
+    }
+
+    connection.destroy();
+    take(pool, waiting, renewal);
+  });
+}
+
 /** The connections of a pool, given in time: mysql2 waits for one without end. */
-function inTime(pool: Pool, timeouts: DatabaseTimeouts): MysqlPool {
+function inTime(pool: Pool, timeouts: DatabaseTimeouts, renewal?: Renewal): MysqlPool {
   return {
     end: pool.end.bind(pool),
     getConnection: (give) => {
-      const waiting = new Waiting(give, timeouts);
-
-      pool.getConnection(waiting.end.bind(waiting));
+      take(pool, new Waiting(give, timeouts), renewal);
     },
   };
 }
@@ -127,26 +143,47 @@ function connect(pool: MysqlPool, ...session: readonly string[]): Connection {
 // A date is no moment, and a time without a zone is in UTC: both stay as they are written.
 const plain: PoolOptions = { dateStrings: true, supportBigNumbers: true };
 
+// The error of `new URL` holds the whole URL, with its password, that the log would keep.
+function checkUrl(uri: string): void {
+  if (!URL.canParse(uri)) {
+    throw new TypeError('DATABASE_URL is not a URL: percent-encode the special characters of its password.');
+  }
+}
+
 // One statement at a time: a query built from a client by mistake never runs a second one.
-function poolOf(uri: string, connectionLimit = 10, timeouts = databaseTimeouts): MysqlPool {
-  const pool = createPool({ ...plain, uri, connectionLimit, connectTimeout: timeouts.acquire * 1000 });
+function limited(settings: PoolOptions, timeouts: DatabaseTimeouts): Pool {
+  const pool = createPool({ ...plain, ...settings, connectTimeout: timeouts.acquire * 1000 });
 
   pool.on('connection', (connection) => {
     cutWhenSilent(Reflect.get(connection, 'stream'), timeouts);
   });
 
-  return inTime(pool, timeouts);
+  return pool;
 }
 
-function open(uri: string, maxConnections?: number, timeouts = databaseTimeouts): Connection {
-  return connect(poolOf(uri, maxConnections, timeouts), sessionOf(timeouts));
+function open(uri: string, connectionLimit = 10, timeouts = databaseTimeouts): Connection {
+  checkUrl(uri);
+
+  const pool = limited({ uri, connectionLimit }, timeouts);
+  const renewal = new Renewal();
+
+  pool.on('connection', renewal.opened.bind(renewal));
+
+  return {
+    ...connect(inTime(pool, timeouts, renewal), sessionOf(timeouts)),
+    renew: renewal.renew.bind(renewal),
+  };
 }
 
-function openReplica(uri: string, maxConnections?: number, timeouts = databaseTimeouts): Connection {
-  return connect(poolOf(uri, maxConnections, timeouts), sessionOf(timeouts), 'SET SESSION TRANSACTION READ ONLY');
+function openReplica(uri: string, connectionLimit = 10, timeouts = databaseTimeouts): Connection {
+  const pool = inTime(limited({ uri, connectionLimit }, timeouts), timeouts);
+
+  return connect(pool, sessionOf(timeouts), 'SET SESSION TRANSACTION READ ONLY');
 }
 
 function openForScripts(uri: string): Connection {
+  checkUrl(uri);
+
   return connect(createPool({ ...plain, uri, multipleStatements: true }), migrationSession);
 }
 
@@ -163,6 +200,10 @@ export const mysql: DatabaseDriver = {
   openForScripts,
   isConflict: (error) => conflicts.has((error as { readonly errno?: unknown }).errno),
   outageOf,
+  isReadOnly: (error) => refusals.has((error as Failure).code),
+  // MariaDB says OFF for the 0 of MySQL. A server of InnoDB may only read without the first option.
+  access: `SELECT IF(CONCAT(@@global.read_only) IN ('0', 'OFF') AND NOT @@global.innodb_read_only,
+    'read_write', 'read_only') AS access`,
   // The lock is of the whole server: its name holds the one of the database. It waits for a year at most, as MariaDB
   // refuses the -1 of MySQL, which waits without end.
   migrationLock: {
@@ -172,6 +213,8 @@ export const mysql: DatabaseDriver = {
   eraser: "SELECT REPLACE('DROP DATABASE `?`; CREATE DATABASE `?`', '?', REPLACE(DATABASE(), '`', '``')) AS script",
   keepsSchemaChanges: true,
   lock: (transaction, table, id) => lockForUpdate(transaction, table, sql.val(id)),
+  // A transaction reads the state of its first query, but for the rows that it reads to hold them.
+  readLatest: (selection) => selection.forUpdate(),
   // MySQL has no DO NOTHING: the id that stays the same changes nothing.
   upsert: (insertion, update) => insertion.onDuplicateKeyUpdate({ id: sql.ref('id'), ...update }),
   toId: (id) => sql.val(id),

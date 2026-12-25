@@ -1,3 +1,4 @@
+import type { Access } from '../database/index.ts';
 import { docsPage, docsScript } from '../docs/index.ts';
 import type { Exchange } from '../routing/index.ts';
 import type { App } from './app.ts';
@@ -20,10 +21,15 @@ function debugEntryPoints(app: App): readonly (readonly [path: string, read: Ent
 /** The entry points of an application, by path: its probes, and its documents in debug only. */
 export function entryPointsOf(app: App): ReadonlyMap<string, EntryPoint> {
   const ready = new Readiness(() => app.open());
+  const accessOf = async (): Promise<Access | undefined> => {
+    await ready.check();
+
+    return app.database.access;
+  };
 
   return new Map([
     ['/health', healthy],
-    ['/ready', (exchange: Exchange) => readiness(app.config, exchange, () => ready.check())],
+    ['/ready', (exchange: Exchange) => readiness(app.config, exchange, accessOf)],
     ...(app.config.debug ? debugEntryPoints(app) : []),
   ]);
 }

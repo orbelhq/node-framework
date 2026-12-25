@@ -167,6 +167,39 @@ await test('of two rules at once, the second gets what the first stored', async 
   assert.equal((await orders.find(1)).rank, 5);
 });
 
+const raise = (id: number): Promise<unknown> => orders.change(id, ({ rank: current }) => ({ rank: current + 1 }));
+
+/** Raises two orders in a transaction, and the second one in between by another request. Gives the outage, if any. */
+async function raiseBoth(): Promise<string | undefined> {
+  const [started, between] = [Promise.withResolvers<undefined>(), Promise.withResolvers<undefined>()];
+  const both = new Storage(database).transaction(async () => {
+    await raise(1);
+    started.resolve(undefined);
+    await between.promise;
+    await raise(2);
+  });
+
+  await started.promise;
+  await raise(2);
+  between.resolve(undefined);
+
+  return both.then(
+    () => undefined,
+    (error: unknown) => database.outageOf(error),
+  );
+}
+
+await test('a transaction that changes two rows keeps what another request stored in between', async () => {
+  await orders.create(jazz);
+  await orders.create({ ...jazz, name: 'Blues' });
+
+  const outage = await raiseBoth();
+  const ranks = [(await orders.find(1)).rank, (await orders.find(2)).rank];
+
+  // MariaDB may refuse the transaction instead: nothing of it is stored, and the client sends its request again.
+  assert.deepEqual([outage, ranks], outage === undefined ? [undefined, [2, 3]] : ['busy', [1, 2]]);
+});
+
 await test('a transaction stores its changes together, or none of them', async () => {
   const sell = async (): Promise<void> => {
     await orders.create(jazz);

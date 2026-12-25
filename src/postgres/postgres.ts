@@ -1,4 +1,4 @@
-import { PostgresDialect, type RawBuilder, sql } from 'kysely';
+import { PostgresDialect, type PostgresPool, type RawBuilder, sql } from 'kysely';
 import { type ClientBase, Pool, type PoolConfig, types } from 'pg';
 
 import { type DatabaseTimeouts, databaseTimeouts } from '../config/index.ts';
@@ -10,6 +10,8 @@ import {
   migrationLockTimeout,
   type Outage,
   outagesOf,
+  type Queries,
+  Renewal,
   type RowId,
   upsertOnConflict,
 } from '../database/index.ts';
@@ -20,6 +22,9 @@ const textTypes: ReadonlySet<number> = new Set([DATE, TIMESTAMP, TIMESTAMPTZ]);
 
 // restrict_violation, foreign_key_violation, unique_violation, exclusion_violation. A missing value is a bug instead.
 const conflicts: ReadonlySet<unknown> = new Set(['23001', '23503', '23505', '23P01']);
+
+// read_only_sql_transaction: the server became a replica, or the transaction itself was asked to only read.
+const refusal = '25006';
 
 // serialization_failure, deadlock_detected, lock_not_available, too_many_connections, cannot_connect_now and the query
 // that took too long; then the server that stops, and the transaction that waited too long for its next query.
@@ -60,7 +65,30 @@ function connect(settings: PoolConfig): Pool {
   return pool;
 }
 
-function limited(settings: PoolConfig, timeouts: DatabaseTimeouts): Connection {
+/** The connections of a pool, but those that a renewal ends. The request that finds one waits in the queue again. */
+function renewed(pool: Pool, renewal: Renewal): PostgresPool {
+  pool.on('connect', renewal.opened.bind(renewal));
+
+  const take = async (): ReturnType<PostgresPool['connect']> => {
+    const client = await pool.connect();
+
+    if (renewal.isOver(client)) {
+      client.release(true);
+
+      return take();
+    }
+
+    return client;
+  };
+
+  return { connect: take, end: pool.end.bind(pool), options: pool.options };
+}
+
+async function runScript(transaction: Queries, script: string): Promise<void> {
+  await sql.raw(script).execute(transaction);
+}
+
+function limited(settings: PoolConfig, timeouts: DatabaseTimeouts): Pool {
   const pool = connect({
     ...settings,
     connectionTimeoutMillis: timeouts.acquire * 1000,
@@ -72,16 +100,14 @@ function limited(settings: PoolConfig, timeouts: DatabaseTimeouts): Connection {
     cutWhenSilent(connection.stream, timeouts);
   });
 
-  return {
-    dialect: new PostgresDialect({ pool }),
-    runScript: async (transaction, script) => {
-      await sql.raw(script).execute(transaction);
-    },
-  };
+  return pool;
 }
 
 function open(connectionString: string, max?: number, timeouts = databaseTimeouts): Connection {
-  return limited({ connectionString, max }, timeouts);
+  const renewal = new Renewal();
+  const pool = renewed(limited({ connectionString, max }, timeouts), renewal);
+
+  return { dialect: new PostgresDialect({ pool }), renew: renewal.renew.bind(renewal), runScript };
 }
 
 function onlyRead(client: ClientBase, done: (error?: Error) => void): void {
@@ -89,7 +115,9 @@ function onlyRead(client: ClientBase, done: (error?: Error) => void): void {
 }
 
 function openReplica(connectionString: string, max?: number, timeouts = databaseTimeouts): Connection {
-  return limited({ connectionString, max, verify: onlyRead }, timeouts);
+  const pool = limited({ connectionString, max, verify: onlyRead }, timeouts);
+
+  return { dialect: new PostgresDialect({ pool }), runScript };
 }
 
 // A migration may last. But one that waits for a table makes every query on it wait behind: it gives up instead.
@@ -119,6 +147,9 @@ export const postgres: DatabaseDriver = {
   openForScripts,
   isConflict: (error) => conflicts.has((error as { readonly code?: unknown }).code),
   outageOf,
+  isReadOnly: (error) => (error as { readonly code?: unknown }).code === refusal,
+  access:
+    "SELECT CASE current_setting('transaction_read_only') WHEN 'on' THEN 'read_only' ELSE 'read_write' END AS access",
   migrationLock: {
     take: "SELECT pg_advisory_lock(hashtext('orbel.migrations'))",
     release: "SELECT pg_advisory_unlock(hashtext('orbel.migrations'))",

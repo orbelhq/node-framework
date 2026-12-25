@@ -5,6 +5,27 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `/ready` says `"database": "read_only"` while PostgreSQL or MySQL refuses the writes, and a line of the log warns when
+  this starts and ends.
+- For the author of a driver: `isReadOnly`, `access`, `Connection.renew` and `Renewal`, for a server that becomes a
+  replica, and `readLatest`, for the row that a transaction holds.
+
+### Changed
+
+- The API does not start, and `/ready` answers `503`, when the table of its `DatabaseSessions` or of its
+  `DatabaseCounter` is missing.
+
+### Fixed
+
+- On MySQL and MariaDB, a transaction that changes several rows with `table.change` reads each of them as it is stored,
+  once it holds it. MariaDB refuses the transaction instead when another request changed the row since: that answer is
+  now a `503`, no longer a `500`.
+- A write on a server that became a replica answers `503`, no longer `500`, and the connections that lead to it are
+  replaced: the next requests reach the server that took over.
+- An invalid `DATABASE_URL` of MySQL is refused without being shown.
+
 ## [1.5.1] - 2026-12-25
 
 ### Fixed
