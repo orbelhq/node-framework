@@ -121,8 +121,10 @@ test('a file that was deleted and not staged is not read', () => {
 });
 
 test('a folder that Git does not know is refused', () => {
-  const { code, output } = guard(mkdtempSync(join(tmpdir(), 'orbel-')));
+  const folder = mkdtempSync(join(tmpdir(), 'orbel-'));
+  const refused = runProcess(folder, ['git', 'ls-files'], 'pipe');
 
-  expect(code).not.toBe(0);
-  expect(output).toContain('not a git repository');
+  // Git speaks the language of the computer.
+  expect(refused.code).not.toBe(0);
+  expect(guard(folder)).toEqual(refused);
 });
