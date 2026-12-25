@@ -17,6 +17,9 @@ export interface Migration {
   readonly applied_at: string | null;
 }
 
+/** How long a migration waits for a table that others use, in seconds, before it fails. */
+export const migrationLockTimeout = 5;
+
 const migrationFiles = new NumberedFiles({ extension: '.sql', one: 'a migration', example: 'create_posts' });
 
 /** Every migration of a folder, in the order of their names, with when each was applied. */
@@ -74,11 +77,10 @@ function leftBy({ keepsSchemaChanges }: DatabaseDriver, isAlone: boolean): strin
 // The first line of a file whose statement refuses a transaction, such as CREATE INDEX CONCURRENTLY.
 const alone = /^-- orbel:no-transaction\r?(\n|$)/;
 
-// No other process applies it meanwhile, as this one has the lock. It does without the `runScript` of the connection,
-// whose short wait for a table would cut CREATE INDEX CONCURRENTLY: that one waits for the transactions before it, and
-// lets the others write.
-async function applyAlone({ queries }: Target, name: string, script: string): Promise<boolean> {
-  await sql.raw(script).execute(queries);
+// No other process applies it meanwhile, as this one has the lock. The connection limits its wait for a table when the
+// session does not.
+async function applyAlone({ queries, connection }: Target, name: string, script: string): Promise<boolean> {
+  await (connection.runAlone?.(queries, script) ?? sql.raw(script).execute(queries));
   await record(queries, name);
 
   return true;

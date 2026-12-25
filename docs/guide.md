@@ -197,8 +197,9 @@ under this first line, in place of the one that Orbel writes:
 CREATE INDEX CONCURRENTLY orders_customer_id ON orders (customer_id);
 ```
 
-It waits for the transactions that started before it, for as long as they last, where the other files give up after 5
-seconds. When it fails, PostgreSQL keeps an index that is not valid: `DROP INDEX CONCURRENTLY orders_customer_id` before you
+Such a file gives up after 5 seconds when others use its table, as any migration does. Only `CREATE INDEX CONCURRENTLY`,
+`DROP INDEX CONCURRENTLY` and `REINDEX INDEX CONCURRENTLY`, or `TABLE`, written this way at the start of the file or after `--` comments, wait
+for the transactions that started before them, for as long as these last: the API reads and writes meanwhile. When it fails, PostgreSQL keeps an index that is not valid: `DROP INDEX CONCURRENTLY orders_customer_id` before you
 migrate again. SQLite ignores this line. A `statement_timeout` given to the role stops the migrations too: apply them with
 another role.
 
