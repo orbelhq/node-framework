@@ -143,15 +143,25 @@ export class Rows {
     await queries.deleteFrom(this.#mapping.name).where('id', '=', driver.toId(id)).execute();
   }
 
-  /** Runs a write on a row that no other write changes meanwhile. */
-  locked<R>(id: RowId, work: () => Promise<R>): Promise<R> {
+  // The row that the transaction holds, as it is stored.
+  async #held(id: RowId): Promise<Fields | undefined> {
+    const { queries, driver } = this.#database;
+    const selection = queries.selectFrom(this.#mapping.name).selectAll().where('id', '=', driver.toId(id));
+
+    const rows = await (driver.readLatest?.(selection) ?? selection).execute();
+
+    return this.#read(rows)[0];
+  }
+
+  /** Runs a write on a row, given as it is stored if it exists, that no other write changes meanwhile. */
+  locked<R>(id: RowId, work: (stored: Fields | undefined) => Promise<R>): Promise<R> {
     const { driver } = this.#database;
 
     return this.write(() =>
       this.#database.transaction(async () => {
         await driver.lock(this.#database.queries, this.#mapping.name, id);
 
-        return work();
+        return work(await this.#held(id));
       }),
     );
   }

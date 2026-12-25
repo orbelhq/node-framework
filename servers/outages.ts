@@ -129,6 +129,75 @@ await test('a server that is frozen is an outage, and the next connection serves
   wire.close();
 });
 
+const makeSeats = sql`CREATE TABLE IF NOT EXISTS seats (id INTEGER)`;
+
+/** Which outage the error of a work is, once the server said whether it only reads. */
+function outageOf(database: Database, work: Promise<unknown>): Promise<unknown> {
+  return work.then(
+    () => 'none',
+    (error: unknown) => database.outageOf(error),
+  );
+}
+
+/** Has one of the two connections of a database only read, as if it led to a server that became a replica. */
+async function demoteOne({ queries }: Database): Promise<void> {
+  const hold = (statement: string): Promise<void> =>
+    queries.connection().execute(async (connection) => {
+      await sql.raw(statement).execute(connection);
+      await setTimeout(100);
+    });
+
+  await Promise.all([hold('SET default_transaction_read_only = on'), hold('SELECT 1')]);
+}
+
+async function writeOnReplica(): Promise<void> {
+  const database = new Database(address.href, [postgres], options);
+  const { queries } = database;
+  const write = (): Promise<unknown> => outageOf(database, makeSeats.execute(queries));
+
+  await sql`DROP TABLE IF EXISTS seats`.execute(queries);
+
+  const mistake = queries.transaction().setAccessMode('read only').execute(makeSeats.execute.bind(makeSeats));
+
+  assert.equal(await outageOf(database, mistake), undefined);
+  await demoteOne(database);
+  assert.deepEqual((await Promise.all([write(), write()])).sort(), ['busy', 'none']);
+  assert.deepEqual(await Promise.all([write(), write(), write()]), ['none', 'none', 'none']);
+  await database.close();
+}
+
+const works: Readonly<Record<string, (queries: Queries) => Promise<unknown>>> = {
+  'with a signal': (queries) => queries.deleteFrom('seats').execute({ signal: AbortSignal.timeout(9000) }),
+  'in a transaction': (queries) => queries.transaction().execute(makeSeats.execute.bind(makeSeats)),
+  'in a transaction ended by hand': async (queries) => {
+    const transaction = await queries.startTransaction().execute();
+
+    try {
+      await makeSeats.execute(transaction);
+    } finally {
+      await transaction.rollback().execute();
+    }
+  },
+};
+
+async function writeEachWay(): Promise<void> {
+  await makeSeats.execute(admin.queries);
+
+  for (const [way, work] of Object.entries(works)) {
+    const database = new Database(address.href, [postgres], { ...options, maxConnections: 1 });
+
+    await sql`SET default_transaction_read_only = on`.execute(database.queries);
+    assert.equal(await outageOf(database, work(database.queries)), 'busy', way);
+    await database.close();
+  }
+}
+
+// MySQL has no such session, only a whole server that does: `tests/mysql` answers in its place.
+if (!isMysql) {
+  await test('a write that the server refuses is an outage, and the next one has a new connection', writeOnReplica);
+  await test('a write that the server refuses is an outage, whichever way it runs', writeEachWay);
+}
+
 const scripts = driver.openForScripts?.(address.href) ?? driver.open(address.href);
 const migrations: Queries = new Kysely({ dialect: scripts.dialect });
 

@@ -4,6 +4,7 @@ import { App } from '../../src/http/index.ts';
 import { entryPointsOf } from '../../src/http/entry.ts';
 import { Logger } from '../../src/log/index.ts';
 import { route } from '../../src/routing/index.ts';
+import { DatabaseSessions } from '../../src/session/index.ts';
 import { client, testConfig } from '../../src/testing/index.ts';
 
 test('an API always has its probes, and shows its documents in debug only', () => {
@@ -31,6 +32,14 @@ test('/ready and the start of the server also wait for what the project checks',
 
   expect((await client(app).get('/ready')).status).toBe(503);
   await expect(app.open()).rejects.toThrow('The queue is down.');
+});
+
+test('an API whose table of sessions is missing is not ready', async () => {
+  const app = new App(testConfig());
+
+  app.sessionStore(new DatabaseSessions(app.database));
+  expect((await client(app).get('/ready')).status).toBe(503);
+  await expect(app.open()).rejects.toThrow('The API needs the table sessions');
 });
 
 test('each request is logged at the level of the settings', async () => {

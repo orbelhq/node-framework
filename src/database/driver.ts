@@ -1,6 +1,15 @@
 import { Socket } from 'node:net';
 
-import type { Dialect, InsertQueryBuilder, InsertResult, Kysely, RawBuilder } from 'kysely';
+import {
+  type DatabaseConnection,
+  type Dialect,
+  type Driver,
+  type InsertQueryBuilder,
+  type InsertResult,
+  type Kysely,
+  type RawBuilder,
+  type SelectQueryBuilder,
+} from 'kysely';
 
 import type { DatabaseTimeouts } from '../config/index.ts';
 
@@ -13,12 +22,20 @@ export type Queries = Kysely<Record<string, Record<string, unknown>>>;
 /** The insertion of a row, by its `id`. */
 export type Insertion = InsertQueryBuilder<Record<string, Record<string, unknown>>, string, InsertResult>;
 
+/** The selection of whole rows of a table. */
+export type RowSelection = SelectQueryBuilder<Record<string, Record<string, unknown>>, string, Record<string, unknown>>;
+
 /** A database that a driver opened. Nothing connects before the first query. */
 export interface Connection {
   readonly dialect: Dialect;
   /** Runs every statement of a migration inside its transaction. */
   readonly runScript: (transaction: Queries, script: string) => Promise<void>;
+  /** Replaces the open connections, each one once its request is over: the server that they lead to only reads. */
+  readonly renew?: () => void;
 }
+
+/** Whether a server takes writes: one that became a replica only reads. */
+export type Access = 'read_write' | 'read_only';
 
 /** Why a database could not answer: it is `busy` or down, or its connection was `lost` before the answer. */
 export type Outage = 'busy' | 'lost';
@@ -50,6 +67,35 @@ export function cutWhenSilent(stream: unknown, { query }: DatabaseTimeouts): voi
     stream.setTimeout((query + grace) * 1000, () => {
       stream.destroy(Object.assign(new Error('The database does not answer any more.'), { code: 'ETIMEDOUT' }));
     });
+  }
+}
+
+// While no server writes, each refusal would replace the connections of every other request.
+const renewalInterval = 1000;
+
+/**
+ * Knows the connections of a pool to replace. A server that becomes a replica, when another one takes over, may keep
+ * its connections: they would refuse each write, and read what is out of date, for as long as they live. After `renew`,
+ * those opened before are over, at most every second.
+ */
+export class Renewal {
+  readonly #opened = new WeakMap<object, number>();
+  #since = -Infinity;
+
+  opened(connection: object): void {
+    this.#opened.set(connection, performance.now());
+  }
+
+  renew(): void {
+    const now = performance.now();
+
+    if (now - this.#since >= renewalInterval) {
+      this.#since = now;
+    }
+  }
+
+  isOver(connection: object): boolean {
+    return Number(this.#opened.get(connection)) < this.#since;
   }
 }
 
@@ -99,8 +145,17 @@ export interface DatabaseDriver {
    * when the connection broke, so that a write may be made or not.
    */
   readonly outageOf: (error: unknown) => Outage | undefined;
+  /** Whether a write may have been refused by a server that only reads: `access` then confirms it. */
+  readonly isReadOnly?: (error: unknown) => boolean;
+  /** The query whose only row holds the `Access` of the server, as `access`: `/ready` shows it. */
+  readonly access?: string;
   /** Holds a row in a transaction, first of all: no other write changes it until the transaction ends. */
   readonly lock: (transaction: Queries, table: string, id: RowId) => Promise<void>;
+  /**
+   * Makes a selection read the row that `lock` holds as it is stored, on a database whose transactions go on reading
+   * the state of their first query.
+   */
+  readonly readLatest?: (selection: RowSelection) => RowSelection;
   /**
    * Makes an insertion change these columns of the row that already has its id, or leave that row alone when there is
    * none to change. `ON CONFLICT (id)` of SQLite and PostgreSQL by default.
@@ -124,4 +179,110 @@ export function upsertOnConflict(insertion: Insertion, update: Readonly<Record<s
 
     return Object.keys(update).length === 0 ? taken.doNothing() : taken.doUpdateSet(update);
   });
+}
+
+type Execute = DatabaseConnection['executeQuery'];
+
+/** Hears the errors of a connection, which `execute` can still ask. It never throws. */
+export type Confirm = (errors: readonly unknown[], execute: Execute) => Promise<void>;
+
+/**
+ * Has each error of a connection confirmed on that connection, before the request hears of it. Those of a transaction
+ * wait for its end, as PostgreSQL answers nothing more until then. The connection stays the one that its driver made.
+ */
+class Confirmation {
+  readonly #confirm: Confirm;
+  readonly #execute: Execute;
+  #waiting: unknown[] | undefined;
+
+  constructor(connection: DatabaseConnection, confirm: Confirm) {
+    const execute: Execute = connection.executeQuery.bind(connection);
+
+    this.#confirm = confirm;
+    this.#execute = execute;
+    connection.executeQuery = (query, options) => execute<never>(query, options).catch(this.#hear.bind(this));
+  }
+
+  begin(): void {
+    this.#waiting = [];
+  }
+
+  /** Forgets the errors that a transaction got over. */
+  succeed(): void {
+    this.#waiting = undefined;
+  }
+
+  /** Confirms the errors of a transaction that wrote nothing. */
+  async end(): Promise<void> {
+    const errors = this.#waiting ?? [];
+
+    this.#waiting = undefined;
+    await this.#confirm(errors, this.#execute);
+  }
+
+  async #hear(error: unknown): Promise<never> {
+    if (this.#waiting === undefined) {
+      await this.#confirm([error], this.#execute);
+    } else {
+      this.#waiting.push(error);
+    }
+
+    throw error;
+  }
+}
+
+type Find = (connection: DatabaseConnection) => Confirmation;
+
+function confirmTransactions(driver: Driver, find: Find): void {
+  const begin = driver.beginTransaction.bind(driver);
+  const commit = driver.commitTransaction.bind(driver);
+  const rollback = driver.rollbackTransaction.bind(driver);
+
+  driver.beginTransaction = async (connection, settings) => {
+    await begin(connection, settings);
+    find(connection).begin();
+  };
+  driver.commitTransaction = async (connection) => {
+    await commit(connection);
+    find(connection).succeed();
+  };
+  driver.rollbackTransaction = (connection) => rollback(connection).finally(() => find(connection).end());
+}
+
+function finderOf(confirm: Confirm): Find {
+  const confirmations = new WeakMap<DatabaseConnection, Confirmation>();
+
+  return (connection) => {
+    const confirmation = confirmations.get(connection) ?? new Confirmation(connection, confirm);
+
+    confirmations.set(connection, confirmation);
+
+    return confirmation;
+  };
+}
+
+function confirmedDriver(driver: Driver, confirm: Confirm): Driver {
+  const acquire = driver.acquireConnection.bind(driver);
+  const find = finderOf(confirm);
+
+  driver.acquireConnection = async (options) => {
+    const connection = await acquire(options);
+
+    find(connection);
+
+    return connection;
+  };
+  confirmTransactions(driver, find);
+
+  return driver;
+}
+
+/** A dialect whose errors are confirmed on the connection that gave them, in a transaction or not. */
+export function confirmedDialect(dialect: Dialect, confirm: Confirm): Dialect {
+  return {
+    createDriver: () => confirmedDriver(dialect.createDriver(), confirm),
+    createAdapter: dialect.createAdapter.bind(dialect),
+    createQueryCompiler: dialect.createQueryCompiler.bind(dialect),
+    createIntrospector: dialect.createIntrospector.bind(dialect),
+  };
 }

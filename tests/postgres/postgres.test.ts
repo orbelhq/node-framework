@@ -65,10 +65,28 @@ const answer = Buffer.concat([
   ready,
 ]);
 
+const refusal = Buffer.concat([message('E', 'SERROR\0', 'C25006\0', 'MThe server only reads.\0', '\0'), ready]);
+const readOnly = Buffer.concat([
+  message('T', [0, 1], 'access\0', columnOf([0, 0, 0, 25]).slice(2)),
+  message('D', [0, 1], [0, 0, 0, 9], 'read_only'),
+  message('C', 'SELECT 1\0'),
+  ready,
+]);
+
+function answerTo(text: string): Buffer {
+  if (text.includes('INSERT')) {
+    return refusal;
+  }
+
+  return text.includes('read_only') ? readOnly : answer;
+}
+
 // The first message signs in, without a letter: its length comes first.
 function reply(asked: string[], socket: Socket, received: Buffer): void {
-  asked.push(received.toString('latin1'));
-  socket.write(received[0] === 0 ? signedIn : answer);
+  const text = received.toString('latin1');
+
+  asked.push(text);
+  socket.write(received[0] === 0 ? signedIn : answerTo(text));
 }
 
 /** Answers each query with that row. */
@@ -95,6 +113,22 @@ test('a date stays a text, and a connection that the server cuts while it waits 
   // The time that the pool needs to see it.
   await setTimeout(50);
   expect([await queries.selectNoFrom([]).execute(), sockets.length]).toEqual([[row], 2]);
+});
+
+test('a server that refuses to write is busy, and its connections are replaced', async () => {
+  const sockets: Socket[] = [];
+  const database = open(await listen(sockets));
+
+  await sql`SELECT 1`.execute(database.queries);
+  await setTimeout(5);
+
+  const refused: unknown = await sql`INSERT`.execute(database.queries).catch((error: unknown) => error);
+
+  expect([database.outageOf(refused), sockets.length]).toEqual(['busy', 1]);
+  await database.ping();
+  await database.ping();
+  expect(sockets.length).toBe(2);
+  await database.close();
 });
 
 test('the connections to a replica only read', async () => {

@@ -1,8 +1,11 @@
 import { inspect } from 'node:util';
 
+import { sql } from 'kysely';
 import { expect, jest, test } from 'bun:test';
 
 import { createConfig } from '../../src/config/index.ts';
+import { type DatabaseDriver } from '../../src/database/index.ts';
+import { sqlite } from '../../src/database/sqlite.ts';
 import { App } from '../../src/http/app.ts';
 import { healthy, isRead, readiness, Readiness } from '../../src/http/probes.ts';
 import { type LogFields, Logger } from '../../src/log/index.ts';
@@ -15,7 +18,7 @@ const exchange = { request, url: new URL(request.url), id: 'abc', address: '127.
 const config = createConfig({ logger: new Logger('error', () => undefined) });
 
 test('an instance is ready while its storage answers', async () => {
-  const ready = await readiness(config, exchange, () => Promise.resolve());
+  const ready = await readiness(config, exchange, () => Promise.resolve(undefined));
   const waiting = await readiness(config, exchange, () => Promise.reject(new Error('password of ada refused')));
 
   expect([healthy().status, ready.status, waiting.status]).toEqual([200, 200, 503]);
@@ -70,7 +73,7 @@ test('the probes that come together share one check, and the next one makes its 
 async function hangingProbe(ready: Readiness): Promise<number> {
   jest.useFakeTimers();
 
-  const answer = readiness(config, exchange, () => ready.check());
+  const answer = readiness(config, exchange, () => ready.check().then(() => undefined));
 
   jest.advanceTimersByTime(5000);
 
@@ -106,4 +109,37 @@ test('a refused value is in no line of the log, for a logger of the project too'
   expect((await failing.fetch(new Request('http://localhost/users'))).status).toBe(500);
   expect(inspect(fields, { depth: 9 })).toContain('23505');
   expect(inspect(fields, { depth: 9 })).not.toContain('ada@example.com');
+});
+
+const warnings: string[] = [];
+const server: DatabaseDriver = {
+  ...sqlite,
+  schemes: ['server'],
+  open: () => sqlite.open('sqlite::memory:'),
+  access: 'SELECT access FROM modes',
+};
+const replicated = new App(
+  testConfig({ databaseUrl: 'server://main', logger: new Logger('warn', (line) => warnings.push(line)) }),
+  [server],
+);
+
+async function readyWith(access: string): Promise<unknown> {
+  await sql`UPDATE modes SET access = ${access}`.execute(replicated.database.queries);
+
+  return (await replicated.fetch(request)).json();
+}
+
+test('a database that only reads leaves the API ready, says so in /ready, and is logged once', async () => {
+  await sql`CREATE TABLE modes AS SELECT '' AS access`.execute(replicated.database.queries);
+
+  for (const database of ['read_write', 'read_only', 'read_only', 'read_write']) {
+    expect(await readyWith(database)).toEqual({
+      data: { status: 'ok', ...(database === 'read_only' && { database }) },
+    });
+  }
+
+  expect(warnings.map((line) => (JSON.parse(line) as { message: string }).message)).toEqual([
+    'the database only reads',
+    'the database takes writes again',
+  ]);
 });

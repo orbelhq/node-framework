@@ -1,5 +1,6 @@
 import type { Config } from '../config/index.ts';
-import type { DatabaseDriver, Outage } from '../database/index.ts';
+import type { Access, Database, Outage } from '../database/index.ts';
+import type { Logger } from '../log/index.ts';
 import { NotFoundError, RefusedError } from '../domain/index.ts';
 import { Problem } from '../problem/index.ts';
 import type { Exchange } from '../routing/index.ts';
@@ -44,10 +45,20 @@ const outages: Readonly<Record<Outage, (cause: unknown) => Problem>> = {
 };
 
 /** The `503` of a query that the database could not answer, any other error as it is. */
-export function outageProblem({ outageOf }: DatabaseDriver, error: unknown): unknown {
-  const outage = outageOf(error);
+export function outageProblem(database: Database, error: unknown): unknown {
+  const outage = database.outageOf(error);
 
   return outage === undefined ? error : outages[outage](error);
+}
+
+const accessMessages: Readonly<Record<Access, string>> = {
+  read_only: 'the database only reads',
+  read_write: 'the database takes writes again',
+};
+
+/** Warns that the database stops, or starts again, to take writes. */
+export function logAccess(logger: Logger, access: Access): void {
+  logger.warn(accessMessages[access], { database: access });
 }
 
 function toProblem(error: unknown, debug: boolean): Problem {

@@ -1,5 +1,6 @@
 export { Database, type DatabaseOptions, type Source } from './database.ts';
 export {
+  type Access,
   type Connection,
   cutWhenSilent,
   type DatabaseDriver,
@@ -9,7 +10,9 @@ export {
   type Outage,
   outagesOf,
   type Queries,
+  Renewal,
   type RowId,
+  type RowSelection,
   upsertOnConflict,
 } from './driver.ts';
 export { deleteExpiredRows } from './expired.ts';

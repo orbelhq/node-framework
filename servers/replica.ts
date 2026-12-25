@@ -51,6 +51,12 @@ await test('a route reads the replica, whose server refuses a write', async () =
   await write.execute(storage.queries);
 });
 
+await test('a database that takes writes adds nothing to `/ready`', async () => {
+  const answer = await app.fetch(new Request('http://localhost/ready'));
+
+  assert.deepEqual([await answer.json(), app.database.access], [{ data: { status: 'ok' } }, 'read_write']);
+});
+
 await test('a transaction reads what it stored', async () => {
   const found = await storage.transaction(async () => {
     await sql`INSERT INTO reports (id) VALUES (3)`.execute(storage.queries);

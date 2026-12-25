@@ -23,7 +23,7 @@ import { chain, Link } from './chain.ts';
 import { compress } from './compress.ts';
 import { Dispatcher } from './dispatcher.ts';
 import { type EntryPoint, entryPointsOf } from './entry.ts';
-import { answerError, outageProblem } from './failure.ts';
+import { answerError, logAccess, outageProblem } from './failure.ts';
 import { addDefaultHeaders, logAnswer, receive } from './headers.ts';
 import { answerMcp, mcpServer } from './mcp.ts';
 import { isRead } from './probes.ts';
@@ -70,6 +70,7 @@ export class App {
       maxConnections: config.databaseMaxConnections,
       timeouts: config.databaseTimeouts,
       readUrl: config.databaseReadUrl,
+      onAccess: logAccess.bind(undefined, this.config.logger),
     });
     this.storage = new Storage(this.database);
     this.#keys = new IdempotencyKeys(this.database, config.idempotencyLifetime, this.config.logger);
@@ -209,7 +210,7 @@ export class App {
 
   #link<E extends Exchange>(run: (exchange: E) => Response | Promise<Response>): Link<E> {
     return new Link(run, (exchange, error) =>
-      answerError(this.config, exchange, outageProblem(this.database.driver, this.#problems.of(error))),
+      answerError(this.config, exchange, outageProblem(this.database, this.#problems.of(error))),
     );
   }
 
@@ -263,12 +264,13 @@ export class App {
   }
 
   /**
-   * Throws when the database does not answer, has no table for the keys of the idempotent routes, or when one of the
-   * `checks` throws: a server that starts then stops at once.
+   * Throws when the database does not answer, has no table for the keys of the idempotent routes, for its sessions or
+   * for its counts, or when one of the `checks` throws: a server that starts then stops at once.
    */
   async open(): Promise<void> {
     await this.database.ping();
     await this.#keys.check(this.#routes);
+    await this.database.checkTables();
     await Promise.all(this.#checks.map((check) => check()));
   }
 

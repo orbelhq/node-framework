@@ -1,4 +1,5 @@
 import type { Config } from '../config/index.ts';
+import type { Access } from '../database/index.ts';
 import { inTime, Problem } from '../problem/index.ts';
 import type { Exchange } from '../routing/index.ts';
 import { answerError } from './failure.ts';
@@ -40,13 +41,20 @@ export class Readiness {
   }
 }
 
-/** `/ready`: a load balancer sends requests to an instance only while what it needs, such as its storage, answers. */
-export async function readiness(config: Config, exchange: Exchange, ping: () => Promise<void>): Promise<Response> {
+/**
+ * `/ready`: a load balancer sends requests to an instance only while what it needs, such as its storage, answers. A
+ * database that only reads still does, and the answer says so: the other routes go on.
+ */
+export async function readiness(
+  config: Config,
+  exchange: Exchange,
+  ping: () => Promise<Access | undefined>,
+): Promise<Response> {
   try {
-    await ping();
+    const access = await ping();
+
+    return uncached({ data: { status: 'ok', ...(access === 'read_only' && { database: access }) } });
   } catch (cause) {
     return answerError(config, exchange, new Problem(503, 'What the API needs does not answer.', { cause }));
   }
-
-  return healthy();
 }

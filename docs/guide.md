@@ -222,6 +222,12 @@ query goes on after its client left, until it ends or its time is over: keep `DA
   `?statement_timeout=&idle_in_transaction_session_timeout=`, which sends neither. Either way, give the limits to the role:
   `ALTER ROLE shop SET statement_timeout = '30s'`.
 
+When another server takes over from the one of `DATABASE_URL`, the writes answer `503` while the old one only reads, and a
+refused write has its connections replaced. The address must lead to the new one: a name, or a proxy. `/ready` stays
+`200`, as the API still reads, and says `"database": "read_only"`; a line of the log warns of each change. A limit that counts with
+`DatabaseCounter` writes: its routes answer `503` too, so keep it for the few that need it. On MySQL, a user with the right
+`CONNECTION_ADMIN`, or `READ_ONLY ADMIN` on MariaDB, still writes on a server in `read_only`: give the API a user without it.
+
 An error of the database is a line of the log with its code, and with the table, the column and the constraint that
 PostgreSQL gives. Its message is left out when it may hold a value that a client sent; in debug, the answer shows it.
 
@@ -343,7 +349,8 @@ and empty uploads. With `DATABASE_URL` on PostgreSQL or MySQL, create once a sec
 - A proxy in front of the API gives it TLS, and holds the answers of the slow clients, as nginx does by default: without
   one, each answer stays in the memory of the API until its client read it, for `WRITE_TIMEOUT` seconds at most. Limit
   there the connections of each client, and keep the pages of your lists short.
-- `GET /health` says that the process answers, and `GET /ready` that its database does. Add what else the API needs:
+- `GET /health` says that the process answers, and `GET /ready` that its database does, with
+  the tables that Orbel itself needs there. Add what else the API needs:
 
   ```ts
   app.checks(async () => {
