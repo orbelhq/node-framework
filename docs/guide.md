@@ -187,6 +187,25 @@ Start flat. Move to the layers when the rules ask for it, and never mix both in 
 `storage.table('users', User, { unique: ['email'] })` reads and writes the rows of a model: `find`, `paginate`, `create`,
 `update`, `change` and `delete`. The tables come from the `.sql` files of `database/migrations/`.
 
+The files are applied in the order of their names, each in a transaction, by one process at a time: the others wait for
+a minute at most, then fail. PostgreSQL refuses a transaction to some statements, such as the one that adds an index
+while the API goes on writing. Put each alone in its file, as PostgreSQL makes one transaction of several statements,
+under this first line, in place of the one that Orbel writes:
+
+```sql
+-- orbel:no-transaction
+CREATE INDEX CONCURRENTLY orders_customer_id ON orders (customer_id);
+```
+
+It waits for the transactions that started before it, for as long as they last, where the other files give up after 5
+seconds. When it fails, PostgreSQL keeps an index that is not valid: `DROP INDEX CONCURRENTLY orders_customer_id` before you
+migrate again. SQLite ignores this line. A `statement_timeout` given to the role stops the migrations too: apply them with
+another role.
+
+`paginate` counts the rows of its list for each page, then the database reads every row that comes before the page. On a large table,
+filter and sort by columns that have an index, put a `throttle` on the route, or read the list on
+[the replica](#reading-a-replica), whose connections are its own.
+
 For a query that a table does not write, `storage.queries` is [Kysely](https://kysely.dev). `$extendTables` types it with
 your models:
 
@@ -349,6 +368,9 @@ and empty uploads. With `DATABASE_URL` on PostgreSQL or MySQL, create once a sec
 - A proxy in front of the API gives it TLS, and holds the answers of the slow clients, as nginx does by default: without
   one, each answer stays in the memory of the API until its client read it, for `WRITE_TIMEOUT` seconds at most. Limit
   there the connections of each client, and keep the pages of your lists short.
+- The API compresses its answers itself: leave the compression of the proxy off for it. With nginx, that is `gzip off;`
+  in the `location` of the API. A proxy or a CDN that compresses JSON does it to the answers under 1 KB: their `ETag`
+  becomes weak, `W/"..."`, and the `If-Match` that sends it back is answered `412`.
 - `GET /health` says that the process answers, and `GET /ready` that its database does, with
   the tables that Orbel itself needs there. Add what else the API needs:
 
@@ -370,7 +392,8 @@ and empty uploads. With `DATABASE_URL` on PostgreSQL or MySQL, create once a sec
   `run(api({ ...loadConfig(), logger }))`, an object with `debug`, `info`, `warn` and `error`, as `console` is. Each takes the
   message, then the fields: wrap one that takes the fields first, such as pino.
 - Two messages are worth an alert: `internal error`, a bug, and `outage`, a service that does not answer. Both have the
-  `status` and the `request_id` of the answer, and the `error` with its causes.
+  `status` and the `request_id` of the answer, and the `error` with its causes. An `outage` of the database adds
+  `database`: `primary`, or `replica` for the one of `DATABASE_READ_URL`.
 - `throttle` counts in the memory of the process: with several instances, give it a `counter` that they share, one for
   each limit. `new DatabaseCounter(app.database, 'sign-in')` counts in the table `counters`, which a migration creates,
   and writes a row for each request: keep it for the limits that must be exact, behind a wider one in memory. A request that it does not count within 5 seconds answers `503`: a store that is down lifts no limit.

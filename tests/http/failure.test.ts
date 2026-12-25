@@ -1,7 +1,8 @@
+import { type Driver, sql } from 'kysely';
 import { expect, test } from 'bun:test';
 
 import { createConfig } from '../../src/config/index.ts';
-import { Database } from '../../src/database/index.ts';
+import { type Connection, Database, type DatabaseDriver, type Queries } from '../../src/database/index.ts';
 import { sqlite } from '../../src/database/sqlite.ts';
 import { NotFoundError, RefusedError } from '../../src/domain/index.ts';
 import { ConflictError, MissingRowError, TakenError } from '../../src/data/index.ts';
@@ -77,7 +78,8 @@ test('the cause of a 503 is logged, and its detail is answered', async () => {
   expect(JSON.parse(log)).toMatchObject({ message: 'outage', status: 503, error: { message: 'queue down' } });
 });
 
-const inMemory = { ...sqlite, schemes: ['server'], open: () => sqlite.open('sqlite::memory:') };
+const open = (): Connection => sqlite.open('sqlite::memory:');
+const inMemory = { ...sqlite, schemes: ['server'], open, openReplica: open };
 
 test.each([
   ['busy', '1', 'The API is busy. Try again in a moment.'],
@@ -90,6 +92,41 @@ test.each([
   expect(body).toMatchObject({ status: 503, detail });
   expect(new Headers((problem as Problem).headers).get('Retry-After')).toBe(retryAfter);
   expect(log).toContain('server is gone');
+});
+
+// What the log says of a query that fails on these queries of a database, when each failure is an outage.
+async function loggedOf(driver: DatabaseDriver, queriesOf: (database: Database) => Queries): Promise<object> {
+  const database = new Database('server://main', [{ ...driver, outageOf: () => 'busy' }], {
+    readUrl: 'server://replica',
+  });
+  const error: unknown = await sql`NOPE`.execute(queriesOf(database)).catch((failure: unknown) => failure);
+
+  return JSON.parse((await answer(outageProblem(database, error))).log) as object;
+}
+
+const unreachable = (): Connection => {
+  const { dialect, ...connection } = open();
+  const createDriver = (): Driver =>
+    Object.assign(dialect.createDriver(), { acquireConnection: () => Promise.reject(new Error('refused')) });
+
+  return { ...connection, dialect: { ...dialect, createDriver } };
+};
+
+test.each([
+  ['answers with an error', inMemory, 'syntax error'],
+  ['cannot be reached', { ...inMemory, open: unreachable, openReplica: unreachable }, 'refused'],
+])('the log says whether the database that %s is the replica', async (_, driver, message) => {
+  const logged = { message: 'outage', error: { message: expect.stringContaining(message) as string } };
+
+  expect(await loggedOf(driver, ({ queries }) => queries)).toMatchObject({ ...logged, database: 'primary' });
+  expect(await loggedOf(driver, ({ replica }) => replica.queries)).toMatchObject({ ...logged, database: 'replica' });
+});
+
+test('the log names no database for an outage of another service', async () => {
+  const database = new Database('server://main', [{ ...inMemory, outageOf: () => 'lost' }]);
+  const { log } = await answer(outageProblem(database, new Error('ECONNRESET')));
+
+  expect(JSON.parse(log)).not.toHaveProperty('database');
 });
 
 test('an error that is no outage stays as it is', async () => {

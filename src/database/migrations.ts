@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
 
 import { sql } from 'kysely';
 
@@ -36,6 +37,10 @@ export interface Target {
   readonly queries: Queries;
 }
 
+async function record(queries: Queries, name: string): Promise<void> {
+  await queries.insertInto('migrations').values({ name, applied_at: new Date().toISOString() }).execute();
+}
+
 // Both or neither: the script of a migration, and the row that says it was applied. The first write makes SQLite hold
 // the file: a process that waited for it finds the migration applied, and leaves it.
 async function apply({ queries, connection }: Target, name: string, script: string): Promise<boolean> {
@@ -49,26 +54,46 @@ async function apply({ queries, connection }: Target, name: string, script: stri
     }
 
     await connection.runScript(transaction, script);
-    await transaction.insertInto('migrations').values({ name, applied_at: new Date().toISOString() }).execute();
+    await record(transaction, name);
 
     return true;
   });
 }
 
-function failureOf(name: string, { keepsSchemaChanges }: DatabaseDriver, cause: unknown): Error {
-  const kept = keepsSchemaChanges
+// What a file that fails leaves behind.
+function leftBy({ keepsSchemaChanges }: DatabaseDriver, isAlone: boolean): string {
+  if (isAlone) {
+    return ' It ran outside a transaction: undo what it left before you migrate again.';
+  }
+
+  return keepsSchemaChanges
     ? ' The CREATE, ALTER and DROP before this statement are applied: undo them before you migrate again.'
     : '';
+}
 
-  return new Error(`${name}: ${(cause as Error).message}.${kept}`, { cause });
+// The first line of a file whose statement refuses a transaction, such as CREATE INDEX CONCURRENTLY.
+const alone = /^-- orbel:no-transaction\r?(\n|$)/;
+
+// No other process applies it meanwhile, as this one has the lock. It does without the `runScript` of the connection,
+// whose short wait for a table would cut CREATE INDEX CONCURRENTLY: that one waits for the transactions before it, and
+// lets the others write.
+async function applyAlone({ queries }: Target, name: string, script: string): Promise<boolean> {
+  await sql.raw(script).execute(queries);
+  await record(queries, name);
+
+  return true;
 }
 
 async function applyFile(target: Target, folder: string, name: string): Promise<boolean> {
   const script = readFileSync(join(folder, name), 'utf8');
+  // Without a lock, the transaction is what keeps two processes from applying the file.
+  const isAlone = alone.test(script) && target.driver.migrationLock !== undefined;
 
-  return apply(target, name, script).catch((cause: unknown) => {
-    throw failureOf(name, target.driver, cause);
-  });
+  try {
+    return await (isAlone ? applyAlone : apply)(target, name, script);
+  } catch (cause) {
+    throw new Error(`${name}: ${(cause as Error).message}.${leftBy(target.driver, isAlone)}`, { cause });
+  }
 }
 
 async function applyWaiting(target: Target, folder: string): Promise<readonly string[]> {
@@ -84,9 +109,34 @@ async function applyWaiting(target: Target, folder: string): Promise<readonly st
   return applied;
 }
 
+// In milliseconds.
+const lockWait = 60_000;
+const lockPause = 100;
+
+// The row of a driver whose statement waits for the lock itself has no `held`.
+async function isTaken(queries: Queries, take: string): Promise<boolean> {
+  const { rows } = await sql.raw<Readonly<{ held?: unknown }>>(take).execute(queries);
+
+  return rows.every(({ held = 1 }) => Number(held) === 1);
+}
+
+// It asks again, and never waits in the database: CREATE INDEX CONCURRENTLY waits for every statement that runs, so
+// that each of the two processes would wait for the other.
+async function takeLock(queries: Queries, take: string): Promise<void> {
+  const end = Date.now() + lockWait;
+
+  while (!(await isTaken(queries, take))) {
+    if (Date.now() >= end) {
+      throw new Error('Another process has been applying the migrations for more than a minute: run it again later.');
+    }
+
+    await setTimeout(lockPause);
+  }
+}
+
 /**
  * Applies the migrations of a folder that wait, in the order of their names, and gives those names. Of two processes
- * at once, the second waits for the first.
+ * at once, the second waits for the first, for a minute at most.
  */
 export async function applyMigrations(target: Target, folder: string): Promise<readonly string[]> {
   const { migrationLock: lock } = target.driver;
@@ -96,7 +146,7 @@ export async function applyMigrations(target: Target, folder: string): Promise<r
   }
 
   return target.queries.connection().execute(async (queries) => {
-    await sql.raw(lock.take).execute(queries);
+    await takeLock(queries, lock.take);
 
     try {
       return await applyWaiting({ ...target, queries }, folder);

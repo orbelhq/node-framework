@@ -1,10 +1,11 @@
 import { sql } from 'kysely';
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 import { z } from 'zod';
 
 import { Database } from '../../src/database/index.ts';
 import { RefusedError } from '../../src/domain/index.ts';
 import type { Page } from '../../src/data/page.ts';
+import { Rows } from '../../src/data/rows.ts';
 import { Storage } from '../../src/data/storage.ts';
 import type { Table } from '../../src/data/table.ts';
 
@@ -106,6 +107,20 @@ test('a list is sorted and cut in pages', async () => {
   expect([first, second, third].map(namesOf)).toEqual([['Alan', 'Ada'], ['Ada'], []]);
   expect(first).toHaveProperty('rows.1.id', 1);
   expect(second).toHaveProperty('meta', { page: 2, per_page: 2, total: 3, last_page: 2 });
+});
+
+test('no row is read past the last page', async () => {
+  const users = await usersWith(ada, alan);
+  const select = spyOn(Rows.prototype, 'select');
+
+  try {
+    const { rows, meta } = await users.paginate({ number: 1_000_000_000, size: 2 });
+
+    expect([rows, meta]).toEqual([[], { page: 1_000_000_000, per_page: 2, total: 2, last_page: 1 }]);
+    expect(select).not.toHaveBeenCalled();
+  } finally {
+    select.mockRestore();
+  }
 });
 
 test('one is read by what it holds, and several by their ids', async () => {

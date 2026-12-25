@@ -204,10 +204,9 @@ export const mysql: DatabaseDriver = {
   // MariaDB says OFF for the 0 of MySQL. A server of InnoDB may only read without the first option.
   access: `SELECT IF(CONCAT(@@global.read_only) IN ('0', 'OFF') AND NOT @@global.innodb_read_only,
     'read_write', 'read_only') AS access`,
-  // The lock is of the whole server: its name holds the one of the database. It waits for a year at most, as MariaDB
-  // refuses the -1 of MySQL, which waits without end.
+  // The lock is of the whole server: its name holds the one of the database.
   migrationLock: {
-    take: "SELECT GET_LOCK(LEFT(CONCAT('orbel.', DATABASE()), 64), 31536000)",
+    take: "SELECT GET_LOCK(LEFT(CONCAT('orbel.', DATABASE()), 64), 0) AS held",
     release: "SELECT RELEASE_LOCK(LEFT(CONCAT('orbel.', DATABASE()), 64))",
   },
   eraser: "SELECT REPLACE('DROP DATABASE `?`; CREATE DATABASE `?`', '?', REPLACE(DATABASE(), '`', '``')) AS script",

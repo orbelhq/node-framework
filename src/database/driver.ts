@@ -127,7 +127,8 @@ export interface DatabaseDriver {
    */
   readonly openForScripts?: (url: string) => Connection;
   /**
-   * The statements that keep the migrations to one process at a time, on a database that has such a lock. SQLite needs
+   * The statements that keep the migrations to one process at a time. `take` is asked again until its row says, as
+   * `held`, 1 or true. One without `held` waits itself, which `-- orbel:no-transaction` does not allow. SQLite needs
    * none: its first write gives a transaction the whole file.
    */
   readonly migrationLock?: { readonly take: string; readonly release: string };
@@ -183,22 +184,27 @@ export function upsertOnConflict(insertion: Insertion, update: Readonly<Record<s
 
 type Execute = DatabaseConnection['executeQuery'];
 
-/** Hears the errors of a connection, which `execute` can still ask. It never throws. */
-export type Confirm = (errors: readonly unknown[], execute: Execute) => Promise<void>;
+/** What listens to the errors of the connections of a dialect. It never throws. */
+export interface Listener {
+  /** Hears each error, that of a connection which cannot be opened included. */
+  readonly hear: (error: unknown) => void;
+  /** Hears the errors again once their connection can answer `execute`. */
+  readonly confirm?: (errors: readonly unknown[], execute: Execute) => Promise<void>;
+}
 
 /**
  * Has each error of a connection confirmed on that connection, before the request hears of it. Those of a transaction
  * wait for its end, as PostgreSQL answers nothing more until then. The connection stays the one that its driver made.
  */
 class Confirmation {
-  readonly #confirm: Confirm;
+  readonly #listener: Listener;
   readonly #execute: Execute;
   #waiting: unknown[] | undefined;
 
-  constructor(connection: DatabaseConnection, confirm: Confirm) {
+  constructor(connection: DatabaseConnection, listener: Listener) {
     const execute: Execute = connection.executeQuery.bind(connection);
 
-    this.#confirm = confirm;
+    this.#listener = listener;
     this.#execute = execute;
     connection.executeQuery = (query, options) => execute<never>(query, options).catch(this.#hear.bind(this));
   }
@@ -217,12 +223,14 @@ class Confirmation {
     const errors = this.#waiting ?? [];
 
     this.#waiting = undefined;
-    await this.#confirm(errors, this.#execute);
+    await this.#listener.confirm?.(errors, this.#execute);
   }
 
   async #hear(error: unknown): Promise<never> {
+    this.#listener.hear(error);
+
     if (this.#waiting === undefined) {
-      await this.#confirm([error], this.#execute);
+      await this.#listener.confirm?.([error], this.#execute);
     } else {
       this.#waiting.push(error);
     }
@@ -249,11 +257,11 @@ function confirmTransactions(driver: Driver, find: Find): void {
   driver.rollbackTransaction = (connection) => rollback(connection).finally(() => find(connection).end());
 }
 
-function finderOf(confirm: Confirm): Find {
+function finderOf(listener: Listener): Find {
   const confirmations = new WeakMap<DatabaseConnection, Confirmation>();
 
   return (connection) => {
-    const confirmation = confirmations.get(connection) ?? new Confirmation(connection, confirm);
+    const confirmation = confirmations.get(connection) ?? new Confirmation(connection, listener);
 
     confirmations.set(connection, confirmation);
 
@@ -261,12 +269,16 @@ function finderOf(confirm: Confirm): Find {
   };
 }
 
-function confirmedDriver(driver: Driver, confirm: Confirm): Driver {
+function confirmedDriver(driver: Driver, listener: Listener): Driver {
   const acquire = driver.acquireConnection.bind(driver);
-  const find = finderOf(confirm);
+  const find = finderOf(listener);
 
   driver.acquireConnection = async (options) => {
-    const connection = await acquire(options);
+    const connection = await acquire(options).catch((error: unknown) => {
+      listener.hear(error);
+
+      throw error;
+    });
 
     find(connection);
 
@@ -278,9 +290,9 @@ function confirmedDriver(driver: Driver, confirm: Confirm): Driver {
 }
 
 /** A dialect whose errors are confirmed on the connection that gave them, in a transaction or not. */
-export function confirmedDialect(dialect: Dialect, confirm: Confirm): Dialect {
+export function confirmedDialect(dialect: Dialect, listener: Listener): Dialect {
   return {
-    createDriver: () => confirmedDriver(dialect.createDriver(), confirm),
+    createDriver: () => confirmedDriver(dialect.createDriver(), listener),
     createAdapter: dialect.createAdapter.bind(dialect),
     createQueryCompiler: dialect.createQueryCompiler.bind(dialect),
     createIntrospector: dialect.createIntrospector.bind(dialect),

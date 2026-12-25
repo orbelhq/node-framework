@@ -1,5 +1,5 @@
 import type { Config } from '../config/index.ts';
-import type { Access, Database, Outage } from '../database/index.ts';
+import type { Access, Database, Origin, Outage } from '../database/index.ts';
 import type { Logger } from '../log/index.ts';
 import { NotFoundError, RefusedError } from '../domain/index.ts';
 import { Problem } from '../problem/index.ts';
@@ -34,21 +34,33 @@ function internalProblem(error: unknown, debug: boolean): Problem {
   return new Problem(500, debug ? messageOf(error) : '', { cause: error });
 }
 
-const outages: Readonly<Record<Outage, (cause: unknown) => Problem>> = {
-  busy: (cause) =>
-    new Problem(503, 'The API is busy. Try again in a moment.', { cause, headers: { 'Retry-After': '1' } }),
+const outages: Readonly<Record<Outage, readonly [detail: string, headers: Readonly<Record<string, string>>]>> = {
+  busy: ['The API is busy. Try again in a moment.', { 'Retry-After': '1' }],
   // Without `Retry-After`: a client that sends its POST again could make the change twice.
-  lost: (cause) =>
-    new Problem(503, 'The API lost its connection to the data. Read what is stored before you send a change again.', {
-      cause,
-    }),
+  lost: ['The API lost its connection to the data. Read what is stored before you send a change again.', {}],
 };
+
+/** An outage that the log tells with its database. */
+class DatabaseProblem extends Problem {
+  readonly origin: Origin | undefined;
+
+  constructor(outage: Outage, cause: unknown, origin: Origin | undefined) {
+    const [detail, headers] = outages[outage];
+
+    super(503, detail, { cause, headers });
+    this.origin = origin;
+  }
+}
+
+function originOf(problem: Problem): Readonly<{ database?: Origin }> {
+  return problem instanceof DatabaseProblem && problem.origin !== undefined ? { database: problem.origin } : {};
+}
 
 /** The `503` of a query that the database could not answer, any other error as it is. */
 export function outageProblem(database: Database, error: unknown): unknown {
   const outage = database.outageOf(error);
 
-  return outage === undefined ? error : outages[outage](error);
+  return outage === undefined ? error : new DatabaseProblem(outage, error, database.originOf(error));
 }
 
 const accessMessages: Readonly<Record<Access, string>> = {
@@ -86,7 +98,7 @@ function isBug(error: unknown): boolean {
 function answerFault({ logger }: Config, exchange: Exchange, problem: Problem): Response {
   const { request, url, id } = exchange;
   const { cause: error, status } = problem;
-  const fields = { error, method: request.method, path: url.pathname, ...logIds(exchange) };
+  const fields = { error, ...originOf(problem), method: request.method, path: url.pathname, ...logIds(exchange) };
 
   if (request.signal.aborted && !isBug(error)) {
     logger.debug('request cancelled', { status: clientClosedRequest, ...fields });

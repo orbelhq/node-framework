@@ -2,9 +2,10 @@ import { execFile } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { sql } from 'kysely';
-import { expect, test } from 'bun:test';
+import { afterEach, expect, setSystemTime, test } from 'bun:test';
 
 import { Database } from '../../src/database/database.ts';
 import type { DatabaseDriver } from '../../src/database/driver.ts';
@@ -20,6 +21,10 @@ function folderOf(files: Readonly<Record<string, string>>): string {
 
   return folder;
 }
+
+afterEach(() => {
+  setSystemTime();
+});
 
 const posts = 'CREATE TABLE posts (id INTEGER); INSERT INTO posts VALUES (1); INSERT INTO posts VALUES (2);';
 
@@ -66,20 +71,74 @@ test('a migration applied since the list was read is left', async () => {
   expect(await Promise.all([database.migrate(folder), database.migrate(folder)])).toEqual([['0001_posts.sql'], []]);
 });
 
-test('a database with a lock is held while its migrations run', async () => {
+async function openLocked(take: string): Promise<Database> {
   const driver: DatabaseDriver = {
     ...sqlite,
     schemes: ['locked'],
-    migrationLock: { take: "INSERT INTO locks VALUES ('taken')", release: "INSERT INTO locks VALUES ('released')" },
+    open: () => sqlite.open('sqlite::memory:'),
+    migrationLock: { take, release: "INSERT INTO locks VALUES ('released')" },
   };
-  const database = new Database('locked::memory:', [{ ...driver, open: () => sqlite.open('sqlite::memory:') }]);
+  const database = new Database('locked://main', [driver]);
 
   await sql`CREATE TABLE locks (state TEXT)`.execute(database.queries);
-  await database.migrate(folderOf({ '0001_posts.sql': "INSERT INTO locks VALUES ('migrated')" }));
 
-  const rows = await database.queries.selectFrom('locks').select('state').execute();
+  return database;
+}
 
-  expect(rows.map(({ state }) => state)).toEqual(['taken', 'migrated', 'released']);
+async function statesOf({ queries }: Database): Promise<readonly unknown[]> {
+  const rows = await queries.selectFrom('locks').select('state').execute();
+
+  return rows.map(({ state }) => state);
+}
+
+const marked = { '0001_posts.sql': "INSERT INTO locks VALUES ('migrated')" };
+
+test('a database with a lock is held while its migrations run', async () => {
+  const database = await openLocked("INSERT INTO locks VALUES ('taken')");
+
+  await database.migrate(folderOf(marked));
+  expect(await statesOf(database)).toEqual(['taken', 'migrated', 'released']);
+});
+
+test('a lock that is not free is asked for again', async () => {
+  const database = await openLocked(
+    'INSERT INTO locks SELECT count(*) FROM locks RETURNING CAST(state AS INT) AS held',
+  );
+
+  await database.migrate(folderOf(marked));
+  expect(await statesOf(database)).toEqual(['0', '1', 'migrated', 'released']);
+});
+
+test('a lock that another process holds for a minute is an error, and is not released', async () => {
+  const database = await openLocked('SELECT 0 AS held');
+  const migrating = database.migrate(folderOf(marked));
+
+  await expect(Promise.race([migrating, setTimeout(250, 'waiting')])).resolves.toBe('waiting');
+  setSystemTime(Date.now() + 60_000);
+  await expect(migrating).rejects.toThrow('Another process has been applying the migrations for more than a minute');
+  expect(await statesOf(database)).toEqual([]);
+});
+
+const alone = '-- orbel:no-transaction\n';
+
+test('a file whose first line refuses a transaction runs without one, on a database with a lock', async () => {
+  const database = await openLocked('SELECT 1 AS held');
+  const folder = folderOf({ '0001_vacuum.sql': `${alone}VACUUM` });
+
+  expect([await database.migrate(folder), await database.migrate(folder)]).toEqual([['0001_vacuum.sql'], []]);
+  await expect(database.migrate(folderOf({ '0002_vacuum.sql': `\n${alone}VACUUM` }))).rejects.toThrow('transaction.');
+  await expect(migrated(folder)).rejects.toThrow('cannot VACUUM from within a transaction');
+});
+
+test('a file that fails without a transaction says what to do, and is not recorded', async () => {
+  const database = await openLocked('SELECT 1 AS held');
+  const folder = folderOf({ '0001_wrong.sql': `${alone}NOPE` });
+
+  await expect(database.migrate(folder)).rejects.toThrow(
+    'near "NOPE": syntax error. It ran outside a transaction: undo what it left before you migrate again.',
+  );
+  expect(await database.migrations(folder)).toEqual([{ name: '0001_wrong.sql', applied_at: null }]);
+  expect(await statesOf(database)).toEqual(['released']);
 });
 
 test('a file that fails leaves nothing behind, and the ones before it stay', async () => {
