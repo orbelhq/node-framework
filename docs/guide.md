@@ -261,21 +261,44 @@ PostgreSQL gives. Its message is left out when it may hold a value that a client
 ### Using an ORM
 
 An ORM that opens its own connections writes outside of your transactions. `app.database.connection` lends it the one of the
-transaction that is open, on PostgreSQL and MySQL. With Drizzle, in a service that gets `app.database`:
+transaction that is open, on PostgreSQL and MySQL. With Objection, in a service that gets `app.database`, a
+`Database` of `@orbel/framework/database`:
 
 ```ts
-import { drizzle } from 'drizzle-orm/node-postgres';
+import knex from 'knex';
+import { DBError, Model } from 'objection';
 import type { PoolClient } from 'pg';
 
-await this.#database.transaction(() =>
-  this.#database.connection(async (client: PoolClient) => {
-    await drizzle({ client }).insert(orders).values(order);
-  }),
-);
+const orm = knex({ client: 'pg' }); // no address: it only builds the queries
+
+class Order extends Model {
+  static override readonly tableName = 'orders';
+  declare readonly id: number;
+  declare readonly total: number;
+}
+
+async function insertOrder(client: PoolClient, order: NewOrder): Promise<void> {
+  try {
+    await Order.query(orm)
+      .onBuildKnex((query) => void query.connection(client))
+      .insert(order);
+  } catch (error) {
+    throw error instanceof DBError ? new Error('The order was not added.', { cause: error.nativeError }) : error;
+  }
+}
+
+await this.#database.transaction(() => this.#database.connection((client: PoolClient) => insertOrder(client, order)));
 ```
 
-On MySQL, the connection is a `PoolConnection` of `mysql2`: `drizzle({ client: connection.promise() })`.
+On MySQL, the connection is a `PoolConnection` of `mysql2`, and the client of Knex is `mysql2`. The queries that Objection
+starts for the relations, such as those of `withGraphFetched`, need the connection too: call `onBuildKnex` in the `onBuild`
+of the `context` of the query, which they share.
 
+- `orbel check` compiles the declarations of the ORM too, with `skipLibCheck: false`. Those of Objection 4.4 pass; those of
+  Drizzle, 0.45.4 and 1.0.0-rc.6, of MikroORM 7.2 and of Sequelize 6.37 do not.
+- The fields of a model in the file of a service are `readonly`, as every field there: `orbel check` refuses the others.
+- Orbel looks for the error of the driver in the `cause` of the one it gets. An ORM that keeps it elsewhere, as Objection
+  does in `nativeError`, answers `500` to a duplicate, unless you give that error as the cause.
 - An idempotent route has a transaction already: call `connection` alone in it. Without a transaction, or on SQLite, it
   throws.
 - Await every query inside the work: the connection is refused after it.
