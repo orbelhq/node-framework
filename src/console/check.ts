@@ -23,9 +23,12 @@ function audit(root: string): Ended {
   );
 }
 
+// pnpm writes this file in its own format, and would undo any other.
+const exceptPnpmLockfile = '!**/pnpm-lock.yaml';
+
 // The framework holds the steps, so that a project cannot loosen them.
 const steps: ReadonlyMap<string, Step> = new Map([
-  ['format', tool('prettier/bin/prettier.cjs', '--check', '.')],
+  ['format', tool('prettier/bin/prettier.cjs', '--check', '.', exceptPnpmLockfile)],
   ['types', tool('typescript/bin/tsc', '--noEmit')],
   ['lint', tool('eslint/bin/eslint.js', '--flag', 'unstable_native_nodejs_ts_config', '--max-warnings', '0', '.')],
   ['guard', guard],
