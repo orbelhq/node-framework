@@ -31,7 +31,7 @@ const system = {
   regex: '^(node:)?(child_process|cluster|dgram|dns|fs|os|process|worker_threads)(/|$)',
   message: systemMessage,
 };
-const storage = { group: ['@orbel/framework/data', '@orbel/framework/database', 'kysely'], message: roleMessage };
+const storage = { group: ['@orbel/framework/data', '@orbel/framework/database'], message: roleMessage };
 const orm = {
   regex: '^(drizzle-orm|typeorm|sequelize|objection|@(prisma|sequelize|mikro-orm)/[^/]+)(/|$)',
   message:
@@ -39,6 +39,14 @@ const orm = {
 };
 // A controller names the types of a page, and never opens a table.
 const tables = { group: ['@orbel/framework/*'], importNamePattern: '^(Storage|Table|Database)$', message: roleMessage };
+const queries = {
+  regex: '^(kysely|pg|mysql2|mariadb|postgres|better-sqlite3|sqlite3|node:sqlite)(/|$)',
+  message: 'Only the storage of a domain writes a query, or knows the driver of the database.',
+};
+// `bootstrap/app.ts` alone gives the application its driver.
+const sql = [queries, { ...queries, regex: '^@orbel/framework/(postgres|mysql)$' }];
+// What builds an adapter hands it the storage, and never opens a table of it.
+const opened = { group: ['@orbel/framework/*'], importNamePattern: '^(Table|Database)$', message: roleMessage };
 // Another domain is reached through its use cases, with the params that they take, and its model.
 const anotherDomain = '^(\\.\\./)+(src/)?(?!(domain|application|infrastructure|http)/)[^./][^/]*';
 const inside = {
@@ -64,6 +72,17 @@ function escape(files: string): object {
     message: 'This path leaves the project.',
   };
 }
+
+// `app` gives the storage without an import: a file outside of it hands it to a service or to an adapter, and no more.
+const held = '/^(storage|database|replica)$/';
+const uses = '/^(table|queries|transaction|connection|upsert)$/';
+const handedOver = [
+  `MemberExpression[property.name=${uses}]:matches([object.name=${held}], [object.property.name=${held}])`,
+  `VariableDeclarator:matches([init.name=${held}], [init.property.name=${held}]) > ObjectPattern > [key.name=${uses}]`,
+].map((selector) => ({
+  selector,
+  message: 'Hand the storage to a service or to an adapter, which opens the tables and writes the queries.',
+}));
 
 // The global object gives every other one: a variable that holds it would hide them.
 const globalObjects = ['globalThis', 'global'].map((name) => ({
@@ -100,43 +119,50 @@ function layeredDomains(root: string): readonly string[] {
 }
 
 /** Outside of the storage of a domain, the files that no list below names. */
-function withoutOrm(domains: readonly string[]): Linter.Config {
+function unnamed(files: string[], refused: readonly object[]): Linter.Config {
   return {
-    files: ['src/*.ts', ...domains.map((domain) => `src/${domain}/**/*.ts`), 'bootstrap/**/*.ts', 'database/**/*.ts'],
+    files,
     rules: {
-      'no-restricted-imports': ['error', { paths: runtimeImports, patterns: [runtimeModules, detour, orm] }],
+      'no-restricted-imports': ['error', { paths: runtimeImports, patterns: [runtimeModules, detour, ...refused] }],
     },
   };
 }
 
-/** What the model of a domain, its service and the files that it adds, such as a query, may use. */
-function inner(domain: string, refused: readonly object[]): readonly Linter.Config[] {
+/** What the model of a domain, its service and the files that it adds, such as a query, leave to its infrastructure. */
+interface Refused {
+  readonly service: readonly object[];
+  readonly others: readonly object[];
+}
+
+/** What the model of a domain, its service and the files that it adds may use. */
+function inner(domain: string, refused: Refused): readonly Linter.Config[] {
   const others = roles('routes', 'controller', 'params', 'response', 'service');
 
   return [
-    refuse(`src/${domain}/*.ts`, [...withoutHttp, ...refused, others], httpGlobals),
+    refuse(`src/${domain}/*.ts`, [...withoutHttp, ...refused.others, others], httpGlobals),
     refuse(
       filesOf('service', domain),
-      [...withoutHttp, ...refused, roles('routes', 'controller', 'response')],
+      [...withoutHttp, ...refused.service, roles('routes', 'controller', 'response')],
       httpGlobals,
     ),
   ];
 }
 
-/** What the roles of a domain between HTTP and its service may use. */
+/** What the roles of a domain that call its service, or name what it takes and gives, may use. */
 function outer(domain: string): readonly Linter.Config[] {
-  const stored = [...withoutHttp, storage, orm];
+  const stored = [...withoutHttp, storage, ...sql, orm];
 
   return [
     refuse(filesOf('params', domain), [...stored, roles('routes', 'controller', 'response', 'service')], httpGlobals),
     refuse(filesOf('response', domain), [...stored, roles('routes', 'controller', 'service')], httpGlobals),
-    refuse(filesOf('controller', domain), [server, tables, orm, inside, roles('routes')]),
-    refuse(filesOf('routes', domain), [server, tables, orm, inside]),
+    refuse(`src/${domain}/{jobs,*.jobs,*.job}.ts`, [...stored, roles('routes', 'controller', 'response')], httpGlobals),
+    refuse(filesOf('controller', domain), [server, tables, ...sql, orm, inside, roles('routes')]),
+    refuse(filesOf('routes', domain), [server, tables, ...sql, orm, inside]),
   ];
 }
 
 /** What each file of a flat domain may use, or each one beside the layers of a domain, which leaves more out. */
-function flat(domain = '*', refused: readonly object[] = []): readonly Linter.Config[] {
+function flat(domain = '*', refused: Refused = { service: [], others: [] }): readonly Linter.Config[] {
   return [...inner(domain, refused), ...outer(domain)];
 }
 
@@ -146,19 +172,19 @@ const layered = [
   refuse('src/*/domain/*/**/*.ts', [nestedPure], [...httpGlobals, ...impure]),
   refuse(
     'src/*/application/**/*.ts',
-    [...withoutHttp, system, storage, orm, layers('infrastructure', 'http')],
+    [...withoutHttp, system, storage, ...sql, orm, layers('infrastructure', 'http')],
     [...httpGlobals, ...reachesOut],
   ),
   refuse('src/*/infrastructure/**/*.ts', [inside, layers('http')]),
-  refuse('src/*/http/**/*.ts', [server, tables, orm, inside, layers('infrastructure')]),
-  refuse(filesOf('module'), [server, orm, inside]),
+  refuse('src/*/http/**/*.ts', [server, tables, ...sql, orm, inside, layers('infrastructure')]),
+  refuse(filesOf('module'), [server, opened, ...sql, orm, inside]),
 ];
 
 const bootstrap = [
-  refuse('bootstrap/app.ts', [server, orm, inside]),
+  refuse('bootstrap/app.ts', [server, tables, queries, orm, inside]),
   // A middleware holds for every domain: it knows none of them.
-  refuse('bootstrap/middleware/**/*.ts', [server, storage, orm, anyDomain]),
-  refuse('bootstrap/routes.ts', [server, tables, orm, endpoints]),
+  refuse('bootstrap/middleware/**/*.ts', [server, storage, ...sql, orm, anyDomain]),
+  refuse('bootstrap/routes.ts', [server, tables, ...sql, orm, endpoints]),
   refuse('database/seeds/*.ts', [server, orm, inside]),
 ];
 
@@ -178,19 +204,26 @@ const misplaced: Linter.Config = {
 };
 
 // One object answers every request: what one of them wrote in it would leak into the next.
-const shared: Linter.Config = {
-  files: [filesOf('service'), filesOf('controller'), 'src/*/application/**/*.ts', 'src/*/http/**/*.ts'],
-  rules: {
-    'no-restricted-syntax': [
-      'error',
-      ...strictSyntax,
-      {
-        selector: 'PropertyDefinition:not([readonly=true])',
-        message: 'A service and a controller are shared by the requests: their fields are readonly.',
-      },
-    ],
-  },
+const readonlyFields = {
+  selector: 'PropertyDefinition:not([readonly=true])',
+  message: 'A service and a controller are shared by the requests: their fields are readonly.',
 };
+
+function refuseSyntax(files: string[], refused: readonly object[]): Linter.Config {
+  return { files, rules: { 'no-restricted-syntax': ['error', ...strictSyntax, ...refused] } };
+}
+
+/** What the shape of the code of a file never has, in the domains in layers too. */
+function shapes(domains: readonly string[]): readonly Linter.Config[] {
+  return [
+    refuseSyntax([filesOf('service'), 'src/*/application/**/*.ts'], [readonlyFields]),
+    refuseSyntax([filesOf('routes'), filesOf('module'), 'bootstrap/*.ts', 'bootstrap/middleware/**/*.ts'], handedOver),
+    refuseSyntax(
+      [filesOf('controller'), 'src/*/http/**/*.ts', ...domains.map((domain) => filesOf('service', domain))],
+      [readonlyFields, ...handedOver],
+    ),
+  ];
+}
 
 // What `npm run build` writes: its TypeScript has the rules.
 const built: Linter.Config = { ignores: ['dist/'] };
@@ -201,17 +234,21 @@ const built: Linter.Config = { ignores: ['dist/'] };
  */
 export function project(root: string): Linter.Config[] {
   const domains = layeredDomains(root);
-  const besideLayers = domains.flatMap((domain) => flat(domain, [orm]));
+  const toLayers = { service: [opened, ...sql, orm], others: [storage, ...sql, orm] };
+  const besideLayers = domains.flatMap((domain) => [
+    unnamed([`src/${domain}/**/*.ts`], toLayers.others),
+    ...flat(domain, toLayers),
+  ]);
 
   return [
     built,
     ...limits(root),
-    withoutOrm(domains),
+    unnamed(['src/*.ts', 'bootstrap/**/*.ts', 'database/**/*.ts'], [orm]),
     ...flat(),
     ...besideLayers,
     ...layered,
     ...bootstrap,
     misplaced,
-    shared,
+    ...shapes(domains),
   ];
 }

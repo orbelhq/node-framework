@@ -24,6 +24,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - `orbel check` refuses an ORM (Drizzle, Prisma, TypeORM, Sequelize, MikroORM, Objection) outside the storage of a domain:
   `infrastructure/` alone in layers; its service, its model or a file that the service calls in a flat one. See
   `UPGRADE.md`.
+- `orbel check` refuses Kysely and the drivers (`pg`, `mysql2`, `node:sqlite` and others) where it refused `Storage`:
+  the routes, the controller, `http/`, `bootstrap/routes.ts`. It refuses both in `bootstrap/app.ts` and in the jobs of a
+  domain, and leaves them to `infrastructure/` in a domain in layers: beside the layers, the service and the module only
+  name `Storage`, to hand it to an adapter.
+- `orbel check` refuses `app.storage.table(...)`, `app.database.connection(...)` and their like in the routes, the
+  controller, a module and `bootstrap/`: they hand the storage to a service or to an adapter.
 
 ### Fixed
 
