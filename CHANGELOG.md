@@ -5,6 +5,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.7.2] - 2026-12-25
+
 ### Fixed
 
 - On macOS, `sessions.rotate` with the cache files could give a session to several requests that rotate one token at once:
