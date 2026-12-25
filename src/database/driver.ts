@@ -30,6 +30,8 @@ export interface Connection {
   readonly dialect: Dialect;
   /** Runs every statement of a migration inside its transaction. */
   readonly runScript: (transaction: Queries, script: string) => Promise<void>;
+  /** Runs a migration that refuses a transaction, when the statement alone would wait for a table without end. */
+  readonly runAlone?: Connection['runScript'];
   /** Replaces the open connections, each one once its request is over: the server that they lead to only reads. */
   readonly renew?: () => void;
 }
@@ -50,9 +52,6 @@ export function outagesOf(busy: readonly unknown[], lost: readonly unknown[]): R
     ...['ECONNRESET', 'EPIPE', 'ETIMEDOUT', ...lost].map((code) => [code, 'lost'] as const),
   ]);
 }
-
-/** How long a migration waits for a table that others use, in seconds, before it fails. */
-export const migrationLockTimeout = 5;
 
 // The server stops a query by itself first, and keeps its connection. What stays silent for longer is frozen, or is a
 // connection that nothing uses, which the pool replaces, or a write on MySQL, which has no limit of its own.

@@ -130,6 +130,17 @@ test('a file whose first line refuses a transaction runs without one, on a datab
   await expect(migrated(folder)).rejects.toThrow('cannot VACUUM from within a transaction');
 });
 
+test('a connection that limits the wait of such a file runs it', async () => {
+  const scripts: string[] = [];
+  const runAlone = (_queries: unknown, script: string): Promise<void> => Promise.resolve(void scripts.push(script));
+  const { driver, queries } = await openLocked('SELECT 1 AS held');
+  const connection = { ...sqlite.open('sqlite::memory:'), runAlone };
+  const folder = folderOf({ '0001_vacuum.sql': `${alone}VACUUM`, '0002_posts.sql': posts });
+
+  expect(await applyMigrations({ driver, queries, connection }, folder)).toEqual(['0001_vacuum.sql', '0002_posts.sql']);
+  expect(scripts).toEqual([`${alone}VACUUM`]);
+});
+
 test('a file that fails without a transaction says what to do, and is not recorded', async () => {
   const database = await openLocked('SELECT 1 AS held');
   const folder = folderOf({ '0001_wrong.sql': `${alone}NOPE` });

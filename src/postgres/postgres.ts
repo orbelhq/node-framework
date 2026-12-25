@@ -120,6 +120,22 @@ function openReplica(connectionString: string, max?: number, timeouts = database
   return { dialect: new PostgresDialect({ pool }), runScript };
 }
 
+// The statements that wait for the transactions before them, for as long as these last, and let the others read and
+// write meanwhile. A limit would leave an index that is not valid. Any other file keeps it: one that is not recognised,
+// as after a block comment, fails after 5 seconds and blocks nothing.
+const index = /^(?:CREATE\s+(?:UNIQUE\s+)?INDEX|DROP\s+INDEX|REINDEX\s+\w+)\s+CONCURRENTLY\b/i;
+// PostgreSQL ends a comment at either end of a line.
+const comments = /^(?:\s*--[^\r\n]*\r?\n)*\s*/;
+
+// Two queries: PostgreSQL makes one transaction of several statements. The limit is the one of the session, that each
+// file sets again.
+async function runAlone(queries: Queries, script: string): Promise<void> {
+  const limit = index.test(script.replace(comments, '')) ? 0 : migrationLockTimeout;
+
+  await sql.raw(`SET lock_timeout = '${String(limit)}s'`).execute(queries);
+  await runScript(queries, script);
+}
+
 // A migration may last. But one that waits for a table makes every query on it wait behind: it gives up instead.
 function openForScripts(url: string): Connection {
   return {
@@ -127,6 +143,7 @@ function openForScripts(url: string): Connection {
     runScript: async (transaction, script) => {
       await sql.raw(`SET LOCAL lock_timeout = '${String(migrationLockTimeout)}s';\n${script}`).execute(transaction);
     },
+    runAlone,
   };
 }
 

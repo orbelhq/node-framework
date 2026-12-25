@@ -200,17 +200,54 @@ test('a server that stays silent is cut, and the session has its limits', async 
   server.close();
 });
 
-test('a migration does not wait long for a table', async () => {
+async function scriptsOf(run: (scripts: ReturnType<typeof postgres.open>, queries: Queries) => Promise<void>) {
   const texts: string[] = [];
   const { openForScripts = postgres.open } = postgres;
-  const { dialect, runScript } = openForScripts('postgres://127.0.0.1:1/shop');
+  const scripts = openForScripts('postgres://127.0.0.1:1/shop');
   const queries: Queries = new Kysely({
-    dialect: Object.assign(dialect, { createDriver: () => new DummyDriver() }),
+    dialect: Object.assign(scripts.dialect, { createDriver: () => new DummyDriver() }),
     log: ({ query }) => {
       texts.push(query.sql);
     },
   });
 
-  await runScript(queries, 'SELECT 1');
-  expect(texts).toEqual(["SET LOCAL lock_timeout = '5s';\nSELECT 1"]);
+  await run(scripts, queries);
+
+  return texts;
+}
+
+test('a migration does not wait long for a table', async () => {
+  expect(await scriptsOf(({ runScript }, queries) => runScript(queries, 'SELECT 1'))).toEqual([
+    "SET LOCAL lock_timeout = '5s';\nSELECT 1",
+  ]);
+});
+
+const alone = '-- orbel:no-transaction\n';
+const patient = [
+  'CREATE INDEX CONCURRENTLY a ON t (n)',
+  '-- why\r\n\n  create unique index\nconcurrently a ON t (n)',
+  'DROP INDEX CONCURRENTLY a',
+  'REINDEX TABLE CONCURRENTLY t',
+];
+const hasty = [
+  'ALTER TABLE t ADD c INT',
+  "ALTER TABLE t ADD c TEXT DEFAULT '\nCREATE INDEX CONCURRENTLY'",
+  'ALTER TABLE p DETACH PARTITION p1 CONCURRENTLY',
+  '/* /* */ CREATE INDEX CONCURRENTLY a ON t (n); */ ALTER TABLE t ADD c INT',
+  'CREATE INDEX a ON t (n) -- CONCURRENTLY',
+  'REINDEX (CONCURRENTLY false) TABLE t',
+  'DROP INDEX "CONCURRENTLY"',
+  '-- PostgreSQL ends a comment here\rALTER TABLE t ADD c INT;\nCREATE INDEX CONCURRENTLY a ON t (n)',
+];
+
+test('a migration outside a transaction waits without end only for the transactions before it', async () => {
+  const limitOf = async (script: string): Promise<string | undefined> =>
+    (await scriptsOf(async ({ runAlone }, queries) => runAlone?.(queries, alone + script)))[0];
+
+  expect(await scriptsOf(async ({ runAlone }, queries) => runAlone?.(queries, 'VACUUM'))).toEqual([
+    "SET lock_timeout = '5s'",
+    'VACUUM',
+  ]);
+  expect(new Set(await Promise.all(patient.map(limitOf)))).toEqual(new Set(["SET lock_timeout = '0s'"]));
+  expect(new Set(await Promise.all(hasty.map(limitOf)))).toEqual(new Set(["SET lock_timeout = '5s'"]));
 });

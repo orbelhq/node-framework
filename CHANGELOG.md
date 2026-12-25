@@ -10,7 +10,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
 ### Added
 
 - A migration whose first line is `-- orbel:no-transaction` runs outside a transaction, on PostgreSQL and MySQL: for a
-  statement that refuses one, such as `CREATE INDEX CONCURRENTLY`.
+  statement that refuses one, such as `CREATE INDEX CONCURRENTLY`. It gives up after 5 seconds when others use its
+  table, as any migration does, but for an index that PostgreSQL adds, drops or builds again with `CONCURRENTLY`.
+- For the author of a driver: `Connection.runAlone` runs such a file, when its session does not limit that wait.
 - The `outage` line of the log says `"database": "primary"` or `"replica"` when the error comes from a database.
 
 ### Changed

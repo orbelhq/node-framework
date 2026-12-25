@@ -5,6 +5,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, test } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
 
 import { sql } from 'kysely';
 import { z } from 'zod';
@@ -94,6 +95,45 @@ await test('processes that migrate at once add an index outside a transaction, a
   await Promise.all(others.map((one) => one.close()));
   assert.deepEqual(applied.flat(), ['0002_index.sql', '0003_index.sql']);
 });
+
+// A transaction that wrote the table keeps it from changing until its end, 7 seconds later.
+function holdOrders(): Promise<void> {
+  return database.queries.transaction().execute(async (transaction) => {
+    await transaction.updateTable('orders').set({ paid: true }).execute();
+    await setTimeout(7000);
+  });
+}
+
+await test('a file outside a transaction gives up a table that others use, and is applied later', async () => {
+  const folder = folderOf({ '0002_side.sql': '-- orbel:no-transaction\nALTER TABLE orders ADD side INTEGER' });
+  const holding = holdOrders();
+
+  await setTimeout(200);
+
+  await assert.rejects(database.migrate(folder), /0002_side\.sql: .*lock.* timeout/i);
+  await holding;
+  assert.deepEqual(await database.migrate(folder), ['0002_side.sql']);
+});
+
+// MySQL has no such index: there, adding one holds the table as any other change does.
+if (server !== 'mysql') {
+  await test('an index added or dropped while others write waits for their transactions, however long', async () => {
+    const dropped = '-- orbel:no-transaction\nDROP INDEX CONCURRENTLY orders_rank';
+    const holding = holdOrders();
+
+    await setTimeout(200);
+
+    assert.equal((await database.migrate(folderOf({ '0002_index.sql': indexed, '0003_drop.sql': dropped }))).length, 2);
+    await holding;
+  });
+
+  await test('a second statement beside such an index is refused, and nothing runs', async () => {
+    const folder = folderOf({ '0002_index.sql': `${indexed};\nALTER TABLE orders ADD side INTEGER` });
+
+    await assert.rejects(database.migrate(folder), /cannot run inside a transaction block/);
+    assert.deepEqual(await database.migrate(folderOf({ '0002_index.sql': indexed })), ['0002_index.sql']);
+  });
+}
 
 await test('a migration that fails is not recorded, and MySQL says what it keeps', async () => {
   const folder = folderOf({ '0002_wrong.sql': 'CREATE TABLE half_done (id INTEGER); INSERT INTO nowhere VALUES (1);' });

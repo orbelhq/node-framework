@@ -6,7 +6,6 @@ export {
   type DatabaseDriver,
   type Insertion,
   lockForUpdate,
-  migrationLockTimeout,
   type Outage,
   outagesOf,
   type Queries,
@@ -16,4 +15,11 @@ export {
   upsertOnConflict,
 } from './driver.ts';
 export { deleteExpiredRows } from './expired.ts';
-export { findMigration, type Migration, migrationsFolder, nextMigration, writeMigration } from './migrations.ts';
+export {
+  findMigration,
+  type Migration,
+  migrationLockTimeout,
+  migrationsFolder,
+  nextMigration,
+  writeMigration,
+} from './migrations.ts';
