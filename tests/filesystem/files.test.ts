@@ -30,6 +30,20 @@ test('a file is written whole, for this user only', async () => {
   expect(await files.names()).toEqual([]);
 });
 
+test('of the calls that remove a file at once, one alone gets true', async () => {
+  const files = new PrivateFiles(join(root, 'once'));
+
+  // Many times, since the calls may follow each other by luck.
+  for (let round = 0; round < 50; round += 1) {
+    await files.write('a.json', 'text');
+    const removals = await Promise.all(Array.from({ length: 12 }, () => files.remove('a.json')));
+
+    expect(removals.filter(Boolean)).toHaveLength(1);
+  }
+
+  expect(await files.names()).toEqual([]);
+});
+
 test('a write that fails leaves no draft', async () => {
   const folder = join(root, 'taken');
 

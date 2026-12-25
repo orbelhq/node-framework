@@ -42,12 +42,22 @@ export class PrivateFiles {
     }
   }
 
-  /** Removes a file, and tells whether it was there: of two calls at once, one alone gets `true`. */
+  /**
+   * Removes a file, and tells whether it was there: of two calls at once, one alone gets `true`. The file is renamed
+   * first: on macOS, several removals of a file at once can all succeed, and a rename has one winner.
+   */
   async remove(name: string): Promise<boolean> {
-    const removed = await unlink(join(this.#folder, name))
+    const claimed = join(this.#folder, `${randomUUID()}.tmp`);
+    const isClaimed = await rename(join(this.#folder, name), claimed)
       .then(() => true)
       .catch(nothingWhenMissing);
 
-    return removed === true;
+    if (isClaimed !== true) {
+      return false;
+    }
+
+    await unlink(claimed);
+
+    return true;
   }
 }

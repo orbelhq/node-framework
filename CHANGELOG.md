@@ -5,6 +5,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- On macOS, `sessions.rotate` with the cache files could give a session to several requests that rotate one token at once:
+  `Cache.delete` now has one winner there too. Linux is not known to be affected.
+
 ## [1.7.1] - 2026-12-25
 
 ### Fixed
