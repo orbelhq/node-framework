@@ -81,6 +81,8 @@ export interface Config {
   readonly jobMaxAttempts: number;
   /** Seconds a background job may run before another process takes it, `JOB_LEASE`, unless it says otherwise. */
   readonly jobLease: number;
+  /** Milliseconds that a worker without a job sleeps at most before it looks again, `JOB_POLL_INTERVAL`. */
+  readonly jobPollInterval: number;
   /** Lets a browser send its session in a cookie: a request that changes something then needs `X-CSRF-Token`. */
   readonly sessionCookie: boolean;
   readonly timeouts: Timeouts;
@@ -140,6 +142,7 @@ const Environment = z.object({
   IDEMPOTENCY_LIFETIME: z.int().min(1).default(86_400),
   JOB_MAX_ATTEMPTS: z.int().min(1).max(largestInteger).default(10),
   JOB_LEASE: z.int().min(1).default(300),
+  JOB_POLL_INTERVAL: z.int().min(10).max(10_000).default(250),
   SESSION_COOKIE: z.boolean().default(false),
   READ_HEADER_TIMEOUT: Seconds.default(10),
   READ_TIMEOUT: Seconds.default(60),
@@ -222,6 +225,7 @@ function toConfig(values: Values): Omit<Config, 'variables'> {
     idempotencyLifetime: values.IDEMPOTENCY_LIFETIME,
     jobMaxAttempts: values.JOB_MAX_ATTEMPTS,
     jobLease: values.JOB_LEASE,
+    jobPollInterval: values.JOB_POLL_INTERVAL,
     sessionCookie: values.SESSION_COOKIE,
     logger: new Logger(values.LOG_LEVEL),
     accessLevel: values.ACCESS_LOG_LEVEL,

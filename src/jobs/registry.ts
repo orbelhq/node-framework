@@ -6,9 +6,10 @@ import { declaredJob, type HandledJob, type Job, type JobList } from './job.ts';
 import { Jobs } from './jobs.ts';
 import { JobQueue } from './queue.ts';
 import { jobTables } from './table.ts';
+import { type Handler, JobWorker } from './worker.ts';
 
 /** What an API says of its jobs. */
-type JobsSettings = Pick<Config, 'jobMaxAttempts' | 'jobLease' | 'logger'>;
+type JobsSettings = Pick<Config, 'jobMaxAttempts' | 'jobLease' | 'jobPollInterval' | 'logger'>;
 
 /** The jobs of an application: those that its services enqueue, and the handlers that do them. */
 export class JobRegistry {
@@ -16,6 +17,7 @@ export class JobRegistry {
   readonly #settings: JobsSettings;
   readonly #queued = new Map<string, Job>();
   readonly #handled = new Map<string, HandledJob>();
+  readonly #handlers = new Map<string, Handler>();
 
   /** The settings give each job its defaults. */
   constructor(database: Database, settings: JobsSettings) {
@@ -38,7 +40,8 @@ export class JobRegistry {
   /** Declares the handlers of jobs. Throws for a wrong name or payload, and for a job that has a handler already. */
   handle(handlers: JobList): void {
     for (const handler of handlers) {
-      const { name } = declaredJob(handler.job);
+      const job = declaredJob(handler.job);
+      const { name } = job;
 
       if (this.#handled.has(name)) {
         throw new TypeError(`The job ${name} is declared twice.`);
@@ -46,7 +49,19 @@ export class JobRegistry {
 
       this.#only(handler.job);
       this.#handled.set(name, handler);
+      this.#handlers.set(name, { job, run: handler.run });
     }
+  }
+
+  /** What does the jobs. Throws when none has a handler. */
+  worker(): JobWorker {
+    if (this.#handlers.size === 0) {
+      throw new Error('No job has a handler: give those of a domain to app.jobs() in bootstrap/routes.ts.');
+    }
+
+    const { jobPollInterval: pollInterval, logger } = this.#settings;
+
+    return new JobWorker({ database: this.#database, handlers: this.#handlers, pollInterval, logger });
   }
 
   // Two schemas under one name: what a service stores, the handler could not read.

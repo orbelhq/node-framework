@@ -202,8 +202,10 @@ export class IdempotencyKeys {
     }
   }
 
-  /** Deletes the keys whose answer is no longer kept. */
-  async deleteExpired(): Promise<void> {
-    await deleteExpiredRows(this.#database.queries, 'idempotency_keys');
+  /** Deletes the keys whose answer is no longer kept, when a route is idempotent. */
+  async deleteExpired(routes: readonly Route[]): Promise<void> {
+    if (routes.some(({ contract }) => contract.idempotent)) {
+      await deleteExpiredRows(this.#database.queries, 'idempotency_keys');
+    }
   }
 }

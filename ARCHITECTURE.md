@@ -83,8 +83,9 @@ writes too early. SQLite, whose connection lives in its thread, has none to lend
 
 A job is a name and a schema (`jobs/job.ts`), apart from its handler, as the service that enqueues it is also the one that its
 handler calls. `app.queue` gives a service a `Jobs`, whose types are those of the names and of the schemas (`jobs/jobs.ts`), and
-`app.jobs` takes the handlers (`jobs/registry.ts`). A job that is enqueued and has no handler stops the start. The queue is the table `orbel_jobs`, that `orbel make migration jobs` creates (`jobs/table.ts`) with
-`orbel_job_schedules` and `orbel_job_workers`, for what will run them. Nothing runs them yet.
+`app.jobs` takes the handlers (`jobs/registry.ts`). A job that is enqueued and has no handler stops the start. The queue is
+the table `orbel_jobs`, that `orbel make migration jobs` creates (`jobs/table.ts`) with `orbel_job_workers`, the signs of life
+of the workers, and `orbel_job_schedules`, which nothing uses yet.
 
 1. The name, the payload and the options are checked before any write. The payload is checked as JSON gives it back, since
    that is what the job will read (`jobs/payload.ts`). An error names fields, and never a value.
@@ -93,8 +94,19 @@ handler calls. `app.queue` gives a service a `Jobs`, whose types are those of th
 3. `cancel` and `reschedule` change a job that is `queued`. PostgreSQL and MySQL hold the row with `SELECT ... FOR UPDATE`
    before the write; SQLite, which has no such lock, writes first and reads after. The answer is the state that decided.
 
-`jobs/dialect.ts` holds what each database writes its own way: its clock, which is the only one that counts, its types and
-its answer to a key that is taken.
+`orbel jobs work` (`foundation/work.ts`) runs them, in a process of its own (`jobs/worker.ts`):
+
+1. It reads the jobs that are due, the `high` ones first, and takes one of them with an `UPDATE` that names the attempt it
+   read: of two workers, one changes the row. The more a worker loses, the more jobs it chooses among (`jobs/choice.ts`).
+   A transaction that a deadlock undid runs again (`jobs/runs.ts`).
+2. The row holds a `lease_id` and the end of the lease. The handler runs outside any transaction.
+3. The end deletes the row, and a failure writes the time of the next attempt (`jobs/failure.ts`), both only for that
+   `lease_id`: a worker whose lease is over changes nothing. An outage has the end written again, never the work done again,
+   until the lease ends.
+4. A lease that ended makes the job due again. After its last attempt, or once it expired, the job is `failed`.
+
+`jobs/dialect.ts` holds what each database writes its own way: its clock, which is the only one that counts, its types, its
+answer to a key that is taken and its codes for a deadlock.
 
 ## Modules
 

@@ -63,8 +63,11 @@ export function prune(app: App): void {
   });
 }
 
-// The connections of a database that answers close at once. One that is frozen would hold the process without end.
-async function close(app: App): Promise<void> {
+/**
+ * Closes the application. The connections of a database that answers close at once: one that is frozen would hold the
+ * process without end.
+ */
+export async function close(app: App): Promise<void> {
   const late = setTimeout(() => {
     app.config.logger.warn('the database does not close its connections: the process stops without it');
     process.exit(1);

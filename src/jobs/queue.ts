@@ -3,11 +3,9 @@ import { randomUUID } from 'node:crypto';
 import { sql, type SqlBool } from 'kysely';
 
 import type { Database } from '../database/index.ts';
-import { dialectOf, type JobsDialect } from './dialect.ts';
+import { dialectOf, type JobsDialect, readNow } from './dialect.ts';
 import type { JobSettings } from './options.ts';
-
-/** Where a job is: it waits, it runs, or it failed for good. */
-export type JobState = 'queued' | 'running' | 'failed';
+import { type JobRow, type JobState, priorities } from './table.ts';
 
 /** What `enqueue` answers: the job, and whether it is a new one. A key that is taken gives the job that has it. */
 export interface Enqueued {
@@ -30,28 +28,6 @@ export type NewJob = JobSettings & Readonly<{ name: string; payload: string }>;
 /** A job, by its key. */
 export type KeyedJob = Readonly<{ name: string; key: string }>;
 
-// Kysely takes a type here, and no interface.
-type Row = Readonly<{
-  id: string;
-  name: string;
-  payload: string;
-  unique_key: string | null;
-  state: JobState;
-  priority: number;
-  attempts: number;
-  max_attempts: number;
-  retry_wait_ms: number;
-  lease_ms: number;
-  /** The times are in milliseconds since 1970. */
-  expires_at: number | null;
-  available_at: number | null;
-  lease_id: string | null;
-  last_error: string | null;
-  created_at: number;
-}>;
-
-const priorities = { high: 1, normal: 2, low: 3 } as const;
-
 function startOf({ name, at, expiresAt }: NewJob, now: number): number {
   const start = at ?? now;
 
@@ -62,7 +38,7 @@ function startOf({ name, at, expiresAt }: NewJob, now: number): number {
   return start;
 }
 
-function rowOf(job: NewJob, now: number): Row {
+function rowOf(job: NewJob, now: number): JobRow {
   return {
     id: randomUUID(),
     name: job.name,
@@ -100,13 +76,13 @@ export class JobQueue {
   }
 
   get #queries() {
-    return this.#database.queries.$extendTables<{ orbel_jobs: Row }>();
+    return this.#database.queries.$extendTables<{ orbel_jobs: JobRow }>();
   }
 
   /** Stores a job, unless its key is taken: it then gives the job that has it, unchanged. */
   add(job: NewJob): Promise<Enqueued> {
     return this.#database.transaction(async () => {
-      const row = rowOf(job, await this.#now());
+      const row = rowOf(job, await readNow(this.#queries, this.#dialect));
 
       await this.#insert(row);
 
@@ -135,7 +111,7 @@ export class JobQueue {
   /** Moves a job that still waits to another time, in milliseconds since 1970: now for one that is over. */
   async reschedule(job: KeyedJob, time: number): Promise<RescheduleAnswer> {
     const refusal = await this.#change(job, async () => {
-      const start = Math.max(time, await this.#now());
+      const start = Math.max(time, await readNow(this.#queries, this.#dialect));
       const { numUpdatedRows } = await this.#queries
         .updateTable('orbel_jobs')
         .set({ available_at: start })
@@ -163,15 +139,7 @@ export class JobQueue {
     });
   }
 
-  async #now(): Promise<number> {
-    const clock = sql<{ moment: number | string }>`SELECT ${sql.raw(this.#dialect.now)} AS moment`;
-    const { rows } = await clock.execute(this.#queries);
-
-    // PostgreSQL gives a BIGINT as a text.
-    return Number(rows[0]?.moment);
-  }
-
-  async #insert(row: Row): Promise<void> {
+  async #insert(row: JobRow): Promise<void> {
     const columns = sql.join(Object.keys(row).map((column) => sql.ref(column)));
     const values = sql.join(Object.values(row));
     const insertion = sql`INSERT INTO orbel_jobs (${columns}) VALUES (${values}) ${sql.raw(this.#dialect.keepRow)}`;

@@ -2,12 +2,15 @@ import { afterEach, expect, test } from 'bun:test';
 import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { z } from 'zod';
 
 import { createConfig } from '../../src/config/index.ts';
 import { App } from '../../src/http/index.ts';
 import type { Call } from '../../src/console/command.ts';
 import { processCommands, runProcess } from '../../src/console/processes.ts';
+import { job } from '../../src/jobs/index.ts';
 import { Logger } from '../../src/log/index.ts';
+import { createJobsTables } from '../jobs/tables.ts';
 
 const path = process.env['PATH'];
 
@@ -59,4 +62,13 @@ test('a program that is not installed says so', () => {
 
 test('serve answers until a signal', async () => {
   expect(await runIn(tmpdir(), 'serve')).toEqual({ value: { stopped: true }, text: '' });
+});
+
+test('jobs work runs the jobs until a signal', async () => {
+  const done = job('orders.send', z.object({ number: z.int() }));
+  const app = build().jobs(() => [done.handle(() => undefined)]);
+  const command = processCommands.find(({ name }) => name === 'jobs work');
+
+  await createJobsTables(app.database);
+  expect(await command?.run({ ...callIn(tmpdir()), build: () => app })).toEqual({ value: { stopped: true }, text: '' });
 });

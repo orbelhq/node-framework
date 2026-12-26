@@ -50,9 +50,10 @@ test('an error after the signal is a failure too', () => {
   expect(watched.hasFailed).toBe(true);
 });
 
-test('once released, the errors are those of the process again', () => {
-  const before = process.listenerCount('uncaughtException');
+test('once released, the signals and the errors are those of the process again', () => {
+  const names = ['SIGTERM', 'uncaughtException'];
+  const before = names.map((name) => process.listenerCount(name));
 
   newStop([]).release();
-  expect(process.listenerCount('uncaughtException')).toBe(before);
+  expect(names.map((name) => process.listenerCount(name))).toEqual(before);
 });

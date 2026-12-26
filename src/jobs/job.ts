@@ -6,6 +6,8 @@ import { type JsonSchema, objectSchemaOf } from '../validation/index.ts';
 export interface RunningJob {
   /** The same at each attempt: a job may run twice, and this says that it is the same one. */
   readonly id: string;
+  /** The number of this attempt, from 1. */
+  readonly attempt: number;
 }
 
 /** A job and the function that does it. */
