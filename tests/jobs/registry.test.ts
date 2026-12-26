@@ -72,6 +72,15 @@ test('a job that no handler does stops the start', async () => {
   await expect(registry.check()).resolves.toBeUndefined();
 });
 
+test('a worker needs a handler', async () => {
+  const registry = registryOf(await databaseWithJobs());
+
+  expect(() => registry.worker()).toThrow('No job has a handler: give those of a domain to app.jobs()');
+  registry.handle([send.handle(done)]);
+  await registry.queue([send]).enqueue('orders.send', { number: 1 });
+  expect(await registry.worker().runDue()).toBe(1);
+});
+
 test('the tables are needed once a job is declared', async () => {
   const registry = registryOf();
 

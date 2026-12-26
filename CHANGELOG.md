@@ -14,11 +14,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - Background jobs: `job(name, schema)` names one, `app.queue(receiptJob)` gives a service `enqueue`, `enqueueAt`,
   `cancel` and `reschedule`, and `app.jobs(orderJobs)` declares the handlers of a domain. An API whose service enqueues a
   job without a handler does not start. A job is stored in the transaction that is open, with the rows that need it or
-  not at all. A `key` keeps one job for several calls. The log says when a job is cancelled. **Nothing runs the jobs
-  yet**: this version stores them.
+  not at all. A `key` keeps one job for several calls. The log says when a job is cancelled.
+- `orbel jobs work` runs the jobs, one at a time, until a signal. Several workers share the work. A job that fails is tried
+  again, later each time, then stays in the table as `failed`. A handler gets the number of the `attempt`.
+- `runJobs(calls.app)`, of `@orbel/framework/testing`, runs the jobs that are due in a test. `calls.app` is the application
+  that a test client calls.
 - `orbel make migration jobs` writes the migration of their three tables, for SQLite, PostgreSQL or MySQL. An API that
   declares a job does not start without them.
-- `JOB_MAX_ATTEMPTS`, 10 by default, and `JOB_LEASE`, 300 seconds by default.
+- `JOB_MAX_ATTEMPTS`, 10 by default, `JOB_LEASE`, 300 seconds by default, and `JOB_POLL_INTERVAL`, 250 milliseconds by
+  default.
 - The entry point `@orbel/framework/jobs`, that a service may import.
 
 ### Changed
@@ -45,6 +49,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A signal that stops `npx orbel serve` reaches the server, which lets the requests in flight finish. It stopped the command
+  alone, and left the server behind.
 - On MySQL, a query on a connection that closed is an outage with the promises of `mysql2` too.
 
 ## [1.7.2] - 2026-12-25

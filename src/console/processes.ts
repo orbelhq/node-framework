@@ -1,6 +1,6 @@
 import { spawnSync, type StdioOptions } from 'node:child_process';
 
-import { run } from '../foundation/index.ts';
+import { run, work } from '../foundation/index.ts';
 import type { Call, Command, Output } from './command.ts';
 
 /** How a process ended. One that could not start says why, with the code 1. */
@@ -32,9 +32,16 @@ async function serve({ build }: Call): Promise<Output> {
   return { value: { stopped: true }, text: '' };
 }
 
+async function runJobs({ build }: Call): Promise<Output> {
+  await work(build());
+
+  return { value: { stopped: true }, text: '' };
+}
+
 /** The commands that run the project and its containers. */
 export const processCommands: readonly Command[] = [
   { name: 'serve', description: 'Serve the API on http://127.0.0.1:8000 (HOST, PORT)', run: serve },
+  { name: 'jobs work', description: 'Run the background jobs, one at a time, until a signal', run: runJobs },
   {
     name: 'up',
     description: 'Build and start the API with Docker, in the background',

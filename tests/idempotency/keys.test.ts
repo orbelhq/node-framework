@@ -136,7 +136,14 @@ test('the expired keys leave alone', async () => {
 
   await past.answer(attempt('a'), ordering(201));
   await keys.answer({ ...attempt('b'), id: 'live' }, ordering(201));
-  await keys.deleteExpired();
+  await keys.deleteExpired([route.get('/orders').handle(() => undefined)]);
+  expect(await count('idempotency_keys')).toBe(2);
+  await keys.deleteExpired([
+    route
+      .post('/orders')
+      .idempotent()
+      .handle(() => undefined),
+  ]);
   expect(await count('idempotency_keys')).toBe(1);
 });
 

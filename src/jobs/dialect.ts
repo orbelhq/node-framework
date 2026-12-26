@@ -1,4 +1,6 @@
-import type { DatabaseDriver } from '../database/index.ts';
+import { sql } from 'kysely';
+
+import type { DatabaseDriver, Queries } from '../database/index.ts';
 
 /** The types of the columns of the jobs. */
 export interface JobColumns {
@@ -19,6 +21,8 @@ export interface JobsDialect {
   readonly keepRow: string;
   /** Whether a selection may hold its rows. SQLite has no `SELECT ... FOR UPDATE`. */
   readonly holdsRows: boolean;
+  /** The codes of an error that undid a whole transaction, for another one to go on: it may run again at once. */
+  readonly deadlocks: readonly unknown[];
   readonly columns: JobColumns;
 }
 
@@ -42,6 +46,8 @@ const dialects = new Map<string, JobsDialect>([
       now: "CAST(strftime('%s', 'now') AS INTEGER) * 1000 + CAST(substr(strftime('%f', 'now'), 4) AS INTEGER)",
       keepRow,
       holdsRows: false,
+      // One writer at a time: the second one waits.
+      deadlocks: [],
       columns: { id: 'TEXT', text: () => 'TEXT', key: 'TEXT', priority: 'INTEGER', moment: 'INTEGER' },
     },
   ],
@@ -51,6 +57,7 @@ const dialects = new Map<string, JobsDialect>([
       now: 'CAST(FLOOR(EXTRACT(EPOCH FROM clock_timestamp()) * 1000) AS BIGINT)',
       keepRow,
       holdsRows: true,
+      deadlocks: ['40P01', '40001'],
       columns: serverColumns,
     },
   ],
@@ -61,6 +68,7 @@ const dialects = new Map<string, JobsDialect>([
       // INSERT IGNORE would hide the other errors too.
       keepRow: 'ON DUPLICATE KEY UPDATE unique_key = unique_key',
       holdsRows: true,
+      deadlocks: ['ER_LOCK_DEADLOCK'],
       // The default collation takes `A` and `a` for one key.
       columns: { ...serverColumns, key: `${varchar(200)} CHARACTER SET ascii COLLATE ascii_bin` },
     },
@@ -76,4 +84,12 @@ export function dialectOf({ name }: DatabaseDriver): JobsDialect {
   }
 
   return dialect;
+}
+
+/** Reads the time of the database, in milliseconds since 1970. */
+export async function readNow(queries: Pick<Queries, 'getExecutor'>, { now }: JobsDialect): Promise<number> {
+  const { rows } = await sql<{ moment: number | string }>`SELECT ${sql.raw(now)} AS moment`.execute(queries);
+
+  // PostgreSQL gives a BIGINT as a text.
+  return Number(rows[0]?.moment);
 }

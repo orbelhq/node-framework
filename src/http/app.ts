@@ -5,7 +5,7 @@ import type { Config } from '../config/index.ts';
 import { Database, type DatabaseDriver } from '../database/index.ts';
 import { Uploads } from '../filesystem/index.ts';
 import { IdempotencyKeys } from '../idempotency/index.ts';
-import { type Job, type JobList, JobRegistry, type Jobs } from '../jobs/index.ts';
+import { type Job, type JobList, JobRegistry, type Jobs, type JobWorker } from '../jobs/index.ts';
 import { safeLogger } from '../log/index.ts';
 import { type McpServer, RouteTools } from '../mcp/index.ts';
 import {
@@ -164,6 +164,11 @@ export class App {
     return this;
   }
 
+  /** What runs the jobs, for `orbel jobs work` and the tests. */
+  worker(): JobWorker {
+    return this.#jobs.worker();
+  }
+
   /**
    * Says how the errors of the domains are answered, so that a domain names neither HTTP nor Orbel:
    * `app.problems([OrderNotFound, 404], [OrderClosed, { status: 409, title: 'The order is closed' }])`. The client
@@ -284,11 +289,7 @@ export class App {
    */
   async prune(): Promise<void> {
     await this.cache.prune();
-
-    if (this.#routes.some(({ contract }) => contract.idempotent)) {
-      await this.#keys.deleteExpired();
-    }
-
+    await this.#keys.deleteExpired(this.#routes);
     await this.database.deleteExpired();
   }
 

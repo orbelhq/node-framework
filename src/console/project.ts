@@ -11,6 +11,19 @@ export function withoutApi(): never {
   throw new Error('This command does not load the API.');
 }
 
+// The project takes the place of this process: a signal then reaches the server or the worker itself. As a child, it
+// would go on without its parent. Windows has neither these signals nor `execve`.
+function runEntry(root: string, words: readonly string[]): Ended {
+  const command = ['--env-file-if-exists=.env', entry, ...words];
+
+  if (process.platform !== 'win32') {
+    process.chdir(root);
+    process.execve?.(process.execPath, [process.execPath, ...command]);
+  }
+
+  return runProcess(root, [process.execPath, ...command], 'inherit');
+}
+
 /**
  * Runs a command in the project of the folder, with the version of the framework that the project uses. The command
  * `check` runs here: code that does not load is what it reports, and the settings of `.env` never reach the tests.
@@ -27,5 +40,5 @@ export async function runInProject(root: string, words: readonly string[]): Prom
     };
   }
 
-  return runProcess(root, [process.execPath, '--env-file-if-exists=.env', entry, ...words], 'inherit');
+  return runEntry(root, words);
 }

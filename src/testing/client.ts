@@ -30,10 +30,11 @@ export interface Sent {
 
 /** Sends requests to an application without a server: `client(app).post('/v1/users', { name: 'Ada' })`. */
 export class Client {
-  readonly #app: App;
+  /** The application that it calls: `await runJobs(calls.app)`. */
+  readonly app: App;
 
   constructor(app: App) {
-    this.#app = app;
+    this.app = app;
   }
 
   get(path: string, headers?: HeaderValues): Promise<Response> {
@@ -65,7 +66,7 @@ export class Client {
     const { type, body } = encode(sent.body);
     const headers = { ...type, ...sent.headers };
 
-    return this.#app.fetch(new Request(`http://localhost${path}`, { method, headers, body }));
+    return this.app.fetch(new Request(`http://localhost${path}`, { method, headers, body }));
   }
 }
 

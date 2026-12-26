@@ -384,7 +384,7 @@ npx orbel migrate
 ## Background jobs
 
 A job is work that a request leaves for later, such as an email. It is stored in the same transaction as the row that needs
-it: both are kept, or none. **This version stores the jobs, and does not run them yet.**
+it: both are kept, or none. A worker then runs it, in another process.
 
 ```bash
 npx orbel make migration jobs
@@ -427,12 +427,30 @@ return createApp(config)
   .version(1, ...v1);
 ```
 
+```bash
+npx orbel jobs work
+```
+
+A worker runs one job at a time, beside the server and never inside it: start several to go faster. Without one, the jobs
+wait in their table.
+
 A handler calls the service, and never the storage. **A job may run twice**, when a process stops right after the work:
 give its `id`, the same each time, to the API that you call, or store it under a unique constraint.
 
 In a domain in layers, both files are in `infrastructure/`. The use case knows a port of `domain/`, such as `Receipts`,
 whose adapter gets the `Jobs` and enqueues; the handler calls a use case. `order.module.ts` binds them, and exports the
 function that `bootstrap/routes.ts` gives to `app.jobs`.
+
+In a test, `runJobs` runs the jobs that are due, without a worker, and gives how many. It throws for one that fails:
+
+```ts
+import { runJobs, testClient } from '@orbel/framework/testing';
+
+const calls = await testClient(api);
+
+await calls.post('/v1/orders', order);
+assert.equal(await runJobs(calls.app), 1);
+```
 
 `enqueue` answers the `id` of the job, its `state` and whether it was `created`. Without a transaction, the job is stored
 alone.
@@ -458,6 +476,19 @@ alone.
   follow its schema is refused by an error, before any write, which answers `500`: it is a fault of the code. The error
   names the wrong fields and never their values.
 - The row keeps the payload as you gave it, with the fields that the schema does not know: put no secret in it.
+- A handler that throws is tried again after 30 seconds, then 1 minute, 2 minutes, up to one hour. After its last attempt,
+  the job stays in the table as `failed`, with the message of the error in `last_error`. That message may hold what a client
+  sent: write yours without it.
+- A worker holds a job for its `lease`, and does not renew it. After a crash, another one runs the job again at the end of
+  the lease; a job that lasts longer than its lease may run twice at once. Give a long job a longer `lease`.
+- The worker takes the `high` jobs first, then the oldest. Between several workers, a job may start before an older one of
+  its priority.
+- On `SIGTERM`, the worker takes no other job and gives the one in progress `SHUTDOWN_TIMEOUT` seconds. If it is cut there,
+  the process exits with the code 1, and the job runs again at the end of its lease.
+- While the database does not answer, the worker asks again every second. When the work of a job is done, it only writes its
+  end again.
+- `JOB_POLL_INTERVAL`, 250 by default, is how many milliseconds a worker without a job sleeps at most.
+- On SQLite, the workers and the API run on the same machine.
 - Use `storage.transaction`: Orbel does not see a transaction that Kysely or an ORM opened by itself.
 - The time is the one of the database, so that several servers agree.
 

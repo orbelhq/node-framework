@@ -81,6 +81,13 @@ test('the environment says how often a job is tried, and how long it may hold it
   expect(() => loadConfig({ JOB_LEASE: '0' })).toThrow('JOB_LEASE');
 });
 
+test('the environment says how long a worker sleeps', () => {
+  expect(loadConfig({}).jobPollInterval).toBe(250);
+  expect(loadConfig({ JOB_POLL_INTERVAL: '10' }).jobPollInterval).toBe(10);
+  expect(() => loadConfig({ JOB_POLL_INTERVAL: '9' })).toThrow('JOB_POLL_INTERVAL');
+  expect(() => loadConfig({ JOB_POLL_INTERVAL: '10001' })).toThrow('JOB_POLL_INTERVAL');
+});
+
 test('debug needs an environment that says it is no public server', () => {
   const debugIn = (environment: Record<string, string>): boolean =>
     loadConfig({ APP_DEBUG: 'true', ...environment }).debug;

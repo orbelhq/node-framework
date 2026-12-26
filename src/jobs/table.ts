@@ -1,6 +1,32 @@
 import type { DatabaseDriver } from '../database/index.ts';
 import { dialectOf, type JobColumns } from './dialect.ts';
 
+/** Where a job is: it waits, it runs, or it failed for good. */
+export type JobState = 'queued' | 'running' | 'failed';
+
+/** A row of `orbel_jobs`. Kysely takes a type here, and no interface. */
+export type JobRow = Readonly<{
+  id: string;
+  name: string;
+  payload: string;
+  unique_key: string | null;
+  state: JobState;
+  priority: number;
+  attempts: number;
+  max_attempts: number;
+  retry_wait_ms: number;
+  lease_ms: number;
+  /** The times are in milliseconds since 1970. */
+  expires_at: number | null;
+  available_at: number | null;
+  lease_id: string | null;
+  last_error: string | null;
+  created_at: number;
+}>;
+
+/** The priorities, as a row keeps them: the first one is taken first. */
+export const priorities = { high: 1, normal: 2, low: 3 } as const;
+
 /** The tables of the jobs, that one migration creates. */
 export const jobTables = ['orbel_jobs', 'orbel_job_schedules', 'orbel_job_workers'] as const;
 
