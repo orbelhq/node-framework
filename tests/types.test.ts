@@ -7,7 +7,7 @@ import ts from 'typescript';
 const start = `
 import { z } from 'zod';
 import { accepted, type App, type Authenticator, created, Reply, route, versioned } from '../src/index.ts';
-import { job } from '../src/jobs/index.ts';
+import { job, schedule, ScheduledRun } from '../src/jobs/index.ts';
 
 const Payment = z.object({ id: z.string() });
 const payment = { id: '9' };
@@ -19,10 +19,12 @@ declare const names: Authenticator<{ readonly name: string }>;
 declare const app: App;
 const Copy = z.object({ copies: z.int().default(1) });
 const copyJob = job('orders.copy', Copy);
-const jobs = app.queue(job('orders.pay', Payment), copyJob);
+const payJob = job('orders.pay', Payment);
+const jobs = app.queue(payJob, copyJob);
 `;
 
 const accepts = [
+  "app.jobs(() => [schedule(job('orders.cancel_unpaid', ScheduledRun), '0 3 * * *', { missed: 'skip' })])",
   "route.post('/a').creates(Payment).handle(() => created(payment, place))",
   "route.post('/a').creates(Payment).handle(() => new Response(null, { status: 303 }))",
   "route.post('/a').accepts(Payment).handle(() => accepted(payment, place))",
@@ -58,7 +60,9 @@ const refusals = [
   ["jobs.enqueue('orders.pay', { id: 9 })", /not assignable to type 'string'/],
   ["job('orders.pay', z.string())", /not assignable/],
   ['copyJob.handle(({ pages }) => pages)', /'pages' does not exist/],
-  ['app.jobs(() => [copyJob])', /missing the following properties from type 'HandledJob'/],
+  ['app.jobs(() => [copyJob])', /not assignable to type 'HandledJob \| ScheduledJob'/],
+  ["schedule(job('orders.close', ScheduledRun), '0 3 * * *', { key: 'day' })", /'key' does not exist/],
+  ["schedule(payJob, '0 3 * * *')", /not assignable to .*never/],
 ] as const;
 
 // One program for every line: loading the types is what takes time.

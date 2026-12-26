@@ -8,6 +8,8 @@ import { lapseOf, messageOfError } from './failure.ts';
 import type { DeclaredJob, HandledJob } from './job.ts';
 import { readPayload } from './payload.ts';
 import { type DueJob, type Found, JobRuns, type TakenJob } from './runs.ts';
+import type { DeclaredSchedule } from './schedule.ts';
+import { Schedules } from './schedules.ts';
 
 /** The function of a job, whose declaration was checked. */
 export type Handler = Readonly<{ job: DeclaredJob; run: HandledJob['run'] }>;
@@ -16,6 +18,7 @@ export type Handler = Readonly<{ job: DeclaredJob; run: HandledJob['run'] }>;
 export interface WorkerContext {
   readonly database: Database;
   readonly handlers: ReadonlyMap<string, Handler>;
+  readonly schedules: readonly DeclaredSchedule[];
   /** The milliseconds that a worker without a job sleeps at most. */
   readonly pollInterval: number;
   readonly logger: Logger;
@@ -48,16 +51,18 @@ function checkSuccess({ name, failure }: Ended): void {
   }
 }
 
-/** Runs the jobs that are due, one at a time. */
+/** Runs the jobs that are due, one at a time, and records the regular ones at their times. */
 export class JobWorker {
   readonly #context: WorkerContext;
   readonly #runs: JobRuns;
+  readonly #schedules: Schedules;
   readonly #choice = new Choice();
   #signedAt = -Infinity;
 
   constructor(context: WorkerContext) {
     this.#context = context;
     this.#runs = new JobRuns(context.database);
+    this.#schedules = new Schedules({ ...context, runs: this.#runs });
   }
 
   /**
@@ -129,10 +134,12 @@ export class JobWorker {
     await this.#giveSign();
 
     const found = await this.#runs.find(this.#choice.width);
+    const wait = await this.#schedules.record(found.now);
     const job = this.#choice.among(found.jobs);
 
-    return job === undefined
-      ? { wait: Math.min(found.wait, this.#context.pollInterval) }
+    // A regular job that was just recorded may come before those that were found.
+    return job === undefined || wait === 0
+      ? { wait: Math.min(found.wait, wait, this.#context.pollInterval) }
       : { wait: 0, ended: await this.#attempt(job, found) };
   }
 

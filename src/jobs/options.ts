@@ -52,7 +52,8 @@ const Settings = z.object({
 /** The options of a job, all checked, with the defaults. The times are in milliseconds since 1970. */
 export type JobSettings = Readonly<z.infer<typeof Settings>>;
 
-function read<T>(schema: z.ZodType<T>, options: unknown): T {
+/** Reads options by their schema. Throws a sentence for a wrong one. */
+export function readOptions<T>(schema: z.ZodType<T>, options: unknown): T {
   const { success, data: checked, error } = check(schema, options);
 
   if (!success) {
@@ -72,10 +73,10 @@ export function settingsOf(options: JobOptions, defaults: JobDefaults): JobSetti
     ...others
   } = options;
 
-  return read(Settings, { ...others, priority, maxAttempts, retryWait, lease });
+  return readOptions(Settings, { ...others, priority, maxAttempts, retryWait, lease });
 }
 
 /** A time in milliseconds since 1970. Throws for an invalid date. */
 export function timeOf(time: Date): number {
-  return read(z.object({ time: Moment }), { time }).time;
+  return readOptions(z.object({ time: Moment }), { time }).time;
 }

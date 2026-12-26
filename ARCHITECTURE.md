@@ -85,7 +85,7 @@ A job is a name and a schema (`jobs/job.ts`), apart from its handler, as the ser
 handler calls. `app.queue` gives a service a `Jobs`, whose types are those of the names and of the schemas (`jobs/jobs.ts`), and
 `app.jobs` takes the handlers (`jobs/registry.ts`). A job that is enqueued and has no handler stops the start. The queue is
 the table `orbel_jobs`, that `orbel make migration jobs` creates (`jobs/table.ts`) with `orbel_job_workers`, the signs of life
-of the workers, and `orbel_job_schedules`, which nothing uses yet.
+of the workers, and `orbel_job_schedules`, the next time of each regular job.
 
 1. The name, the payload and the options are checked before any write. The payload is checked as JSON gives it back, since
    that is what the job will read (`jobs/payload.ts`). An error names fields, and never a value.
@@ -108,6 +108,15 @@ of the workers, and `orbel_job_schedules`, which nothing uses yet.
 A handler may end its job itself with `job.complete` (`jobs/completion.ts`): one transaction deletes the row, for that
 `lease_id` only, then runs the work. After a connection that was lost in its commit, the worker writes the failure: it finds
 no row when the commit was kept.
+
+`schedule` gives a job the times of a cron expression (`jobs/schedule.ts`, `jobs/cron.ts`). The worker compares them with the
+clock that it reads at each turn, and asks the table nothing more until a time comes or 10 seconds have passed
+(`jobs/schedules.ts`):
+
+1. An `UPDATE` that names the time it read moves the row to the next time, and the job is stored in the same transaction: of
+   several workers, one records the run.
+2. A worker that starts gives the rows its expressions. While two releases run, those of the last worker started that lives
+   (`jobs/signs.ts`) are kept: a worker reads the rows, then the workers, and writes its values again when it is that one.
 
 `orbel jobs status`, `retry` and `delete` (`jobs/board.ts`) read and change the tables, without the handlers.
 

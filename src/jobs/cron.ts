@@ -95,6 +95,7 @@ function isZone(name: string): boolean {
 
 /** The times of a cron expression in a time zone, in milliseconds since 1970. */
 export class Cron {
+  readonly #text: string;
   readonly #timeZone: string;
   readonly #minutes: ReadonlySet<number>;
   readonly #hours: ReadonlySet<number>;
@@ -109,29 +110,28 @@ export class Cron {
 
     const { minute, hour, ...dayFields } = fieldsOf(text);
 
+    this.#text = text;
     this.#timeZone = timeZone;
     this.#minutes = minute.values;
     this.#hours = hour.values;
     this.#hasAnyHour = hour.isAny;
     this.#isOfDay = dayRule(dayFields);
 
-    if (this.next(Date.now()) === undefined) {
-      throw new RangeError(`The cron ${JSON.stringify(text)} never comes in the time zone ${timeZone}.`);
-    }
+    this.next(Date.now());
   }
 
   /** The first time after this one. */
-  next(time: number): number | undefined {
+  next(time: number): number {
     return this.#search(time, 1, (moments) => moments.filter((moment) => moment > time).sort((a, b) => a - b)[0]);
   }
 
   /** The last time that is not after this one. */
-  last(time: number): number | undefined {
+  last(time: number): number {
     return this.#search(time, -1, (moments) => moments.filter((moment) => moment <= time).sort((a, b) => b - a)[0]);
   }
 
   // Day by day, as most expressions come every day: no list of the times is kept.
-  #search(time: number, step: number, choose: (moments: Moments) => number | undefined): number | undefined {
+  #search(time: number, step: number, choose: (moments: Moments) => number | undefined): number {
     let day = Temporal.Instant.fromEpochMilliseconds(time).toZonedDateTimeISO(this.#timeZone).toPlainDate();
 
     for (let days = 0; days < mostDays; days++) {
@@ -144,7 +144,7 @@ export class Cron {
       day = day.add({ days: step });
     }
 
-    return undefined;
+    throw new RangeError(`The cron ${JSON.stringify(this.#text)} never comes in the time zone ${this.#timeZone}.`);
   }
 
   #momentsOf(day: Day): Moments {

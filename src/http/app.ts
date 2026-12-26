@@ -37,7 +37,7 @@ import { barePath, type Deprecation, Versions } from './version.ts';
 /** Gives the routes of a module, for the versions that list it: `export function usersRoutes(app: App): RouteList`. */
 export type Routes = (app: App) => RouteList;
 
-/** Gives the handlers of the jobs of a domain, for `app.jobs`: `export function orderJobs(app: App): JobList`. */
+/** Gives the handlers and the schedules of a domain, for `app.jobs`: `export function orderJobs(app: App): JobList`. */
 export type JobHandlers = (app: App) => JobList;
 
 /** An API: its settings, its tables, its cache, its uploads and its routes. Everything hangs off it. */
@@ -157,7 +157,7 @@ export class App {
     return this.#jobs.queue(jobs);
   }
 
-  /** Declares the handlers of the jobs, with a function for each domain: `app.jobs(orderJobs)`. */
+  /** Declares the handlers and the schedules of the jobs, with a function for each domain: `app.jobs(orderJobs)`. */
   jobs(...domains: readonly JobHandlers[]): this {
     this.#jobs.handle(domains.flatMap((handlersOf) => handlersOf(this)));
 

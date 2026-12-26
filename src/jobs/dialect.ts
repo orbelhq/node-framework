@@ -19,6 +19,8 @@ export interface JobsDialect {
   readonly now: string;
   /** Ends an insertion: the row that has the key already is held, and does not change. */
   readonly keepRow: string;
+  /** Ends an insertion: the schedule that has the name already does not change. */
+  readonly keepSchedule: string;
   /** Whether a selection may hold its rows. SQLite has no `SELECT ... FOR UPDATE`. */
   readonly holdsRows: boolean;
   /** The codes of an error that undid a whole transaction, for another one to go on: it may run again at once. */
@@ -31,6 +33,7 @@ function varchar(length: number): string {
 }
 
 const keepRow = 'ON CONFLICT (name, unique_key) DO UPDATE SET unique_key = excluded.unique_key';
+const keepSchedule = 'ON CONFLICT (name) DO NOTHING';
 const serverColumns: JobColumns = {
   id: 'CHAR(36)',
   text: varchar,
@@ -45,6 +48,7 @@ const dialects = new Map<string, JobsDialect>([
     {
       now: "CAST(strftime('%s', 'now') AS INTEGER) * 1000 + CAST(substr(strftime('%f', 'now'), 4) AS INTEGER)",
       keepRow,
+      keepSchedule,
       holdsRows: false,
       // One writer at a time: the second one waits.
       deadlocks: [],
@@ -56,6 +60,7 @@ const dialects = new Map<string, JobsDialect>([
     {
       now: 'CAST(FLOOR(EXTRACT(EPOCH FROM clock_timestamp()) * 1000) AS BIGINT)',
       keepRow,
+      keepSchedule,
       holdsRows: true,
       deadlocks: ['40P01', '40001'],
       columns: serverColumns,
@@ -67,6 +72,7 @@ const dialects = new Map<string, JobsDialect>([
       now: "TIMESTAMPDIFF(MICROSECOND, '1970-01-01', UTC_TIMESTAMP(3)) DIV 1000",
       // INSERT IGNORE would hide the other errors too.
       keepRow: 'ON DUPLICATE KEY UPDATE unique_key = unique_key',
+      keepSchedule: 'ON DUPLICATE KEY UPDATE name = name',
       holdsRows: true,
       deadlocks: ['ER_LOCK_DEADLOCK'],
       // The default collation takes `A` and `a` for one key.

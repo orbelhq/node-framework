@@ -1,3 +1,4 @@
+import { setTimeout } from 'node:timers/promises';
 import { expect, test } from 'bun:test';
 import { sql } from 'kysely';
 
@@ -42,6 +43,25 @@ test('a worker that stops deletes its row, and comes back by itself', async () =
   expect(await workersOf(database)).toHaveLength(1);
   await signs.give();
   expect(await workersOf(database)).toHaveLength(2);
+});
+
+test('the last worker is the last one started that lives, and one that comes back is not', async () => {
+  const database = await databaseWithJobs();
+  const [first, second] = [new WorkerSigns(database), new WorkerSigns(database)];
+
+  await first.give();
+  await setTimeout(5);
+  await second.give();
+  expect([await first.areLast(), await second.areLast()]).toEqual([false, true]);
+
+  await first.end();
+  expect(await first.areLast()).toBe(false);
+  await first.give();
+  expect([await first.areLast(), await second.areLast()]).toEqual([false, true]);
+
+  await sql`UPDATE orbel_job_workers SET expected_by = ${Date.now() - 1000}
+    WHERE started_at = (SELECT max(started_at) FROM orbel_job_workers)`.execute(database.queries);
+  expect([await first.areLast(), await second.areLast()]).toEqual([true, false]);
 });
 
 test('a worker that is gone for more than a day is forgotten', async () => {

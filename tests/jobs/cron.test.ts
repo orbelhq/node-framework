@@ -4,19 +4,19 @@ import { Cron } from '../../src/jobs/cron.ts';
 
 const paris = 'Europe/Paris';
 
-function text(time: number | undefined): string {
-  return new Date(Number(time)).toISOString().slice(0, 16);
+function text(time: number): string {
+  return new Date(time).toISOString().slice(0, 16);
 }
 
 /** The times that follow this one, in UTC. */
 function following(cron: Cron, start: string, count: number): readonly string[] {
-  const found = [Date.parse(start)];
+  const found: number[] = [];
 
-  while (found.length <= count) {
-    found.push(Number(cron.next(Number(found.at(-1)))));
+  while (found.length < count) {
+    found.push(cron.next(found.at(-1) ?? Date.parse(start)));
   }
 
-  return found.slice(1).map(text);
+  return found.map(text);
 }
 
 const written: readonly (readonly [string, readonly string[]])[] = [
@@ -78,10 +78,10 @@ test('the last time follows the clocks as the next one does', () => {
     zones.map((zone) => new Cron(cron, zone)),
   );
   const starts = Array.from({ length: 50 }, (_, index) => Date.UTC(2027, 0, 1) + index * 631_234_567);
-  const pairs = crons.flatMap((cron) => starts.map((start) => [cron, Number(cron.next(start))] as const));
+  const pairs = crons.flatMap((cron) => starts.map((start) => [cron, cron.next(start)] as const));
 
   expect(pairs.filter(([cron, next]) => cron.last(next) !== next)).toEqual([]);
-  expect(pairs.filter(([cron, next]) => cron.next(Number(cron.last(next - 1))) !== next)).toEqual([]);
+  expect(pairs.filter(([cron, next]) => cron.next(cron.last(next - 1)) !== next)).toEqual([]);
 });
 
 test.each(['', '* * * *', '* * * * * *', '*  * * * *', ' * * * * *', '* * * * * ', '@daily'])(
