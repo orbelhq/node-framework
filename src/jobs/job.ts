@@ -8,6 +8,12 @@ export interface RunningJob {
   readonly id: string;
   /** The number of this attempt, from 1. */
   readonly attempt: number;
+  /**
+   * Ends the job in the transaction of its effect: `job.complete(() => orders.markSent(number))`. What `work` writes in
+   * the database is kept once, even when the job runs twice. Call it once, last, and call the other APIs before it. It
+   * throws, and does not run `work`, when the lease ended.
+   */
+  readonly complete: <R>(work: () => Promise<R>) => Promise<R>;
 }
 
 /** A job and the function that does it. */

@@ -3,6 +3,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { Database, Outage } from '../database/index.ts';
 import type { Logger } from '../log/index.ts';
 import { Choice } from './choice.ts';
+import { Completion } from './completion.ts';
 import { lapseOf, messageOfError } from './failure.ts';
 import type { DeclaredJob, HandledJob } from './job.ts';
 import { readPayload } from './payload.ts';
@@ -25,6 +26,9 @@ const signInterval = 10_000;
 
 /** How an attempt ended: `failure` holds what the handler threw, if anything. */
 type Ended = Readonly<{ name: string; failure?: Readonly<{ error: unknown }> }>;
+
+/** An attempt that has to be ended before the deadline: `isUnsure` when it may have ended itself. */
+type Attempt = Readonly<{ job: TakenJob; deadline: number; isUnsure: boolean }>;
 
 /** What a worker did: it ran a job, or it has to wait, for so many milliseconds, before it looks again. */
 type Turn = Readonly<{ wait: number; ended?: Ended | undefined }>;
@@ -79,6 +83,14 @@ export class JobWorker {
    * once its failure is written.
    */
   async runDue(): Promise<number> {
+    try {
+      return await this.#runAll();
+    } finally {
+      await this.#runs.signs.end();
+    }
+  }
+
+  async #runAll(): Promise<number> {
     const done: Ended[] = [];
     let turn = await this.#turn();
 
@@ -90,8 +102,6 @@ export class JobWorker {
 
       turn = await this.#turn();
     }
-
-    await this.#runs.signs.end();
 
     return done.length;
   }
@@ -160,18 +170,36 @@ export class JobWorker {
 
   async #perform(job: TakenJob): Promise<Ended> {
     const started = performance.now();
-    const ended = await this.#handle(job);
+    const completion = new Completion({ database: this.#context.database, runs: this.#runs, job });
+    const ended = await this.#handle(job, completion);
     const milliseconds = Math.round(performance.now() - started);
 
-    await this.#settle(job, started + job.lease, () =>
-      ended.failure === undefined ? this.#end(job, milliseconds) : this.#fail(job, ended.failure.error),
-    );
-    this.#signedAt = performance.now();
+    if (await completion.hasEnded()) {
+      this.#noteCompletion(job, milliseconds, ended);
+    } else {
+      await this.#settle({ job, deadline: started + job.lease, isUnsure: completion.isUnsure }, () =>
+        ended.failure === undefined ? this.#end(job, milliseconds) : this.#fail(job, ended.failure.error),
+      );
+      this.#signedAt = performance.now();
+    }
 
     return ended;
   }
 
-  async #handle({ id, name, attempt, payload }: TakenJob): Promise<Ended> {
+  // Nothing is left to write but the sign of the worker, that the next turn gives.
+  #noteCompletion(job: TakenJob, milliseconds: number, { failure }: Ended): void {
+    this.#signedAt = -Infinity;
+    this.#context.logger.info('job done', { ...fieldsOf(job), milliseconds });
+
+    if (failure !== undefined) {
+      this.#context.logger.error('a job failed after its end, and does not run again', {
+        ...fieldsOf(job),
+        error: failure.error,
+      });
+    }
+  }
+
+  async #handle({ id, name, attempt, payload }: TakenJob, { complete }: Completion): Promise<Ended> {
     try {
       const handler = this.#context.handlers.get(name);
 
@@ -179,7 +207,7 @@ export class JobWorker {
         throw new TypeError(`No handler of this worker does the job ${name}.`);
       }
 
-      await handler.run((await readPayload(handler.job, payload)) as never, { id, attempt });
+      await handler.run((await readPayload(handler.job, payload)) as never, { id, attempt, complete });
 
       return { name };
     } catch (error) {
@@ -211,8 +239,8 @@ export class JobWorker {
 
   // The work is done: only its end is written again, until another worker may take the job. After a connection that was
   // lost, the end may be written already: that it finds no row then says nothing.
-  async #settle(job: TakenJob, deadline: number, write: () => Promise<boolean>): Promise<void> {
-    const answers: (boolean | Outage)[] = [];
+  async #settle({ job, deadline, isUnsure }: Attempt, write: () => Promise<boolean>): Promise<void> {
+    const answers: (boolean | Outage)[] = isUnsure ? ['lost'] : [];
 
     do {
       answers.push(await write().catch(this.#noteOutage));

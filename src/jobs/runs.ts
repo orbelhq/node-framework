@@ -138,18 +138,35 @@ export class JobRuns {
   }
 
   /** Deletes a job that is done. Answers whether it was still its worker's. */
-  end({ id, leaseId }: TakenJob): Promise<boolean> {
+  end(job: TakenJob): Promise<boolean> {
     return this.#alone(async () => {
-      const { numDeletedRows } = await this.#queries
-        .deleteFrom('orbel_jobs')
-        .where('id', '=', id)
-        .where('lease_id', '=', leaseId)
-        .executeTakeFirstOrThrow();
+      const isDeleted = await this.#delete(job);
 
       await this.signs.give();
 
-      return numDeletedRows > 0n;
+      return isDeleted;
     });
+  }
+
+  /** Deletes a job and runs `work` in one transaction. Throws before `work` when the job is no longer its worker's. */
+  complete<R>(job: TakenJob, work: () => Promise<R>): Promise<R> {
+    return this.#database.transaction(async () => {
+      if (!(await this.#delete(job))) {
+        throw new Error(`The lease of the job ${job.name} ended: another worker may run it.`);
+      }
+
+      return work();
+    });
+  }
+
+  async #delete({ id, leaseId }: TakenJob): Promise<boolean> {
+    const { numDeletedRows } = await this.#queries
+      .deleteFrom('orbel_jobs')
+      .where('id', '=', id)
+      .where('lease_id', '=', leaseId)
+      .executeTakeFirstOrThrow();
+
+    return numDeletedRows > 0n;
   }
 
   /** Writes the failure of a job, and gives what becomes of it, unless it was no longer its worker's. */

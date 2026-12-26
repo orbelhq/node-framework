@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { sql } from 'kysely';
 
 import { sqlite } from '../../src/database/sqlite.ts';
-import { jobsTables, jobTables } from '../../src/jobs/table.ts';
+import { checkTables, jobsTables } from '../../src/jobs/table.ts';
 import { mysql } from '../../src/mysql/index.ts';
 import { postgres } from '../../src/postgres/index.ts';
 import { databaseWithJobs } from './tables.ts';
@@ -13,7 +13,7 @@ test('SQLite has the three tables, and only what may be missing is nullable', as
   const { queries } = await databaseWithJobs();
   const nullable: string[] = [];
 
-  for (const table of jobTables) {
+  for (const table of ['orbel_jobs', 'orbel_job_schedules', 'orbel_job_workers']) {
     const { rows } = await sql<Column>`SELECT name, type, "notnull" FROM pragma_table_info(${table})`.execute(queries);
 
     expect(rows.length).toBeGreaterThan(0);
@@ -21,6 +21,16 @@ test('SQLite has the three tables, and only what may be missing is nullable', as
   }
 
   expect(nullable).toEqual(['unique_key', 'expires_at', 'available_at', 'lease_id', 'last_error']);
+});
+
+test('a table that is missing says who needs it, and how to create it', async () => {
+  const database = await databaseWithJobs();
+
+  await checkTables(database, 'This command');
+  await sql`DROP TABLE orbel_job_workers`.execute(database.queries);
+  await expect(checkTables(database, 'This command')).rejects.toThrow(
+    'This command needs the tables orbel_jobs, orbel_job_schedules, orbel_job_workers: npx orbel make migration jobs',
+  );
 });
 
 test('the jobs are found by priority and time, and by key', async () => {

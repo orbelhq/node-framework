@@ -17,6 +17,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
   not at all. A `key` keeps one job for several calls. The log says when a job is cancelled.
 - `orbel jobs work` runs the jobs, one at a time, until a signal. Several workers share the work. A job that fails is tried
   again, later each time, then stays in the table as `failed`. A handler gets the number of the `attempt`.
+- `job.complete(work)`, in a handler, ends the job in the transaction of its effect: the effect is kept once, even when the
+  job runs twice.
+- `orbel jobs status` counts the jobs, and lists the workers and the failed jobs. `orbel jobs retry <id>` runs a failed one
+  again, and `orbel jobs delete <id>` deletes it.
 - `runJobs(calls.app)`, of `@orbel/framework/testing`, runs the jobs that are due in a test. `calls.app` is the application
   that a test client calls.
 - `orbel make migration jobs` writes the migration of their three tables, for SQLite, PostgreSQL or MySQL. An API that

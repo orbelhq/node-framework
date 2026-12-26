@@ -10,13 +10,13 @@ import { z } from 'zod';
 
 import { App, Logger } from '@orbel/framework';
 import { Database } from '@orbel/framework/database';
-import { job, type JobList } from '@orbel/framework/jobs';
+import { job, type JobList, type RunningJob } from '@orbel/framework/jobs';
 import { mysql } from '@orbel/framework/mysql';
 import { postgres } from '@orbel/framework/postgres';
 import { runJobs, testConfig } from '@orbel/framework/testing';
 
 import { writeMigration } from '../src/database/index.ts';
-import { jobsTables } from '../src/jobs/index.ts';
+import { JobBoard, jobsTables } from '../src/jobs/index.ts';
 
 // Its own database: the other files of this folder run at the same time, and use the same tables.
 const databaseUrl = new URL(String(process.env['DATABASE_URL']));
@@ -30,14 +30,14 @@ databaseUrl.pathname = own;
 const name = 'orders.send';
 const send = job(name, z.object({ number: z.int() }));
 const seen: number[] = [];
-let work: (number: number, attempt: number) => unknown = () => undefined;
+let work: (number: number, running: RunningJob, owner: App) => unknown = () => undefined;
 
-function sendJobs(): JobList {
+function sendJobs(owner: App): JobList {
   return [
-    send.handle(({ number }, { attempt }) => {
+    send.handle(({ number }, running) => {
       seen.push(number);
 
-      return work(number, attempt);
+      return work(number, running, owner);
     }),
   ];
 }
@@ -92,7 +92,7 @@ await test('several workers run each job once, and all of them', async () => {
 });
 
 await test('a job that fails is tried again, then has failed, by the clock of the server', async () => {
-  work = (_number, attempt) => Promise.reject(new Error(`attempt ${String(attempt)}`));
+  work = (_number, { attempt }) => Promise.reject(new Error(`attempt ${String(attempt)}`));
   await jobs.enqueue(name, { number: 1 }, { maxAttempts: 2 });
   await assert.rejects(runJobs(app), /attempt 1/);
 
@@ -107,7 +107,66 @@ await test('a job that fails is tried again, then has failed, by the clock of th
   const [failed = {}] = await rows();
 
   assert.deepEqual([failed['state'], failed['available_at'], failed['attempts']], ['failed', null, 2]);
-  await sql`DELETE FROM orbel_jobs`.execute(queries);
+});
+
+await test('a failed job is shown, with its times as numbers', async () => {
+  const board = new JobBoard(app.database);
+  const { failures, ...status } = await board.status();
+  const [row = {}] = await rows();
+
+  assert.deepEqual(status, { queued: 0, running: 0, failed: 1, oldest_late_ms: null, workers: [] });
+  assert.deepEqual(failures, [
+    { id: row['id'], name, attempts: 2, created_at: Number(row['created_at']), last_error: 'attempt 2' },
+  ]);
+});
+
+await test('a failed job runs again when it is retried, and is deleted', async () => {
+  const board = new JobBoard(app.database);
+  const id = String((await rows())[0]?.['id']);
+
+  await board.retry(id);
+  await passTime();
+  assert.ok(Number((await board.status()).oldest_late_ms) > 1_767_225_600_000);
+  await assert.rejects(board.delete(id), /the job is queued/);
+  await assert.rejects(runJobs(app), /attempt 1/);
+  await sql`UPDATE orbel_jobs SET state = 'failed', available_at = NULL`.execute(queries);
+  await board.delete(id);
+  assert.deepEqual(await rows(), []);
+});
+
+async function receipts(): Promise<number> {
+  return (await sql`SELECT number FROM receipts`.execute(queries)).rows.length;
+}
+
+const engine = app.database.driver.name === 'mysql' ? 'ENGINE=InnoDB' : '';
+const lapsed = Promise.withResolvers<undefined>();
+const isDone = Promise.withResolvers<undefined>();
+
+async function writeReceipt(number: number, { attempt, complete }: RunningJob, { database }: App): Promise<void> {
+  if (attempt === 1) {
+    await passTime();
+    lapsed.resolve(undefined);
+    await isDone.promise;
+  }
+
+  await complete(() => sql`INSERT INTO receipts VALUES (${number})`.execute(database.queries));
+}
+
+await test('a job that two workers run, as its lease ended, has its effect once', async () => {
+  const other = newApp();
+
+  await sql`CREATE TABLE receipts (number INTEGER) ${sql.raw(engine)}`.execute(queries);
+  work = writeReceipt;
+  await jobs.enqueue(name, { number: 1 });
+
+  const first = assert.rejects(runJobs(app), /The lease of the job orders\.send ended/);
+
+  await lapsed.promise;
+  assert.equal(await runJobs(other), 1);
+  isDone.resolve(undefined);
+  await first;
+  assert.deepEqual([await receipts(), await rows()], [1, []]);
+  await other.close();
 });
 
 const others =

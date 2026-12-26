@@ -1,11 +1,9 @@
-import { sql } from 'kysely';
-
 import type { Config } from '../config/index.ts';
 import type { Database } from '../database/index.ts';
 import { declaredJob, type HandledJob, type Job, type JobList } from './job.ts';
 import { Jobs } from './jobs.ts';
 import { JobQueue } from './queue.ts';
-import { jobTables } from './table.ts';
+import { checkTables } from './table.ts';
 import { type Handler, JobWorker } from './worker.ts';
 
 /** What an API says of its jobs. */
@@ -85,19 +83,7 @@ export class JobRegistry {
     }
 
     if (names[0] !== undefined) {
-      await this.#readTables(names[0]);
-    }
-  }
-
-  async #readTables(name: string): Promise<void> {
-    try {
-      for (const table of jobTables) {
-        await sql`SELECT 1 FROM ${sql.table(table)} WHERE 1 = 0`.execute(this.#database.queries);
-      }
-    } catch (cause) {
-      const reason = `The job ${name} needs the tables ${jobTables.join(', ')}`;
-
-      throw new Error(`${reason}: npx orbel make migration jobs, then npx orbel migrate.`, { cause });
+      await checkTables(this.#database, `The job ${names[0]}`);
     }
   }
 }
