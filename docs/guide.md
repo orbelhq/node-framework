@@ -188,7 +188,8 @@ layers, gets the `Storage`, hands it to the adapters and gives the use cases: it
 
 In both forms, `app.storage` and `app.database` go from the routes or the module to the constructor of a service or of an
 adapter. `orbel check` refuses `app.storage.table(...)`, a query or a transaction written there, in a controller or in
-`bootstrap/`, and the import of Kysely or of a driver such as `pg`.
+`bootstrap/`, and the import of Kysely or of a driver such as `pg`. It reads the types: another name, a function or a class
+that opens the table for the routes changes nothing. A service gives rows, never its table; a port is called by a use case.
 
 Start flat. Move to the layers when the rules ask for it, and never mix both in one domain.
 

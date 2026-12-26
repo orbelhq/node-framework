@@ -13,7 +13,12 @@ Nothing to change in most projects. Look at these:
   `bootstrap/`: move the query to the service, or to `infrastructure/` in layers. A type that an answer needs is one of
   your own.
 - `orbel check` refuses `app.storage.table(...)`, a query and a transaction in the same files and in the module of a
-  domain: open the table in a service or in an adapter, that gets `app.storage`.
+  domain, under any name: `const rows = app.storage` changes nothing. Open the table in a service or in an adapter, that
+  gets `app.storage`.
+- The routes, a controller and the jobs no longer use a class or a function that reads the tables beside the service: call
+  it from the service.
+- A service gives rows, and neither its table, its storage nor an open query: add the method that its callers need.
+- A controller or a module that calls a port of the domain, or its adapter, calls a use case of `application/` instead.
 - `bootstrap/app.ts` no longer imports `Storage`, `Table` nor `Database`: `app.storage` gives the storage without it.
 - In a domain in layers, a file beside the layers no longer imports `@orbel/framework/data`, `@orbel/framework/database` nor
   Kysely: move it to `infrastructure/`. Its service and its module still name `Storage`, to hand it to an adapter.

@@ -4,6 +4,7 @@ import { basename, dirname } from 'node:path';
 import type { Linter } from 'eslint';
 
 import { detour, limits, runtimeGlobals, runtimeImports, runtimeModules, strictSyntax } from './limits.ts';
+import type { Place } from './uses.ts';
 
 const roleMessage = 'This file does not know that role: AGENTS.md says what each file of a domain may use.';
 const httpMessage = 'Only the routes and the controller of a domain know HTTP.';
@@ -72,17 +73,6 @@ function escape(files: string): object {
     message: 'This path leaves the project.',
   };
 }
-
-// `app` gives the storage without an import: a file outside of it hands it to a service or to an adapter, and no more.
-const held = '/^(storage|database|replica)$/';
-const uses = '/^(table|queries|transaction|connection|upsert)$/';
-const handedOver = [
-  `MemberExpression[property.name=${uses}]:matches([object.name=${held}], [object.property.name=${held}])`,
-  `VariableDeclarator:matches([init.name=${held}], [init.property.name=${held}]) > ObjectPattern > [key.name=${uses}]`,
-].map((selector) => ({
-  selector,
-  message: 'Hand the storage to a service or to an adapter, which opens the tables and writes the queries.',
-}));
 
 // The global object gives every other one: a variable that holds it would hide them.
 const globalObjects = ['globalThis', 'global'].map((name) => ({
@@ -209,19 +199,33 @@ const readonlyFields = {
   message: 'A service and a controller are shared by the requests: their fields are readonly.',
 };
 
-function refuseSyntax(files: string[], refused: readonly object[]): Linter.Config {
-  return { files, rules: { 'no-restricted-syntax': ['error', ...strictSyntax, ...refused] } };
-}
+// What the code of a service and of a controller never has, in the domains in layers too.
+const shared: Linter.Config = {
+  files: [filesOf('service'), filesOf('controller'), 'src/*/application/**/*.ts', 'src/*/http/**/*.ts'],
+  rules: { 'no-restricted-syntax': ['error', ...strictSyntax, readonlyFields] },
+};
 
-/** What the shape of the code of a file never has, in the domains in layers too. */
-function shapes(domains: readonly string[]): readonly Linter.Config[] {
+const shapes = [misplaced, shared];
+
+/** What each file of a project does with the storage, that no import shows: `app.storage` gives it. */
+function places(root: string, domains: readonly string[]): readonly Linter.Config[] {
+  const place = (name: Place, files: string[]): Linter.Config => ({
+    files,
+    rules: { 'orbel/storage': ['error', { root, place: name }] },
+  });
+  const entries = ['routes', 'module', 'jobs', 'job'].map((role) => filesOf(role));
+
+  // The last one that names a file holds.
   return [
-    refuseSyntax([filesOf('service'), 'src/*/application/**/*.ts'], [readonlyFields]),
-    refuseSyntax([filesOf('routes'), filesOf('module'), 'bootstrap/*.ts', 'bootstrap/middleware/**/*.ts'], handedOver),
-    refuseSyntax(
-      [filesOf('controller'), 'src/*/http/**/*.ts', ...domains.map((domain) => filesOf('service', domain))],
-      [readonlyFields, ...handedOver],
-    ),
+    place('storage', ['src/*/**/*.ts']),
+    place('service', [filesOf('service')]),
+    ...domains.flatMap((domain) => [
+      place('rules', [`src/${domain}/**/*.ts`]),
+      place('beside', [filesOf('service', domain)]),
+      place('storage', [`src/${domain}/infrastructure/**/*.ts`]),
+    ]),
+    place('http', [...['controller', 'params', 'response'].map((role) => filesOf(role)), 'src/*/http/**/*.ts']),
+    place('entry', [...entries, 'src/*/http/**/{,*.}routes.ts', 'bootstrap/**/*.ts']),
   ];
 }
 
@@ -248,7 +252,7 @@ export function project(root: string): Linter.Config[] {
     ...besideLayers,
     ...layered,
     ...bootstrap,
-    misplaced,
-    ...shapes(domains),
+    ...shapes,
+    ...places(root, domains),
   ];
 }
