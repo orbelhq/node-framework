@@ -18,7 +18,8 @@ const app = new App(testConfig({ databaseUrl: String(process.env['DATABASE_URL']
 const { database } = app;
 const { queries } = database;
 const name = 'orders.send_receipt';
-const jobs = app.jobs(job(name, z.object({ number: z.int() }), () => undefined));
+const receipt = job(name, z.object({ number: z.int() }));
+const jobs = app.jobs(() => [receipt.handle(() => undefined)]).queue(receipt);
 
 await sql`DROP TABLE IF EXISTS orbel_jobs, orbel_job_schedules, orbel_job_workers`.execute(queries);
 

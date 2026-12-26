@@ -11,9 +11,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
   writes is stored or cancelled with the rest, in an idempotent route too. A duplicate and a database that does not
   answer give the same `409` and `503` as without an ORM. SQLite has no such loan.
 - For the author of a driver: `Connection.loans` and `Loan`, to lend the connection of a transaction.
-- `app.jobs(job(name, schema, run))` declares background jobs, and gives `enqueue`, `enqueueAt`, `cancel` and
-  `reschedule`. A job is stored in the transaction that is open, with the rows that need it or not at all. A `key` keeps
-  one job for several calls. **Nothing runs the jobs yet**: this version stores them.
+- Background jobs: `job(name, schema)` names one, `app.queue(receiptJob)` gives a service `enqueue`, `enqueueAt`,
+  `cancel` and `reschedule`, and `app.jobs(orderJobs)` declares the handlers of a domain. An API whose service enqueues a
+  job without a handler does not start. A job is stored in the transaction that is open, with the rows that need it or
+  not at all. A `key` keeps one job for several calls. The log says when a job is cancelled. **Nothing runs the jobs
+  yet**: this version stores them.
 - `orbel make migration jobs` writes the migration of their three tables, for SQLite, PostgreSQL or MySQL. An API that
   declares a job does not start without them.
 - `JOB_MAX_ATTEMPTS`, 10 by default, and `JOB_LEASE`, 300 seconds by default.
@@ -37,7 +39,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
   domain in another one.
 - `orbel check` refuses a call to a port of the domain, or to its adapter, in `http/` and in a module: a use case calls it.
 - `orbel check` takes the files of the jobs, `jobs.ts`, `receipt.job.ts` or `order.jobs.ts`, beside the routes of a flat
-  domain or beside the layers. It refuses the jobs in `application/`: a use case asks a port, and an adapter enqueues.
+  domain, or in the `infrastructure/` of one in layers. A handler calls its service or a use case, and never the storage.
+  `application/` does not know the jobs: a use case asks a port, and an adapter enqueues.
 - `typescript` is an optional peer dependency, for `@orbel/framework/eslint`. The projects have it already.
 
 ### Fixed

@@ -5,7 +5,7 @@ import { declaredJob, job } from '../../src/jobs/job.ts';
 import { payloadText } from '../../src/jobs/payload.ts';
 
 const Receipt = z.object({ email: z.email(), copies: z.int().default(1), notes: z.record(z.string(), z.int()) });
-const receipts = declaredJob(job('orders.send_receipt', Receipt, () => undefined));
+const receipts = declaredJob(job('orders.send_receipt', Receipt));
 
 async function refusalOf(payload: unknown): Promise<string> {
   return payloadText(receipts, payload).catch(String);
@@ -27,7 +27,7 @@ test('a payload that does not follow its schema is refused, with its fields and 
 });
 
 test('a name that the schema does not declare is a value of the payload: the refusal leaves it out', async () => {
-  const strict = declaredJob(job('orders.send', z.strictObject({ number: z.int() }), () => undefined));
+  const strict = declaredJob(job('orders.send', z.strictObject({ number: z.int() })));
   const refusal = await payloadText(strict, { number: 1, 'ada@example.com': 1 }).catch(String);
 
   expect(refusal).toBe('TypeError: The payload of orders.send does not follow its schema: unrecognized_keys.');
@@ -35,7 +35,7 @@ test('a name that the schema does not declare is a value of the payload: the ref
 
 test('a payload is checked as JSON gives it back', async () => {
   const at = z.iso.datetime();
-  const dated = declaredJob(job('orders.send', z.object({ at }), () => undefined));
+  const dated = declaredJob(job('orders.send', z.object({ at })));
   const day = new Date('2026-12-25T10:00:00Z');
 
   expect(await payloadText(dated, { at: day })).toBe('{"at":"2026-12-25T10:00:00.000Z"}');
@@ -43,13 +43,13 @@ test('a payload is checked as JSON gives it back', async () => {
 
 test('a rule of the schema may wait', async () => {
   const number = z.int().refine((value) => Promise.resolve(value > 9));
-  const waiting = declaredJob(job('orders.send', z.object({ number }), () => undefined));
+  const waiting = declaredJob(job('orders.send', z.object({ number })));
 
   await expect(payloadText(waiting, { number: 1 })).rejects.toThrow('number (custom)');
 });
 
 test('a payload has 65535 bytes at most, in UTF-8', async () => {
-  const texts = declaredJob(job('orders.send', z.object({ a: z.string() }), () => undefined));
+  const texts = declaredJob(job('orders.send', z.object({ a: z.string() })));
   const around = '{"a":""}'.length;
   const largest = { a: 'a'.repeat(65_535 - around) };
 

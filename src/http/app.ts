@@ -5,7 +5,7 @@ import type { Config } from '../config/index.ts';
 import { Database, type DatabaseDriver } from '../database/index.ts';
 import { Uploads } from '../filesystem/index.ts';
 import { IdempotencyKeys } from '../idempotency/index.ts';
-import { type Job, JobRegistry, type Jobs } from '../jobs/index.ts';
+import { type Job, type JobList, JobRegistry, type Jobs } from '../jobs/index.ts';
 import { safeLogger } from '../log/index.ts';
 import { type McpServer, RouteTools } from '../mcp/index.ts';
 import {
@@ -16,7 +16,7 @@ import {
   type Route,
   type RouteList,
 } from '../routing/index.ts';
-import { Sessions } from '../session/index.ts';
+import type { Sessions } from '../session/index.ts';
 import { type Seed, Seeder, Storage } from '../data/index.ts';
 import type { JsonSchema } from '../validation/index.ts';
 import { limitBody } from './body.ts';
@@ -31,10 +31,14 @@ import { isRead } from './probes.ts';
 import { type ProblemRule, Problems } from './problems.ts';
 import { type RoutedExchange, RouteRunner } from './runner.ts';
 import { readSeeds, seedsFolder } from './seeds.ts';
+import { SessionOpener } from './sessions.ts';
 import { barePath, type Deprecation, Versions } from './version.ts';
 
 /** Gives the routes of a module, for the versions that list it: `export function usersRoutes(app: App): RouteList`. */
 export type Routes = (app: App) => RouteList;
+
+/** Gives the handlers of the jobs of a domain, for `app.jobs`: `export function orderJobs(app: App): JobList`. */
+export type JobHandlers = (app: App) => JobList;
 
 /** An API: its settings, its tables, its cache, its uploads and its routes. Everything hangs off it. */
 export class App {
@@ -56,14 +60,13 @@ export class App {
   readonly #checks: (() => Promise<void>)[] = [];
   readonly #keys: IdempotencyKeys;
   readonly #jobs: JobRegistry;
+  readonly #sessions: SessionOpener;
   readonly #tools = new RouteTools((exchange) => this.#core.answer(exchange));
   // What answers inside every middleware.
   readonly #core = this.#link((exchange) => this.#dispatch(exchange));
   readonly #receiver = this.#link((exchange) => this.#answer(exchange));
   readonly #mcpServer: McpServer<Exchange>;
   #entry = this.#core;
-  #sessionStore: SessionStore;
-  #hasSessions = false;
 
   /** Builds an API with its settings, and the drivers of the databases it uses besides SQLite. */
   constructor(config: Config, drivers: readonly DatabaseDriver[] = []) {
@@ -76,9 +79,9 @@ export class App {
     });
     this.storage = new Storage(this.database);
     this.#keys = new IdempotencyKeys(this.database, config.idempotencyLifetime, this.config.logger);
-    this.#jobs = new JobRegistry(this.database, { maxAttempts: config.jobMaxAttempts, lease: config.jobLease });
+    this.#jobs = new JobRegistry(this.database, this.config);
     this.cache = new Cache(config.cachePath);
-    this.#sessionStore = this.cache;
+    this.#sessions = new SessionOpener(config, this.cache);
     this.uploads = new Uploads(config.uploadPath);
     this.#mcpServer = mcpServer(this.config, this.#tools);
     this.#entryPoints = entryPointsOf(this);
@@ -90,11 +93,7 @@ export class App {
    * kinds of session say theirs in their values, as `kind: z.literal('admin')`.
    */
   sessions<T>(values: z.ZodType<T>): Sessions<T> {
-    const { sessionLifetime: lifetime, sessionCookie: acceptsCookie } = this.config;
-
-    this.#hasSessions = true;
-
-    return new Sessions(values, { store: this.#sessionStore, lifetime, acceptsCookie });
+    return this.#sessions.open(values);
   }
 
   /**
@@ -103,13 +102,7 @@ export class App {
    * it throws once `sessions` was called, as those would stay in the cache.
    */
   sessionStore(store: SessionStore): this {
-    if (this.#hasSessions) {
-      throw new TypeError(
-        'The store of the sessions is given after app.sessions(): call app.sessionStore() before it.',
-      );
-    }
-
-    this.#sessionStore = store;
+    this.#sessions.keepIn(store);
 
     return this;
   }
@@ -157,11 +150,18 @@ export class App {
   }
 
   /**
-   * Declares background jobs, and gives what enqueues them, for the services:
-   * `const jobs = app.jobs(job('orders.send_receipt', Receipt, sendReceipt))`. It throws for a name declared twice.
+   * Gives a service what enqueues its jobs: `new OrderService(app.storage, app.queue(receiptJob))`. The API does not
+   * start when `jobs` has no handler for one of them.
    */
-  jobs<J extends readonly Job[]>(...jobs: J): Jobs<J[number]> {
-    return this.#jobs.add(jobs);
+  queue<J extends readonly Job[]>(...jobs: J): Jobs<J[number]> {
+    return this.#jobs.queue(jobs);
+  }
+
+  /** Declares the handlers of the jobs, with a function for each domain: `app.jobs(orderJobs)`. */
+  jobs(...domains: readonly JobHandlers[]): this {
+    this.#jobs.handle(domains.flatMap((handlersOf) => handlersOf(this)));
+
+    return this;
   }
 
   /**

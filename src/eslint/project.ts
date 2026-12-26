@@ -16,6 +16,9 @@ function filesOf(role: string, domain = '*'): string {
   return `src/${domain}/{,*.}${role}.ts`;
 }
 
+/** The files of the jobs: `order.jobs.ts` holds the handlers, `receipt.job.ts` a job. */
+const jobFiles = '{jobs,*.jobs,*.job}.ts';
+
 /** The files of a flat domain that one of its files never imports: `./user.service.ts`. */
 function roles(...names: readonly string[]): object {
   return { regex: `^\\./([^/]+\\.)?(${names.join('|')})\\.ts$`, message: roleMessage };
@@ -27,6 +30,8 @@ function layers(...names: readonly string[]): object {
 }
 
 const framework = { regex: '^@orbel/framework$', message: httpMessage };
+// The jobs name the application that gives them what they need, and nothing of HTTP.
+const application = { ...framework, importNamePattern: '^(?!App$)' };
 const server = { regex: '^(node:)?(https?|http2|net|tls)$', message: httpMessage };
 const system = {
   regex: '^(node:)?(child_process|cluster|dgram|dns|fs|os|process|worker_threads)(/|$)',
@@ -35,7 +40,7 @@ const system = {
 const storage = { group: ['@orbel/framework/data', '@orbel/framework/database'], message: roleMessage };
 // The jobs are stored with the rows: a use case asks a port for one, and an adapter enqueues it.
 const jobs = {
-  regex: '^@orbel/framework/jobs$|^(\\.\\./)+[^/]+\\.jobs?\\.ts$',
+  regex: '^@orbel/framework/jobs$',
   message: 'A use case leaves a job to a port of its domain: the infrastructure enqueues it.',
 };
 const orm = {
@@ -56,12 +61,12 @@ const opened = { group: ['@orbel/framework/*'], importNamePattern: '^(Table|Data
 // Another domain is reached through its use cases, with the params that they take, and its model.
 const anotherDomain = '^(\\.\\./)+(src/)?(?!(domain|application|infrastructure|http)/)[^./][^/]*';
 const inside = {
-  regex: `${anotherDomain}/(([^/]+\\.)?(routes|controller|response|module)\\.ts$|(http|infrastructure)/)`,
+  regex: `${anotherDomain}/(([^/]+\\.)?(routes|controller|response|jobs?|module)\\.ts$|(http|infrastructure)/)`,
   message: 'Another domain is reached through its service, or its model.',
 };
 const endpoints = {
-  regex: '^\\.\\./src/(?![^/]+/([^/]+\\.)?(routes|module)\\.ts$)',
-  message: 'This file lists the routes or the module of each domain, and uses nothing else of it.',
+  regex: '^\\.\\./src/(?![^/]+/([^/]+\\.)?(routes|jobs|module)\\.ts$)',
+  message: 'This file lists the routes and the jobs, or the module, of each domain, and uses nothing else of it.',
 };
 const anyDomain = { regex: '^(\\.\\./)+src/', message: 'A middleware uses HTTP and the core, and no domain.' };
 const pure = { regex: '^(?!\\./)', message: pureMessage };
@@ -105,6 +110,8 @@ const outside = ['fetch', 'process', 'EventSource', 'WebSocket'];
 const impure = outside.map((name) => ({ name, message: pureMessage }));
 const reachesOut = outside.map((name) => ({ name, message: systemMessage }));
 const withoutHttp = [framework, server, inside];
+// A handler calls its service or a use case, and opens no table.
+const laterWork = [application, server, inside, storage, ...sql, orm];
 
 /** The domains in layers of the project: each one has a folder with the name of a layer. */
 function layeredDomains(root: string): readonly string[] {
@@ -150,7 +157,7 @@ function outer(domain: string): readonly Linter.Config[] {
   return [
     refuse(filesOf('params', domain), [...stored, roles('routes', 'controller', 'response', 'service')], httpGlobals),
     refuse(filesOf('response', domain), [...stored, roles('routes', 'controller', 'service')], httpGlobals),
-    refuse(`src/${domain}/{jobs,*.jobs,*.job}.ts`, [...stored, roles('routes', 'controller', 'response')], httpGlobals),
+    refuse(`src/${domain}/${jobFiles}`, [...laterWork, roles('routes', 'controller', 'response')], httpGlobals),
     refuse(filesOf('controller', domain), [server, tables, ...sql, orm, inside, roles('routes')]),
     refuse(filesOf('routes', domain), [server, tables, ...sql, orm, inside]),
   ];
@@ -171,6 +178,7 @@ const layered = [
     [...httpGlobals, ...reachesOut],
   ),
   refuse('src/*/infrastructure/**/*.ts', [inside, layers('http')]),
+  refuse(`src/*/infrastructure/${jobFiles}`, [...laterWork, layers('http')], httpGlobals),
   refuse('src/*/http/**/*.ts', [server, tables, ...sql, orm, inside, layers('infrastructure')]),
   refuse(filesOf('module'), [server, opened, ...sql, orm, inside]),
 ];
@@ -218,7 +226,7 @@ function places(root: string, domains: readonly string[]): readonly Linter.Confi
     files,
     rules: { 'orbel/storage': ['error', { root, place: name }] },
   });
-  const entries = ['routes', 'module', 'jobs', 'job'].map((role) => filesOf(role));
+  const entries = [filesOf('routes'), filesOf('module'), `src/*/{,infrastructure/}${jobFiles}`];
 
   // The last one that names a file holds.
   return [

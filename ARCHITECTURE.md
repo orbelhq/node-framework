@@ -81,8 +81,9 @@ writes too early. SQLite, whose connection lives in its thread, has none to lend
 
 ## A background job
 
-`app.jobs` declares the jobs (`jobs/registry.ts`), and gives a `Jobs`, whose types are those of the names and of the schemas
-(`jobs/jobs.ts`). The queue is the table `orbel_jobs`, that `orbel make migration jobs` creates (`jobs/table.ts`) with
+A job is a name and a schema (`jobs/job.ts`), apart from its handler, as the service that enqueues it is also the one that its
+handler calls. `app.queue` gives a service a `Jobs`, whose types are those of the names and of the schemas (`jobs/jobs.ts`), and
+`app.jobs` takes the handlers (`jobs/registry.ts`). A job that is enqueued and has no handler stops the start. The queue is the table `orbel_jobs`, that `orbel make migration jobs` creates (`jobs/table.ts`) with
 `orbel_job_schedules` and `orbel_job_workers`, for what will run them. Nothing runs them yet.
 
 1. The name, the payload and the options are checked before any write. The payload is checked as JSON gives it back, since

@@ -13,6 +13,7 @@ const roles: readonly (readonly [RegExp, Role])[] = [
   [/^src\/[^/]+\/http\//, 'http'],
   [/^src\/[^/]+\/domain\//, 'domain'],
   [/^src\/[^/]+\/application\//, 'application'],
+  [/^src\/[^/]+\/infrastructure\/([^/]+\.)?jobs?\.ts$/, 'entry'],
   [/^src\/[^/]+\/infrastructure\//, 'infrastructure'],
   [new RegExp(named('routes|module|jobs?')), 'entry'],
   [new RegExp(named('controller|params|response')), 'http'],

@@ -49,7 +49,8 @@ function hasMappedStack({ stack }: Error): boolean {
 
 const app = new App(testConfig({ logger: console }), [postgres, mysql]).version(1, payRoutes);
 const calls = client(app);
-const jobs = app.jobs(job('payments.send_receipt', Payment, ({ amount }) => amount));
+const receiptJob = job('payments.send_receipt', Payment);
+const jobs = app.jobs(() => [receiptJob.handle(({ amount }) => amount)]).queue(receiptJob);
 const paid = await calls.post('/v1/orders/7/payments', { amount: 5 });
 
 assert.deepEqual([paid.status, paid.headers.get('Location')], [201, '/v1/payments/70']);
