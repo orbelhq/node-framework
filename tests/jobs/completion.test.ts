@@ -44,7 +44,7 @@ async function counts(): Promise<readonly number[]> {
 }
 
 async function takenJob(): Promise<Readonly<{ taken: TakenJob; completion: Completion }>> {
-  const runs = new JobRuns(faulty.database);
+  const runs = new JobRuns(faulty.database, [send.name]);
   const [found] = (await runs.find(1)).jobs;
   const taken = found && (await runs.take(found));
 

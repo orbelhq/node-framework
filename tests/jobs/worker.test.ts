@@ -1,10 +1,12 @@
 import { setTimeout } from 'node:timers/promises';
-import { beforeEach, expect, test } from 'bun:test';
+import { beforeEach, expect, spyOn, test } from 'bun:test';
 import { sql } from 'kysely';
 import { z } from 'zod';
 
 import { declaredJob, type HandledJob, job } from '../../src/jobs/job.ts';
 import { JobQueue, type NewJob } from '../../src/jobs/queue.ts';
+import { JobRuns } from '../../src/jobs/runs.ts';
+import { jobsTables } from '../../src/jobs/table.ts';
 import { JobWorker } from '../../src/jobs/worker.ts';
 import { Logger } from '../../src/log/index.ts';
 import { FaultyDatabase, outage } from './faulty.ts';
@@ -119,7 +121,6 @@ test('a job without an attempt left has failed, and stays there', async () => {
 });
 
 test.each([
-  [{ name: 'orders.other' }, 'No handler of this worker does the job orders.other.'],
   [{ payload: '{"number":"secret"}' }, 'The payload of orders.send does not follow its schema: number (invalid_type).'],
   [{ payload: 'secret' }, 'The payload of orders.send is no JSON.'],
 ])('a job that the worker cannot run, %j, is a failure like another', async (options, reason) => {
@@ -127,6 +128,47 @@ test.each([
   await expect(workerOf(note).runDue()).rejects.toThrow(reason);
   expect(await rows()).toMatchObject([{ state: 'queued', attempts: 1, last_error: reason }]);
   expect(seen).toEqual([]);
+});
+
+test.each([{ maxAttempts: 1 }, { maxAttempts: 10 }, { at: 1, expiresAt: 2 }])(
+  'a job that the worker does not declare stays as it is, %j',
+  async (options) => {
+    await add({ name: 'orders.other', ...options });
+    await sql`UPDATE orbel_jobs SET state = 'running', attempts = 1, lease_id = 'gone', available_at = 1`.execute(
+      faulty.database.queries,
+    );
+
+    const before = await rows();
+
+    await add();
+    await add({ name: 'orders.other', priority: 'high', ...options });
+    expect(await workerOf(note).runDue()).toBe(1);
+    expect(await rows()).toMatchObject([...before, { state: 'queued', attempts: 0, last_error: null }]);
+    expect(logged()).toMatchObject([{ message: 'job done', job: 'orders.send' }]);
+  },
+);
+
+test('a worker sleeps although a job of another release is late', async () => {
+  await add({ name: 'orders.other', at: 1 });
+
+  const find = spyOn(JobRuns.prototype, 'find');
+  const started = performance.now();
+
+  await runUntil(workerOf(note), () => performance.now() - started > 100);
+  // Every 10 ms, and not without a pause.
+  expect(find.mock.calls.length).toBeLessThan(15);
+  find.mockRestore();
+});
+
+test('a name that only the database takes for a declared one is a failure', async () => {
+  const table = jobsTables(faulty.database.driver).replace('name VARCHAR(100)', 'name VARCHAR(100) COLLATE NOCASE');
+
+  await sql`DROP TABLE orbel_jobs`.execute(faulty.database.queries);
+  await sql.raw(table.slice(0, table.indexOf(';'))).execute(faulty.database.queries);
+  await sql`CREATE UNIQUE INDEX by_key ON orbel_jobs (name, unique_key)`.execute(faulty.database.queries);
+  await add({ name: 'ORDERS.SEND' });
+  await expect(workerOf(note).runDue()).rejects.toThrow('No handler of this worker does the job ORDERS.SEND.');
+  expect(await rows()).toMatchObject([{ state: 'queued', attempts: 1 }]);
 });
 
 test('a job whose lease ended runs again, until its last attempt', async () => {

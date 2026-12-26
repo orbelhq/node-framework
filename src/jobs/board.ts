@@ -33,6 +33,12 @@ export interface ScheduleStatus {
   readonly late: boolean;
 }
 
+/** A name that no handler of this code does, and how many jobs wait for one that does. */
+export interface UndeclaredJob {
+  readonly name: string;
+  readonly jobs: number;
+}
+
 /** Where the jobs and their workers are, as `orbel jobs status --json` gives it. */
 export interface JobsStatus extends Readonly<Record<JobState, number>> {
   /** How long the oldest job that is late has waited, in milliseconds. */
@@ -43,6 +49,8 @@ export interface JobsStatus extends Readonly<Record<JobState, number>> {
   readonly failures: readonly FailedJob[];
   /** The regular jobs, by their name. */
   readonly schedules: readonly ScheduleStatus[];
+  /** The jobs of another release, or those whose handler was removed: they wait. */
+  readonly undeclared: readonly UndeclaredJob[];
 }
 
 type Moment = number | string;
@@ -58,9 +66,12 @@ function momentOf(value: Moment): number {
 /** What a person sees of the jobs, and does with those that failed. */
 export class JobBoard {
   readonly #database: Database;
+  readonly #declared: ReadonlySet<string>;
 
-  constructor(database: Database) {
+  /** `names` are those of the jobs that have a handler. */
+  constructor(database: Database, names: readonly string[]) {
     this.#database = database;
+    this.#declared = new Set(names);
   }
 
   get #queries() {
@@ -77,7 +88,10 @@ export class JobBoard {
     await checkTables(this.#database, 'This command');
   }
 
-  /** Counts the jobs, and lists the regular ones, and the workers and the failed jobs, 100 of each at most. */
+  /**
+   * Counts the jobs, and lists the regular ones, then the workers, the failed jobs and the undeclared names, 100 of
+   * each at most.
+   */
   async status(): Promise<JobsStatus> {
     const now = await readNow(this.#queries, dialectOf(this.#database.driver));
 
@@ -87,6 +101,7 @@ export class JobBoard {
       workers: await this.#workers(now),
       failures: await this.#failures(),
       schedules: await this.#schedules(now),
+      undeclared: await this.#undeclared(),
     };
   }
 
@@ -156,6 +171,21 @@ export class JobBoard {
       next_at: momentOf(next),
       late: now - momentOf(next) > runPatience,
     }));
+  }
+
+  async #undeclared(): Promise<readonly UndeclaredJob[]> {
+    const rows = await this.#queries
+      .selectFrom('orbel_jobs')
+      .select(['name', ({ fn }) => fn.countAll().as('jobs')])
+      .where('state', '!=', 'failed')
+      .groupBy('name')
+      .orderBy('name')
+      .execute();
+
+    return rows
+      .filter(({ name }) => !this.#declared.has(name))
+      .slice(0, longestList)
+      .map(({ name, jobs }) => ({ name, jobs: Number(jobs) }));
   }
 
   /** Gives a failed job all of its attempts again, from now and without an end. Throws for any other. */

@@ -5,6 +5,17 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `orbel jobs status` lists the jobs that wait and that no handler does, by name; `--json` gives them in `undeclared`.
+- `app.board()` gives what `orbel jobs status` shows.
+
+### Fixed
+
+- A worker leaves the jobs that its code does not declare. During a deployment, a worker of the old release took the jobs that
+  the new one enqueued, and counted a failure: with `maxAttempts: 1`, such a job failed for good and never ran. A job whose
+  handler was removed now waits, and no longer fails: `UPGRADE.md` says how to remove one.
+
 ## [1.9.0] - 2026-12-26
 
 ### Added

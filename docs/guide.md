@@ -457,14 +457,15 @@ function that `bootstrap/routes.ts` gives to `app.jobs`.
 
 Three commands show the jobs, and what to do with those that failed for good:
 
-| Command                      | What it does                                                                                          |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `npx orbel jobs status`      | Counts the jobs, says how long the oldest late one has waited, lists workers, regular jobs and errors |
-| `npx orbel jobs retry <id>`  | Runs a failed job again, with all of its attempts and without its `expiresAt`                         |
-| `npx orbel jobs delete <id>` | Deletes a failed job, whose key is then free                                                          |
+| Command                      | What it does                                                                                                          |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `npx orbel jobs status`      | Counts the jobs, says how long the oldest late one has waited, lists workers, regular and undeclared jobs, and errors |
+| `npx orbel jobs retry <id>`  | Runs a failed job again, with all of its attempts and without its `expiresAt`                                         |
+| `npx orbel jobs delete <id>` | Deletes a failed job, whose key is then free                                                                          |
 
 An age that grows says that the workers are stopped, or too few. With `--json`, `oldest_late_ms` holds it, for what watches
-your servers. A worker that is `late` crashed, or does not reach the database.
+your servers. A worker that is `late` crashed, or does not reach the database. The jobs that are `undeclared` have no handler
+in the code that runs the command: see [below](#a-job-that-changes).
 
 In a test, `runJobs` runs the jobs that are due, without a worker, and gives how many. It throws for one that fails:
 
@@ -516,6 +517,24 @@ alone.
 - On SQLite, the workers and the API run on the same machine.
 - Use `storage.transaction`: Orbel does not see a transaction that Kysely or an ORM opened by itself.
 - The time is the one of the database, so that several servers agree.
+
+### A job that changes
+
+During a deployment, the workers of two releases run at once. A worker takes only the jobs that have a handler in its code. It
+leaves the others as they are, without an attempt nor an error, to a worker of the other release: a new job needs no
+care, even with `maxAttempts: 1`.
+
+- To remove a job, or to change its name, first deploy a release that enqueues it no more and keeps its handler, without
+  its `schedule`. Remove the handler in a later one, once none of them waits.
+- A job that lost its handler waits without end, holds its key, and is late: `npx orbel jobs status` lists its name as
+  `undeclared`, with how many wait. Nothing deletes it by itself. A migration does:
+  `DELETE FROM orbel_jobs WHERE name = 'orders.send_receipt';`.
+- During a deployment, the command that runs in the old code lists the new jobs as `undeclared` too.
+- To change the schema of a payload, take both forms in the new one, such as with an optional field, when the old handler can
+  read what the new code enqueues. Otherwise, give the job a new name: under the old one, an old worker would take
+  it, and fail.
+- The workers pass over the undeclared jobs that wait before theirs. Thousands of them cost some milliseconds at each look; delete
+  those that no release will take.
 
 ### Regular jobs
 

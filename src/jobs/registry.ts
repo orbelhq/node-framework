@@ -1,5 +1,6 @@
 import type { Config } from '../config/index.ts';
 import type { Database } from '../database/index.ts';
+import { JobBoard } from './board.ts';
 import { declaredJob, type HandledJob, type Job, type JobList } from './job.ts';
 import { Jobs } from './jobs.ts';
 import type { JobDefaults } from './options.ts';
@@ -97,6 +98,11 @@ export class JobRegistry {
       pollInterval,
       logger,
     });
+  }
+
+  /** What shows the jobs, and those that no handler does. */
+  board(): JobBoard {
+    return new JobBoard(this.#database, [...this.#handlers.keys()]);
   }
 
   // Two schemas under one name: what a service stores, the handler could not read.

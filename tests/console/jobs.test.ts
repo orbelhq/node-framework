@@ -3,11 +3,13 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sql } from 'kysely';
+import { z } from 'zod';
 
 import type { Output } from '../../src/console/command.ts';
 import { jobsCommands } from '../../src/console/jobs.ts';
 import { Database } from '../../src/database/index.ts';
 import { App } from '../../src/http/index.ts';
+import { job } from '../../src/jobs/index.ts';
 import { testConfig } from '../../src/testing/index.ts';
 import { createJobsTables } from '../jobs/tables.ts';
 
@@ -17,8 +19,10 @@ beforeEach(() => {
   databaseUrl = `sqlite:${join(mkdtempSync(join(tmpdir(), 'orbel-')), 'jobs.db')}`;
 });
 
+const sendJob = job('orders.send', z.object({})).handle(() => undefined);
+
 async function run(name: string, ...words: readonly string[]): Promise<Output | undefined> {
-  const build = (): App => new App(testConfig({ databaseUrl }));
+  const build = (): App => new App(testConfig({ databaseUrl })).jobs(() => [sendJob]);
   const call = { root: '.', input: process.stdin, build, options: {}, words, print: () => undefined };
 
   return await jobsCommands.find((command) => command.name === name)?.run(call);
@@ -72,6 +76,20 @@ test('jobs status shows the regular jobs, with their next time', async () => {
     'orders.cancel_unpaid  0 3 * * *  Europe/Paris  1970-01-01T00:00:00.001Z  yes',
     'orders.report         0 8 * * 1  UTC           3000-01-01T00:00:00.000Z  no',
   ]);
+});
+
+test('jobs status shows the jobs that no handler does', async () => {
+  await fill();
+
+  const database = new Database(databaseUrl);
+
+  await sql`UPDATE orbel_jobs SET name = 'orders.new' WHERE id = 'b'`.execute(database.queries);
+  await database.close();
+
+  const status = await run('jobs status');
+
+  expect(status?.value).toMatchObject({ undeclared: [{ name: 'orders.new', jobs: 1 }] });
+  expect(status?.text).toContain('\n\nUNDECLARED JOB  JOBS\norders.new      1\n\nFAILED JOB');
 });
 
 test('jobs status says that no worker runs', async () => {

@@ -96,9 +96,10 @@ of the workers, and `orbel_job_schedules`, the next time of each regular job.
 
 `orbel jobs work` (`foundation/work.ts`) runs them, in a process of its own (`jobs/worker.ts`):
 
-1. It reads the jobs that are due, the `high` ones first, and takes one of them with an `UPDATE` that names the attempt it
-   read: of two workers, one changes the row. The more a worker loses, the more jobs it chooses among (`jobs/choice.ts`).
-   A transaction that a deadlock undid runs again (`jobs/runs.ts`).
+1. It reads the jobs that are due among those that have a handler in its code, the `high` ones first: the others are left to
+   the workers of another release. It takes one of them with an `UPDATE` that names the attempt it read: of two workers, one
+   changes the row. The more a worker loses, the more jobs it chooses among (`jobs/choice.ts`). A transaction that a
+   deadlock undid runs again (`jobs/runs.ts`).
 2. The row holds a `lease_id` and the end of the lease. The handler runs outside any transaction.
 3. The end deletes the row, and a failure writes the time of the next attempt (`jobs/failure.ts`), both only for that
    `lease_id`: a worker whose lease is over changes nothing. An outage has the end written again, never the work done again,
