@@ -11,6 +11,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   runs it at the times of a cron expression, once whatever the number of workers. Its payload is a `ScheduledRun`: the
   time planned. A run that was missed takes place once, or not at all with `missed: 'skip'`. The API does not start with a
   wrong expression, an unknown time zone or a job without a handler. The table of `orbel make migration jobs` is enough.
+- `orbel jobs status` lists the regular jobs, their next time and those that are late; `--json` gives them in `schedules`.
 
 ## [1.8.0] - 2026-12-26
 

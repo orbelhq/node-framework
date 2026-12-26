@@ -4,6 +4,9 @@ import { Cron } from './cron.ts';
 import type { Job } from './job.ts';
 import { type JobDefaults, type JobOptions, type JobSettings, readOptions, settingsOf } from './options.ts';
 
+/** How old the time planned may be, in milliseconds, before a run is missed. */
+export const runPatience = 60_000;
+
 /** The payload of a regular job: the time planned, in milliseconds since 1970, that its run may start after. */
 export const ScheduledRun = z.object({ scheduled_at: z.int() });
 

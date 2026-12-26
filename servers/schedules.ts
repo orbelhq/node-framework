@@ -6,7 +6,7 @@ import { sql } from 'kysely';
 
 import { App, Logger } from '@orbel/framework';
 import { Database } from '@orbel/framework/database';
-import { job, jobsTables, schedule, ScheduledRun } from '@orbel/framework/jobs';
+import { job, JobBoard, jobsTables, schedule, ScheduledRun } from '@orbel/framework/jobs';
 import { mysql } from '@orbel/framework/mysql';
 import { postgres } from '@orbel/framework/postgres';
 import { runJobs, testConfig } from '@orbel/framework/testing';
@@ -54,6 +54,15 @@ await test('workers that start at once add one row, whose next time is to come',
   assert.deepEqual([others.length, row['cron'], row['time_zone']], [0, '0 3 * * *', 'Europe/Paris']);
   assert.ok(Number(row['next_at']) > Date.now());
   await Promise.all(apps.map((one) => one.close()));
+});
+
+await test('the status shows the row, with its time as a number', async () => {
+  const { schedules } = await new JobBoard(app.database).status();
+  const [{ next_at: next } = {}] = await rows();
+
+  assert.deepEqual(schedules, [
+    { name: cancel.name, cron: '0 3 * * *', time_zone: 'Europe/Paris', next_at: Number(next), late: false },
+  ]);
 });
 
 await test('of several workers, one records each run', async () => {
