@@ -6,16 +6,20 @@ import { Database } from '../../src/database/index.ts';
 import { declaredJob, type Job, job } from '../../src/jobs/job.ts';
 import { Jobs } from '../../src/jobs/jobs.ts';
 import { JobQueue } from '../../src/jobs/queue.ts';
+import { Logger } from '../../src/log/index.ts';
 import { databaseWithJobs } from './tables.ts';
 
 const name = 'orders.send_receipt';
-const receipts = declaredJob(job(name, z.object({ number: z.int() }), () => undefined));
+const receipts = declaredJob(job(name, z.object({ number: z.int() })));
+
+const lines: string[] = [];
 
 function jobsOf(database: Database): Jobs<Job<typeof name, { number: number }>> {
   return new Jobs<Job<typeof name, { number: number }>>({
     queue: new JobQueue(database),
     declared: new Map([[name, receipts]]),
     defaults: { maxAttempts: 4, lease: 60 },
+    logger: new Logger('info', (line) => lines.push(line)),
   });
 }
 
@@ -57,7 +61,7 @@ test('a wrong payload, option or name is refused, and nothing is stored', async 
   await expect(jobs.enqueue(name, wrong)).rejects.toThrow('does not follow its schema: number (invalid_type)');
   await expect(jobs.enqueue(name, { number: 7 }, { lease: 0 })).rejects.toThrow('The lease field');
   await expect(jobs.enqueue(named('orders.other'), { number: 7 })).rejects.toThrow(
-    'The job "orders.other" is not declared: add it to app.jobs().',
+    'The job "orders.other" is unknown to this service: give it to app.queue().',
   );
   expect(await rows()).toEqual([]);
 });
@@ -69,6 +73,17 @@ test('a job that waits is moved, then cancelled, by its key', async () => {
   expect(await jobs.reschedule(name, 'a', later)).toBe('rescheduled');
   expect((await rows())[0]).toMatchObject({ available_at: later.getTime() });
   expect(await jobs.cancel(name, 'a')).toBe('cancelled');
+});
+
+test('the log says that a job was cancelled, without its key, and nothing when none was', async () => {
+  lines.length = 0;
+  await jobs.enqueue(name, { number: 7 }, { key: 'ada' });
+  await jobs.cancel(name, 'ada');
+  await jobs.cancel(name, 'ada');
+
+  expect(lines).toHaveLength(1);
+  expect(JSON.parse(String(lines[0]))).toMatchObject({ level: 'info', message: 'job cancelled', job: name });
+  expect(lines[0]).not.toContain('ada');
 });
 
 test('a key that no job may have finds none', async () => {

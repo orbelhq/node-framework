@@ -42,16 +42,18 @@ test('a file of a role has its name alone, or after that of the model', () => {
   expect(guard(projectWith(named))).toEqual({ code: 0, output: '' });
 });
 
-test.each(['src/users/jobs.ts', 'src/users/welcome.job.ts', 'src/orders/receipt.job.ts', 'src/orders/order.jobs.ts'])(
-  'a job has its file beside the routes or the layers: %s',
-  (path) => {
-    const [, domain = '', file = ''] = path.split('/');
-    const root = domain === 'users' ? 'src/users/routes.ts' : 'src/orders/module.ts';
-    const declared = { ...clean, [path]: '', [root]: `${clean[root]}\nimport { sent } from './${file}';` };
+test.each([
+  'src/users/jobs.ts',
+  'src/users/welcome.job.ts',
+  'src/orders/infrastructure/receipt.job.ts',
+  'src/orders/infrastructure/order.jobs.ts',
+])('a job has its file beside the routes, or in the infrastructure of a domain in layers: %s', (path) => {
+  const [, domain = '', ...file] = path.split('/');
+  const root = domain === 'users' ? 'src/users/routes.ts' : 'src/orders/module.ts';
+  const declared = { ...clean, [path]: '', [root]: `${clean[root]}\nimport { sent } from './${file.join('/')}';` };
 
-    expect(guard(projectWith(declared))).toEqual({ code: 0, output: '' });
-  },
-);
+  expect(guard(projectWith(declared))).toEqual({ code: 0, output: '' });
+});
 
 test.each(['src/orders/service.ts', 'src/orders/order.service.ts'])(
   'a domain in layers that another one calls has %s',
@@ -93,6 +95,7 @@ test.each([
   ['src/users/UserService.ts', 'A domain is a folder of src/'],
   ['src/users/Notes.md', 'A domain is a folder of src/'],
   ['src/orders/params.ts', 'A domain is flat or in layers'],
+  ['src/orders/receipt.job.ts', 'A domain is flat or in layers'],
   ['src/orders/order.controller.ts', 'A domain is flat or in layers'],
   ['bootstrap/routes.test.ts', 'Every test is in tests/'],
   ['src/users/response.ts', 'Nothing imports these files'],

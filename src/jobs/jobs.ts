@@ -1,17 +1,19 @@
+import type { Logger } from '../log/index.ts';
 import type { DeclaredJob, Job, PayloadOf } from './job.ts';
 import { isKey, type JobDefaults, type JobOptions, settingsOf, timeOf } from './options.ts';
 import { payloadText } from './payload.ts';
 import type { CancelAnswer, Enqueued, JobQueue, RescheduleAnswer } from './queue.ts';
 
-/** What the jobs of an application share. */
+/** What enqueues the jobs of a service. */
 export interface JobsContext {
   readonly queue: JobQueue;
   readonly declared: ReadonlyMap<string, DeclaredJob>;
   readonly defaults: JobDefaults;
+  readonly logger: Logger;
 }
 
 /**
- * Enqueues the jobs that `app.jobs` declared: `Jobs<typeof receiptJob>`. Inside `storage.transaction`, a job is stored
+ * Enqueues the jobs that `app.queue` got: `Jobs<typeof receiptJob>`. Inside `storage.transaction`, a job is stored
  * with the other writes, or not at all.
  */
 export class Jobs<J extends Job> {
@@ -44,7 +46,13 @@ export class Jobs<J extends Job> {
 
   /** Deletes the job that has this key, as long as it did not start, and says what became of it. */
   async cancel(name: J['name'], key: string): Promise<CancelAnswer> {
-    return isKey(key) ? this.#context.queue.cancel({ name, key }) : 'not_found';
+    const answer = isKey(key) ? await this.#context.queue.cancel({ name, key }) : 'not_found';
+
+    if (answer === 'cancelled') {
+      this.#context.logger.info('job cancelled', { job: name });
+    }
+
+    return answer;
   }
 
   /**
@@ -61,7 +69,7 @@ export class Jobs<J extends Job> {
     const declared = this.#context.declared.get(name);
 
     if (declared === undefined) {
-      throw new TypeError(`The job ${JSON.stringify(name)} is not declared: add it to app.jobs().`);
+      throw new TypeError(`The job ${JSON.stringify(name)} is unknown to this service: give it to app.queue().`);
     }
 
     return declared;

@@ -18,7 +18,8 @@ declare const status: 200 | 204;
 declare const names: Authenticator<{ readonly name: string }>;
 declare const app: App;
 const Copy = z.object({ copies: z.int().default(1) });
-const jobs = app.jobs(job('orders.pay', Payment, () => undefined), job('orders.copy', Copy, () => undefined));
+const copyJob = job('orders.copy', Copy);
+const jobs = app.queue(job('orders.pay', Payment), copyJob);
 `;
 
 const accepts = [
@@ -35,7 +36,8 @@ const accepts = [
   'versioned(Payment, (shown: { id: string; revision: number }) => shown.revision)',
   "jobs.enqueue('orders.pay', payment)",
   "jobs.enqueue('orders.copy', {}, { key: 'a' })",
-  "job('orders.copy', Copy, ({ copies }) => copies.toFixed())",
+  'copyJob.handle(({ copies }, { id }) => copies.toFixed() + id)',
+  'app.jobs((one: App) => [copyJob.handle(() => one.queue(copyJob))])',
 ];
 
 const refusals = [
@@ -54,7 +56,9 @@ const refusals = [
   ['versioned(Payment, (shown) => shown.revision)', /'revision' does not exist/],
   ["jobs.enqueue('orders.other', payment)", /not assignable to .*orders\.pay/],
   ["jobs.enqueue('orders.pay', { id: 9 })", /not assignable to type 'string'/],
-  ["job('orders.pay', z.string(), () => undefined)", /not assignable/],
+  ["job('orders.pay', z.string())", /not assignable/],
+  ['copyJob.handle(({ pages }) => pages)', /'pages' does not exist/],
+  ['app.jobs(() => [copyJob])', /missing the following properties from type 'HandledJob'/],
 ] as const;
 
 // One program for every line: loading the types is what takes time.

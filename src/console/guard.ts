@@ -34,9 +34,9 @@ const vagueName = /(^|[/._-])(data|items?|temp|tmp|helpers?|managers?|utils?|foo
 const domainFolder = /^src\/[a-z][a-z0-9-]*(\/(domain|application|infrastructure|http))?$/;
 // The name of a role may follow that of the model: user.service.ts.
 const domainFile = /^[a-z][a-z0-9-]*(\.(routes|controller|params|response|service|module))?\.ts$/;
-// A job is an entry of its domain, as its routes are: beside the layers, and never in one of them.
-const jobFile = /^src\/[a-z][a-z0-9-]*\/([a-z][a-z0-9-]*\.)?jobs?\.ts$/;
-const besideLayers = /^([^.]+\.)?(module|service|jobs?)\.ts$/;
+// The jobs of a domain in layers are an adapter: they call a use case.
+const jobFile = /^src\/[a-z][a-z0-9-]*\/(infrastructure\/)?([a-z][a-z0-9-]*\.)?jobs?\.ts$/;
+const besideLayers = /^([^.]+\.)?(module|service)\.ts$/;
 const layerFile = /^(src\/[^/]+\/)(domain|application|infrastructure|http)\//;
 const sourceFile = /^(src|bootstrap)\/.*\.ts$/;
 const seedFile = /^database\/seeds\/.*\.ts$/;
@@ -97,7 +97,7 @@ const layout: Rule = ({ paths }) => ({
   found: paths.filter((path) => /^src\/.+\//.test(path) && !isInPlace(path)),
 });
 
-// A domain in layers holds beside them its module, its jobs, and its service when another domain calls it.
+// A domain in layers holds beside them its module, and its service when another domain calls it.
 const mixedDomains: Rule = ({ paths }) => {
   const layered = new Set(paths.flatMap((path) => layerFile.exec(path)?.[1] ?? []));
 

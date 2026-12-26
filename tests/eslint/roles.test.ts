@@ -12,6 +12,7 @@ test.each<[string, Role]>([
   ['src/users/user.module.ts', 'entry'],
   ['src/users/jobs.ts', 'entry'],
   ['src/users/receipt.job.ts', 'entry'],
+  ['src/orders/infrastructure/order.jobs.ts', 'entry'],
   ['src/orders/http/routes.ts', 'entry'],
   ['src/orders/http/late/order.routes.ts', 'entry'],
   ['src/orders/http/order.controller.ts', 'http'],

@@ -1,4 +1,4 @@
-export { App, type Routes } from './app.ts';
+export { App, type JobHandlers, type Routes } from './app.ts';
 export { requestId } from './headers.ts';
 export type { ProblemRule, ProblemType } from './problems.ts';
 export { problemResponse } from './reply.ts';

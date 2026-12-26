@@ -160,6 +160,7 @@ src/users/
   user.service.ts      the use cases, on the table
   user.ts              the model and its rules
   welcome.job.ts       a job that a request leaves for later, if any
+  user.jobs.ts         what does the jobs: it calls the service, as the controller does
 ```
 
 The name of the model may be left out, `service.ts`: the checks hold both to the same rules.
@@ -170,10 +171,9 @@ The name of the model may be left out, `service.ts`: the checks hold both to the
 src/orders/
   domain/          Order, its errors, and the port Orders: pure TypeScript
   application/     PlaceOrder, PayOrder: a class for each use case
-  infrastructure/  SqlOrders, the adapter of the port
+  infrastructure/  SqlOrders, the adapter of the port, and the jobs, if any: they call a use case
   http/            the routes, the controller, the params and the response
   order.module.ts  binds the port to its adapter, and gives the errors a status
-  receipt.job.ts   a job, if any: it calls a use case, as a route does
 ```
 
 `npm run lint` holds each file to its role. In `domain/`, an import that leaves the folder, `fetch`, `process` and
@@ -391,22 +391,17 @@ npx orbel make migration jobs
 npx orbel migrate
 ```
 
-A job has a name, the schema of its payload, and the function that will do the work. `order.routes.ts` declares those of its
-domain, beside the routes. An API that declares one does not start without its tables.
+A job is a name and the schema of its payload, in a file of its own:
 
 ```ts
 // src/orders/receipt.job.ts
 import { job } from '@orbel/framework/jobs';
 
-const Receipt = z.object({ number: z.int() });
-
-export const receiptJob = job('orders.send_receipt', Receipt, ({ number }) => sendReceipt(number));
-
-// src/orders/order.routes.ts, in ordersRoutes(app)
-const jobs = app.jobs(receiptJob);
+export const receiptJob = job('orders.send_receipt', z.object({ number: z.int() }));
 ```
 
-A service gets what `app.jobs` gave, a `Jobs<typeof receiptJob>`, and enqueues in its transaction:
+The service gets what enqueues it, a `Jobs<typeof receiptJob>`, as it gets the storage:
+`new OrderService(app.storage, app.queue(receiptJob))`. It enqueues in its transaction:
 
 ```ts
 await this.#storage.transaction(async () => {
@@ -416,8 +411,28 @@ await this.#storage.transaction(async () => {
 });
 ```
 
-In a domain in layers, `receipt.job.ts` is beside the layers and `order.module.ts` declares it. The use case knows a port of
-`domain/`, such as `Receipts`, and its adapter in `infrastructure/` gets the `Jobs` and enqueues.
+What does the job is a handler. Those of a domain are in one file, that `bootstrap/routes.ts` lists beside the routes:
+
+```ts
+// src/orders/order.jobs.ts
+export function orderJobs(app: App): JobList {
+  const orders = new OrderService(app.storage, app.queue(receiptJob));
+
+  return [receiptJob.handle(({ number }, { id }) => orders.sendReceipt(number, id))];
+}
+
+// bootstrap/routes.ts
+return createApp(config)
+  .jobs(orderJobs)
+  .version(1, ...v1);
+```
+
+A handler calls the service, and never the storage. **A job may run twice**, when a process stops right after the work:
+give its `id`, the same each time, to the API that you call, or store it under a unique constraint.
+
+In a domain in layers, both files are in `infrastructure/`. The use case knows a port of `domain/`, such as `Receipts`,
+whose adapter gets the `Jobs` and enqueues; the handler calls a use case. `order.module.ts` binds them, and exports the
+function that `bootstrap/routes.ts` gives to `app.jobs`.
 
 `enqueue` answers the `id` of the job, its `state` and whether it was `created`. Without a transaction, the job is stored
 alone.
@@ -432,8 +447,8 @@ alone.
 | `lease`       | The seconds that an attempt may last before another process takes the job           | `JOB_LEASE`, 300       |
 | `expiresAt`   | When the job is of no use any more, a `Date` after `at`                             | Never                  |
 
-- A name is declared once, or the API does not start. When two versions list the same routes, declare the jobs in
-  `order.module.ts`, and call it once.
+- A job has one handler. The API does not start when a service enqueues one that has none, nor when it has two. Several
+  services, and several versions of the API, may enqueue the same job.
 - With a key that is taken, `enqueue` changes nothing and gives the job that has it, with `created: false`. A key is taken
   for as long as its job is kept, while it runs and after it failed too.
 - `jobs.cancel(name, key)` deletes a job that did not start, and `jobs.reschedule(name, key, time)` moves it. They answer

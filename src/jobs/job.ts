@@ -2,30 +2,47 @@ import type { z } from 'zod';
 
 import { type JsonSchema, objectSchemaOf } from '../validation/index.ts';
 
-/** Work that a request leaves for later: its name, the schema of its payload and the function that will do it. */
-export interface Job<Name extends string = string, Input = unknown> {
+/** What a handler gets beside the payload of its job. */
+export interface RunningJob {
+  /** The same at each attempt: a job may run twice, and this says that it is the same one. */
+  readonly id: string;
+}
+
+/** A job and the function that does it. */
+export interface HandledJob {
+  readonly job: Job;
+  readonly run: (payload: never, running: RunningJob) => unknown;
+}
+
+/** The handlers of a domain, that `app.jobs` takes. */
+export type JobList = readonly HandledJob[];
+
+/** Work that a request leaves for later: its name, and the schema of its payload. */
+export interface Job<Name extends string = string, Input = unknown, T = unknown> {
   readonly name: Name;
-  readonly payload: z.ZodType<unknown, Input>;
-  readonly handle: (payload: never) => unknown;
+  readonly payload: z.ZodType<T, Input>;
+  /** Gives the function that does the job, from what the schema reads in its row. It may run twice for a job. */
+  readonly handle: (run: (payload: T, running: RunningJob) => unknown) => HandledJob;
 }
 
 /** The payload that a job of this name takes, among several jobs. */
 export type PayloadOf<J extends Job, Name extends string> = J extends Job<Name, infer Input> ? Input : never;
 
 /**
- * Writes a job, for `app.jobs`: `job('orders.send_receipt', Receipt, sendReceipt)`. Its name is a domain, a point and a
- * verb, in snake_case. Its row keeps the payload in JSON, as it was given, and the function gets what the schema reads
- * there.
+ * Names a job: `const receiptJob = job('orders.send_receipt', Receipt)`. `app.queue(receiptJob)` enqueues it, and
+ * `receiptJob.handle(...)` does it. Its name is a domain, a point and a verb, in snake_case. Its row keeps the payload
+ * in JSON, as it was given.
  */
 export function job<Name extends string, T, Input extends object>(
   name: Name,
   payload: z.ZodType<T, Input>,
-  handle: (payload: T) => unknown,
-): Job<Name, Input> {
-  return { name, payload, handle };
+): Job<Name, Input, T> {
+  const named: Job<Name, Input, T> = { name, payload, handle: (run) => ({ job: named, run }) };
+
+  return named;
 }
 
-/** A job that the application knows, with the fields of its payload. */
+/** A job whose declaration was checked, with the fields of its payload. */
 export interface DeclaredJob extends Job {
   readonly fields: Readonly<Record<string, JsonSchema>>;
 }
