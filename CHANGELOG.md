@@ -5,6 +5,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-26
+
 ### Added
 
 - Regular jobs: `schedule(cancelUnpaidJob, '0 3 * * *', { timeZone: 'Europe/Paris' })`, beside the handler of the job,
