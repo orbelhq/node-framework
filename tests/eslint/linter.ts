@@ -4,7 +4,8 @@ import tseslint from 'typescript-eslint';
 /** The rules that a file breaks, by its code and its path. */
 export type Rules = (code: string, filePath: string) => Promise<(string | null)[]>;
 
-// Type-aware rules need files on disk: the snippets of the tests are linted with every other rule of the configuration.
+// Type-aware rules, that of the storage too, need files on disk: the snippets of the tests are linted with every other
+// rule of the configuration.
 export function linterOf(root: string, rules: readonly Linter.Config[]): ESLint {
   return new ESLint({
     cwd: root,
@@ -12,7 +13,7 @@ export function linterOf(root: string, rules: readonly Linter.Config[]): ESLint 
     overrideConfig: [
       ...rules,
       tseslint.configs.disableTypeChecked,
-      { languageOptions: { parserOptions: { projectService: false } } },
+      { languageOptions: { parserOptions: { projectService: false } }, rules: { 'orbel/storage': 'off' } },
     ],
   });
 }

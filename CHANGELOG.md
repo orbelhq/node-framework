@@ -28,8 +28,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
   the routes, the controller, `http/`, `bootstrap/routes.ts`. It refuses both in `bootstrap/app.ts` and in the jobs of a
   domain, and leaves them to `infrastructure/` in a domain in layers: beside the layers, the service and the module only
   name `Storage`, to hand it to an adapter.
-- `orbel check` refuses `app.storage.table(...)`, `app.database.connection(...)` and their like in the routes, the
-  controller, a module and `bootstrap/`: they hand the storage to a service or to an adapter.
+- `orbel check` follows the storage by its type, whatever the name, the function, the file or the other type that hides it:
+  `const rows = app.storage` in the routes, then `rows.table(...)`, is refused as `app.storage.table(...)` is. The routes,
+  the jobs, a module and `bootstrap/` hand it to a service or to an adapter; a controller, the params, a response, a use
+  case and the domain never hold it.
+- `orbel check` refuses, in the same files, a class or a function of the project that reads the tables beside the service.
+- `orbel check` refuses a service that gives its table, its storage or an open query to its callers, and the queries of a
+  domain in another one.
+- `orbel check` refuses a call to a port of the domain, or to its adapter, in `http/` and in a module: a use case calls it.
+- `typescript` is an optional peer dependency, for `@orbel/framework/eslint`. The projects have it already.
 
 ### Fixed
 
