@@ -44,7 +44,8 @@ function markedIn(files: Files): readonly string[] {
   );
 }
 
-function projectOf(files: Files): string {
+/** Writes a project of its own, whose types load far sooner than those of this repository. Gives its folder. */
+export function projectOf(files: Files): string {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'orbel-')));
 
   writeProject(root, files);

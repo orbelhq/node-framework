@@ -1,3 +1,4 @@
+import { rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test } from 'bun:test';
 
@@ -5,6 +6,7 @@ import { ESLint } from 'eslint';
 import tseslint from 'typescript-eslint';
 
 import { limits } from '../../src/eslint/limits.ts';
+import { projectOf } from './typed.ts';
 
 // Type-aware rules need files on disk: the snippets below are linted with every other rule of the configuration.
 const linter = new ESLint({
@@ -188,9 +190,12 @@ test.each([
 });
 
 test('a test of Node.js needs no await, and any other promise does', async () => {
-  const typed = new ESLint({ overrideConfigFile: true, overrideConfig: limits(resolve('.')) });
   const code = "import { test } from 'node:test';\n\ntest('a', { timeout: 5 }, () => undefined);\nPromise.resolve();\n";
-  const [result] = await typed.lintText(code, { filePath: 'tests/routing/tree.test.ts' });
+  const root = projectOf({ 'src/tree.test.ts': code });
+  const typed = new ESLint({ cwd: root, overrideConfigFile: true, overrideConfig: limits(root) });
+  const [result] = await typed.lintFiles('src/tree.test.ts');
+
+  rmSync(root, { recursive: true });
 
   expect(result?.messages.map(({ ruleId, line }) => [ruleId, line])).toEqual([
     ['@typescript-eslint/no-floating-promises', 4],
