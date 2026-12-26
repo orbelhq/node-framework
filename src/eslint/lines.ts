@@ -1,5 +1,7 @@
 import type { ESLint, Rule } from 'eslint';
 
+import { storageRule } from './storage.ts';
+
 const routeFunction = ':function[returnType.typeAnnotation.typeName.name="RouteList"]';
 const routeList = 'ArrayExpression:not(:has(:function))';
 // The list that the function itself gives, not one of a block or of a value inside it.
@@ -44,5 +46,5 @@ const functionLines: Rule.RuleModule = {
 
 /** The rules that ESLint does not have, under the name `orbel`. */
 export const orbelRules: Record<string, ESLint.Plugin> = {
-  orbel: { rules: { 'max-lines-per-function': functionLines } },
+  orbel: { rules: { 'max-lines-per-function': functionLines, storage: storageRule } },
 };

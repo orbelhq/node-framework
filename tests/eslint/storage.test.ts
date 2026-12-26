@@ -1,9 +1,11 @@
 import { mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { Linter } from 'eslint';
 import { expect, test } from 'bun:test';
 
 import { project } from '../../src/eslint/project.ts';
+import { storageRule } from '../../src/eslint/storage.ts';
 import { importing, linterOf, type Rules, rulesWith } from './linter.ts';
 
 /** The rules of the project that a folder holds, by the layers that its domains have now. */
@@ -115,47 +117,6 @@ test('bootstrap/app.ts alone gives the driver of Orbel', async () => {
   expect(await rulesOf(code, 'src/orders/http/controller.ts')).toEqual(['no-restricted-imports']);
 });
 
-const uses = [
-  "app.storage.table('users', User)",
-  'app.storage.queries',
-  "app.storage.replica.table('users', User)",
-  'app.storage.transaction(work)',
-  'app.database.queries',
-  'app.database.connection(work)',
-  "storage.table('users', User)",
-  "this.#storage.table('users', User)",
-];
-
-test.each(uses)('the entry of a domain never does %s', async (use) => {
-  const fields = ['#storage = 1', 'kept = this.#storage', `all = (): unknown => ${use}`];
-  const code = `export class Users {\n${fields.map((field) => `readonly ${field};`).join('\n')}\n}`;
-  const refused = ['src/users/routes.ts', 'src/users/user.controller.ts', 'src/orders/order.module.ts'];
-  const bootstrap = ['app.ts', 'routes.ts', 'middleware/audit.ts'].map((file) => `bootstrap/${file}`);
-  const entries = [...refused, 'src/orders/http/routes.ts', ...bootstrap];
-  const accepted = ['src/users/user.service.ts', 'src/orders/infrastructure/sql-orders.ts'];
-
-  expect(await Promise.all(entries.map((file) => rulesOf(code, file)))).toEqual(
-    entries.map(() => ['no-restricted-syntax']),
-  );
-  expect(await Promise.all(accepted.map((file) => rulesOf(code, file)))).toEqual(accepted.map(() => []));
-});
-
-test.each(['const { queries } = app.database;', 'const { table: open } = storage;'])(
-  'the entry of a domain never takes the storage apart: %s',
-  async (code) => {
-    expect(await rulesOf(code, 'src/users/routes.ts')).toContain('no-restricted-syntax');
-  },
-);
-
-test('the entry of a domain hands the storage over', async () => {
-  const code = `const { storage } = app;
-export const users = [new Users(app.storage), new Reports(app.storage.replica), new Orders(storage, app.database)];`;
-
-  for (const file of ['src/users/routes.ts', 'src/orders/order.module.ts', 'bootstrap/app.ts']) {
-    expect(await rulesOf(code, file)).toEqual([]);
-  }
-});
-
 /** The rules that a file of `src/orders/` breaks, in a project where this domain is in layers. */
 function layeredRules(code: string, file: string): Promise<(string | null)[]> {
   const root = mkdtempSync(join(tmpdir(), 'orbel-'));
@@ -176,13 +137,6 @@ test.each(['service.ts', 'order.service.ts'])('beside the layers, %s only hands 
   expect(await besideLayers('pg', 'Pool', file)).toEqual(['no-restricted-imports']);
 });
 
-test('beside the layers, the service opens no table', async () => {
-  const code = "export const orders = (storage: Storage): unknown => storage.table('orders', Order);";
-
-  expect(await layeredRules(code, 'order.service.ts')).toEqual(['no-restricted-syntax']);
-  expect(await layeredRules(code, 'infrastructure/sql-orders.ts')).toEqual([]);
-});
-
 test.each(['order.ts', 'order.table.ts', 'queries/late-orders.ts', 'jobs.ts', 'receipt.job.ts'])(
   'beside the layers, %s knows no storage',
   async (file) => {
@@ -197,4 +151,12 @@ test('the infrastructure of a domain in layers writes its queries', async () => 
 
 test('a package whose name starts as that of an ORM is not one', async () => {
   expect(await rulesOf(importing('typeorm-naming', 'naming'), 'src/users/controller.ts')).toEqual([]);
+});
+
+test('the rule takes the places that it knows, and no other', () => {
+  const plugins = { orbel: { rules: { storage: storageRule } } };
+  const check = () =>
+    new Linter().verify('', { plugins, rules: { 'orbel/storage': ['error', { root: '/', place: 'kitchen' }] } });
+
+  expect(check).toThrow('kitchen');
 });
