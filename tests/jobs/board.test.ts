@@ -7,17 +7,17 @@ import { JobQueue } from '../../src/jobs/queue.ts';
 import { databaseWithJobs } from './tables.ts';
 
 let database = new Database('sqlite::memory:');
-let board = new JobBoard(database);
+let board = new JobBoard(database, ['orders.send']);
 
 beforeEach(async () => {
   database = await databaseWithJobs();
-  board = new JobBoard(database);
+  board = new JobBoard(database, ['orders.send']);
 });
 
 /** Stores a job in this state, which was recorded at this time. */
-async function add(state = 'failed', createdAt = 0): Promise<string> {
+async function add(state = 'failed', createdAt = 0, name = 'orders.send'): Promise<string> {
   const { id } = await new JobQueue(database).add({
-    name: 'orders.send',
+    name,
     payload: '{}',
     priority: 'normal',
     maxAttempts: 2,
@@ -55,6 +55,7 @@ test('without a job, nothing is late', async () => {
     workers: [],
     failures: [],
     schedules: [],
+    undeclared: [],
   });
 });
 
@@ -126,6 +127,23 @@ test('a regular job is late once its time is over for more than a minute', async
     { name: 'orders.due', ...row, next_at: times['orders.due'], late: false },
     { name: 'orders.soon', ...row, next_at: times['orders.soon'], late: false },
   ]);
+});
+
+test('the jobs that wait for a handler are counted by name, 100 names at most', async () => {
+  await add('queued', 1);
+  await add('queued', 1, 'orders.new');
+  await add('running', 2, 'orders.new');
+  await add('failed', 3, 'orders.new');
+  await add('failed', 4, 'orders.old');
+  expect((await board.status()).undeclared).toEqual([{ name: 'orders.new', jobs: 2 }]);
+
+  for (let number = 100; number <= 200; number += 1) {
+    await add('queued', 1, `orders.a${String(number)}`);
+  }
+
+  const names = (await board.status()).undeclared.map(({ name }) => name);
+
+  expect([names.length, names[0], names.at(-1)]).toEqual([100, 'orders.a100', 'orders.a199']);
 });
 
 test('a failed job that is retried has all of its attempts, now and without an end', async () => {

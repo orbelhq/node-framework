@@ -1,4 +1,4 @@
-import { type FailedJob, JobBoard, type JobsStatus, type ScheduleStatus, type WorkerStatus } from '../jobs/index.ts';
+import type { FailedJob, JobBoard, JobsStatus, ScheduleStatus, UndeclaredJob, WorkerStatus } from '../jobs/index.ts';
 import { type Call, type Command, onApi, type Output, table, UsageError } from './command.ts';
 
 function timeOf(milliseconds: number): string {
@@ -18,8 +18,13 @@ function scheduleRow({ name, cron, time_zone: timeZone, next_at: next, late }: S
   return [name, cron, timeZone, timeOf(next), late ? 'yes' : 'no'];
 }
 
+function undeclaredRow({ name, jobs }: UndeclaredJob): readonly string[] {
+  return [name, String(jobs)];
+}
+
 const workerTitles = ['WORKER', 'STARTED AT', 'SEEN AT', 'LATE'];
 const scheduleTitles = ['REGULAR JOB', 'CRON', 'TIME ZONE', 'NEXT AT', 'LATE'];
+const undeclaredTitles = ['UNDECLARED JOB', 'JOBS'];
 const failureTitles = ['FAILED JOB', 'NAME', 'ATTEMPTS', 'RECORDED AT', 'LAST ERROR'];
 
 /** A table of these rows, or nothing without one. */
@@ -35,13 +40,14 @@ function textOf({ queued, running, failed, oldest_late_ms: age, ...lists }: Jobs
     `${String(queued)} queued, ${String(running)} running, ${String(failed)} failed. ${late}`,
     ...(workers.length > 0 ? workers : ['No worker runs: npx orbel jobs work']),
     ...listOf(scheduleTitles, lists.schedules.map(scheduleRow)),
+    ...listOf(undeclaredTitles, lists.undeclared.map(undeclaredRow)),
     ...listOf(failureTitles, lists.failures.map(failureRow)),
   ].join('\n\n');
 }
 
 function onBoard(use: (board: JobBoard, call: Call) => Promise<Output>): Command['run'] {
-  return onApi(async ({ database }, call) => {
-    const board = new JobBoard(database);
+  return onApi(async (app, call) => {
+    const board = app.board();
 
     await board.check();
 
@@ -69,7 +75,7 @@ function onFailed(change: (board: JobBoard, id: string) => Promise<void>, text: 
 export const jobsCommands: readonly Command[] = [
   {
     name: 'jobs status',
-    description: 'Count the background jobs, and list the workers, the regular jobs and the failed ones',
+    description: 'Count the background jobs, and list the workers, the regular, undeclared and failed ones',
     run: onBoard(async (board) => {
       const status = await board.status();
 

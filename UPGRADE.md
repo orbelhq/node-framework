@@ -2,6 +2,17 @@
 
 Each version that requires a change in your code has a section here, newest first. `CHANGELOG.md` lists everything else.
 
+## From 1.9 to 1.10
+
+Nothing to change in most projects. Look at these:
+
+- A job whose handler was removed waits, where it failed after its last attempt before. `orbel jobs status` lists it as
+  `undeclared`, and an alert on `failed` no longer sees it: watch `undeclared` or `oldest_late_ms` of `--json`. The guide
+  says how to [remove a job](docs/guide.md#a-job-that-changes).
+- The workers of 1.8 and 1.9 still take the jobs that they do not know. The deployment of 1.10 itself is thus as before, and the
+  next ones are safe.
+- `new JobBoard(database)`, that the guide never showed, needs the names of the jobs too: call `app.board()` instead.
+
 ## From 1.7 to 1.8
 
 Nothing to change in most projects. Look at these:

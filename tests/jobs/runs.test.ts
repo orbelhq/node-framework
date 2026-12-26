@@ -7,12 +7,13 @@ import { FaultyDatabase } from './faulty.ts';
 
 let faulty = await FaultyDatabase.create();
 let queue = new JobQueue(faulty.database);
-let runs = new JobRuns(faulty.database);
+const names = ['low', 'first', 'second', 'later', 'high', 'send'].map((verb) => `orders.${verb}`);
+let runs = new JobRuns(faulty.database, names);
 
 beforeEach(async () => {
   faulty = await FaultyDatabase.create();
   queue = new JobQueue(faulty.database);
-  runs = new JobRuns(faulty.database);
+  runs = new JobRuns(faulty.database, names);
 });
 
 const send: NewJob = {
@@ -64,6 +65,16 @@ test('without a job that is due, the wait is the one of the next, whatever its p
   expect(wait).toBeLessThanOrEqual(60_000);
 });
 
+test('the jobs of another release are passed over, however many come first', async () => {
+  for (let number = 0; number < 40; number += 1) {
+    await queue.add({ ...send, name: 'orders.new', priority: 'high', at: 1 });
+  }
+
+  expect(await runs.find(32)).toMatchObject({ jobs: [], wait: Infinity });
+  await queue.add({ ...send, priority: 'low', at: 2 });
+  expect((await runs.find(1)).jobs).toMatchObject([{ name: 'orders.send' }]);
+});
+
 test('of two workers that found a job, one takes it, for its lease', async () => {
   await queue.add({ ...send, payload: '{"number":7}' });
 
@@ -71,7 +82,7 @@ test('of two workers that found a job, one takes it, for its lease', async () =>
   const taken = await runs.take(job);
 
   expect(taken).toMatchObject({ attempt: 1, payload: '{"number":7}' });
-  expect(await new JobRuns(faulty.database).take(job)).toBeUndefined();
+  expect(await new JobRuns(faulty.database, names).take(job)).toBeUndefined();
 
   const [row = {}] = await rows();
 

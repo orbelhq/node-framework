@@ -60,12 +60,15 @@ function dueJob(row: Read): DueJob {
 export class JobRuns {
   readonly signs: WorkerSigns;
   readonly #database: Database;
+  readonly #names: readonly string[];
   readonly #dialect: JobsDialect;
   readonly #now: RawBuilder<number>;
 
-  constructor(database: Database) {
+  /** `names` are those of the jobs that the worker declares: it leaves the others to another release. */
+  constructor(database: Database, names: readonly string[]) {
     this.signs = new WorkerSigns(database);
     this.#database = database;
+    this.#names = names;
     this.#dialect = dialectOf(database.driver);
     this.#now = sql.raw(this.#dialect.now);
   }
@@ -74,7 +77,7 @@ export class JobRuns {
     return this.#database.queries.$extendTables<{ orbel_jobs: JobRow }>();
   }
 
-  /** Finds the first jobs that are due, `count` at most. */
+  /** Finds the first declared jobs that are due, `count` at most. */
   async find(count: number): Promise<Found> {
     const now = await readNow(this.#queries, this.#dialect);
     let wait = Infinity;
@@ -99,6 +102,7 @@ export class JobRuns {
       .select(columns)
       .where('priority', '=', priority)
       .where('available_at', 'is not', null)
+      .where('name', 'in', this.#names)
       .orderBy('available_at')
       .orderBy('id')
       .limit(count)

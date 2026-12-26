@@ -5,7 +5,7 @@ import type { Config } from '../config/index.ts';
 import { Database, type DatabaseDriver } from '../database/index.ts';
 import { Uploads } from '../filesystem/index.ts';
 import { IdempotencyKeys } from '../idempotency/index.ts';
-import { type Job, type JobList, JobRegistry, type Jobs, type JobWorker } from '../jobs/index.ts';
+import { type Job, type JobBoard, type JobList, JobRegistry, type Jobs, type JobWorker } from '../jobs/index.ts';
 import { safeLogger } from '../log/index.ts';
 import { type McpServer, RouteTools } from '../mcp/index.ts';
 import {
@@ -19,7 +19,6 @@ import {
 import type { Sessions } from '../session/index.ts';
 import { type Seed, Seeder, Storage } from '../data/index.ts';
 import type { JsonSchema } from '../validation/index.ts';
-import { limitBody } from './body.ts';
 import { chain, Link } from './chain.ts';
 import { compress } from './compress.ts';
 import { Dispatcher } from './dispatcher.ts';
@@ -169,6 +168,11 @@ export class App {
     return this.#jobs.worker();
   }
 
+  /** What shows the jobs, for the commands `orbel jobs`. */
+  board(): JobBoard {
+    return this.#jobs.board();
+  }
+
   /**
    * Says how the errors of the domains are answered, so that a domain names neither HTTP nor Orbel:
    * `app.problems([OrderNotFound, 404], [OrderClosed, { status: 409, title: 'The order is closed' }])`. The client
@@ -232,7 +236,7 @@ export class App {
    */
   async fetch(request: Request, peer = '127.0.0.1'): Promise<Response> {
     const started = performance.now();
-    const exchange = this.#limit(
+    const exchange = this.#dispatcher.limit(
       receive(request, this.config.trustedProxies.clientAddress(peer, request.headers.get('X-Forwarded-For'))),
     );
     const response = await compress(request, await this.#receiver.answer(exchange));
@@ -244,15 +248,6 @@ export class App {
     });
 
     return request.method === 'HEAD' ? new Response(null, response) : response;
-  }
-
-  // Before the middlewares, as one of them may read the body.
-  #limit(exchange: Exchange): Exchange {
-    const { request, url } = exchange;
-
-    return request.body === null
-      ? exchange
-      : { ...exchange, request: limitBody(request, this.#dispatcher.largestBody(request, url)) };
   }
 
   // The entry points of the framework answer before the middlewares: a load balancer is never throttled.

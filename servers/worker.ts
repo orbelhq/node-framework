@@ -16,7 +16,7 @@ import { postgres } from '@orbel/framework/postgres';
 import { runJobs, testConfig } from '@orbel/framework/testing';
 
 import { writeMigration } from '../src/database/index.ts';
-import { JobBoard, jobsTables } from '../src/jobs/index.ts';
+import { jobsTables } from '../src/jobs/index.ts';
 
 // Its own database: the other files of this folder run at the same time, and use the same tables.
 const databaseUrl = new URL(String(process.env['DATABASE_URL']));
@@ -91,6 +91,38 @@ await test('several workers run each job once, and all of them', async () => {
   await Promise.all(apps.map((one) => one.close()));
 });
 
+const added = job('orders.added', z.object({ number: z.int() }));
+const done: number[] = [];
+
+/** An API of the next release, that has a job more. */
+function newRelease(): App {
+  return newApp().jobs(() => [added.handle(({ number }) => done.push(number))]);
+}
+
+/** Has the workers run all that is due, then closes them. Gives how many jobs they ran. */
+async function runAll(...apps: readonly App[]): Promise<number> {
+  const counts = await Promise.all(apps.map(runJobs));
+
+  await Promise.all(apps.map((one) => one.close()));
+
+  return counts.reduce((sum, count) => sum + count);
+}
+
+await test('the workers of the old release leave the jobs of the new one, which does each once', async () => {
+  const numbers = Array.from({ length: 200 }, (_none, number) => number);
+  const release = newRelease();
+  const options = { maxAttempts: 1, priority: 'high' } as const;
+
+  await Promise.all(numbers.map((number) => release.queue(added).enqueue('orders.added', { number }, options)));
+  await Promise.all(numbers.map((number) => jobs.enqueue(name, { number })));
+  assert.equal(await runAll(newApp(), newApp(), newApp(), newApp()), 200);
+  assert.deepEqual((await app.board().status()).undeclared, [{ name: 'orders.added', jobs: 200 }]);
+  assert.ok((await rows()).every(({ state, attempts }) => state === 'queued' && attempts === 0));
+  assert.equal(await runAll(release), 200);
+  assert.deepEqual(new Set(done), new Set(numbers));
+  assert.deepEqual(await rows(), []);
+});
+
 await test('a job that fails is tried again, then has failed, by the clock of the server', async () => {
   work = (_number, { attempt }) => Promise.reject(new Error(`attempt ${String(attempt)}`));
   await jobs.enqueue(name, { number: 1 }, { maxAttempts: 2 });
@@ -110,18 +142,26 @@ await test('a job that fails is tried again, then has failed, by the clock of th
 });
 
 await test('a failed job is shown, with its times as numbers', async () => {
-  const board = new JobBoard(app.database);
+  const board = app.board();
   const { failures, ...status } = await board.status();
   const [row = {}] = await rows();
 
-  assert.deepEqual(status, { queued: 0, running: 0, failed: 1, oldest_late_ms: null, workers: [], schedules: [] });
+  assert.deepEqual(status, {
+    queued: 0,
+    running: 0,
+    failed: 1,
+    oldest_late_ms: null,
+    workers: [],
+    schedules: [],
+    undeclared: [],
+  });
   assert.deepEqual(failures, [
     { id: row['id'], name, attempts: 2, created_at: Number(row['created_at']), last_error: 'attempt 2' },
   ]);
 });
 
 await test('a failed job runs again when it is retried, and is deleted', async () => {
-  const board = new JobBoard(app.database);
+  const board = app.board();
   const id = String((await rows())[0]?.['id']);
 
   await board.retry(id);

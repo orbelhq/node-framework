@@ -61,7 +61,7 @@ export class JobWorker {
 
   constructor(context: WorkerContext) {
     this.#context = context;
-    this.#runs = new JobRuns(context.database);
+    this.#runs = new JobRuns(context.database, [...context.handlers.keys()]);
     this.#schedules = new Schedules({ ...context, runs: this.#runs });
   }
 
@@ -210,6 +210,7 @@ export class JobWorker {
     try {
       const handler = this.#context.handlers.get(name);
 
+      // Only MySQL, which takes `A` for `a`, finds the row of such a name, and `enqueue` never writes one.
       if (handler === undefined) {
         throw new TypeError(`No handler of this worker does the job ${name}.`);
       }

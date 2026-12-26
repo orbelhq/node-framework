@@ -24,7 +24,7 @@ beforeEach(async () => {
 
 /** The schedules of a worker that has just started: its first sign of life is given. */
 async function started(cron: string, options?: ScheduleOptions): Promise<{ schedules: Schedules; runs: JobRuns }> {
-  const runs = new JobRuns(faulty.database);
+  const runs = new JobRuns(faulty.database, [name]);
   const declared = declaredSchedule(schedule(cancel, cron, options), { maxAttempts: 10, lease: 300 });
 
   await runs.signs.give();
@@ -153,7 +153,7 @@ test('the last worker that lives gives the row its values again, from now', asyn
 });
 
 test('a worker without a schedule asks the database nothing', async () => {
-  const runs = new JobRuns(faulty.database);
+  const runs = new JobRuns(faulty.database, [name]);
   const logger = new Logger('info');
   const schedules = new Schedules({ database: faulty.database, runs, schedules: [], logger });
 

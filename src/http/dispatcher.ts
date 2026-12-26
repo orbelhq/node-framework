@@ -1,7 +1,7 @@
 import { Problem } from '../problem/index.ts';
 import { bodyOf, type Exchange, type Match, readParams, type Route, RouteTree } from '../routing/index.ts';
 import type { Link } from './chain.ts';
-import { largestJson } from './body.ts';
+import { largestJson, limitBody } from './body.ts';
 import { largestForm } from './form.ts';
 import { answerUnrouted } from './reply.ts';
 import type { RoutedExchange } from './runner.ts';
@@ -35,9 +35,20 @@ export class Dispatcher {
     this.#tree.add(route, { route, accepts, largest, link });
   }
 
-  /** The most bytes of the body of a request: those of its route, or of JSON on a path that no route has. */
-  largestBody(request: Request, url: URL): number {
-    return this.#find(request, url, request.method)?.largest ?? largestJson;
+  /**
+   * Limits the body of a request to the bytes of its route, or of JSON on a path that no route has. It comes before the
+   * middlewares, as one of them may read the body.
+   */
+  limit(exchange: Exchange): Exchange {
+    const { request, url } = exchange;
+
+    if (request.body === null) {
+      return exchange;
+    }
+
+    const largest = this.#find(request, url, request.method)?.largest ?? largestJson;
+
+    return { ...exchange, request: limitBody(request, largest) };
   }
 
   /** Gives the request to its route. Throws a `404` for a path that nothing answers. */
