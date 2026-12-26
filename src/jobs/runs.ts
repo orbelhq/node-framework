@@ -111,7 +111,7 @@ export class JobRuns {
   take(job: DueJob): Promise<TakenJob | undefined> {
     const leaseId = randomUUID();
 
-    return this.#alone(async () => {
+    return this.alone(async () => {
       const { numUpdatedRows } = await this.#asFound(job)
         .set({ state: 'running', attempts: job.attempt, lease_id: leaseId, available_at: this.#in(job.lease) })
         .executeTakeFirstOrThrow();
@@ -128,7 +128,7 @@ export class JobRuns {
 
   /** Fails a job that does not run, unless another worker was faster. */
   drop(job: DueJob, reason: string): Promise<boolean> {
-    return this.#alone(async () => {
+    return this.alone(async () => {
       const { numUpdatedRows } = await this.#asFound(job)
         .set({ state: 'failed', lease_id: null, last_error: reason, available_at: null })
         .executeTakeFirstOrThrow();
@@ -139,7 +139,7 @@ export class JobRuns {
 
   /** Deletes a job that is done. Answers whether it was still its worker's. */
   end(job: TakenJob): Promise<boolean> {
-    return this.#alone(async () => {
+    return this.alone(async () => {
       const isDeleted = await this.#delete(job);
 
       await this.signs.give();
@@ -171,7 +171,7 @@ export class JobRuns {
 
   /** Writes the failure of a job, and gives what becomes of it, unless it was no longer its worker's. */
   fail(job: TakenJob, message: string): Promise<Failure | undefined> {
-    return this.#alone(async () => {
+    return this.alone(async () => {
       const failure = failureOf(job, await readNow(this.#queries, this.#dialect), message);
       const state = failure.nextAt === null ? 'failed' : 'queued';
       const { numUpdatedRows } = await this.#queries
@@ -206,8 +206,11 @@ export class JobRuns {
     return String(row?.payload);
   }
 
-  // A database undoes a whole transaction to break a deadlock: nothing of it is written, and the handler is not in it.
-  async #alone<R>(work: () => Promise<R>): Promise<R> {
+  /**
+   * Runs `work` in a transaction of its own, and again when the database undid it to break a deadlock: nothing of it is
+   * then written. No handler is part of it.
+   */
+  async alone<R>(work: () => Promise<R>): Promise<R> {
     try {
       return await this.#database.transaction(work);
     } catch (error) {
@@ -215,7 +218,7 @@ export class JobRuns {
         throw error;
       }
 
-      return this.#alone(work);
+      return this.alone(work);
     }
   }
 }

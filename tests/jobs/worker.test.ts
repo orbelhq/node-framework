@@ -26,7 +26,7 @@ function workerOf(run: HandledJob['run']): JobWorker {
   const logger = new Logger('info', (line) => lines.push(line));
   const handlers = new Map([[send.name, { job: declaredJob(send), run }]]);
 
-  return new JobWorker({ database: faulty.database, handlers, pollInterval: 10, logger });
+  return new JobWorker({ database: faulty.database, handlers, schedules: [], pollInterval: 10, logger });
 }
 
 function note(payload: unknown): void {

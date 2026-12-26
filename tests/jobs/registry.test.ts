@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { Database } from '../../src/database/index.ts';
 import { job } from '../../src/jobs/job.ts';
 import { JobRegistry } from '../../src/jobs/registry.ts';
+import { schedule, ScheduledRun } from '../../src/jobs/schedule.ts';
 import { testConfig } from '../../src/testing/index.ts';
 import { databaseWithJobs } from './tables.ts';
 
@@ -70,6 +71,31 @@ test('a job that no handler does stops the start', async () => {
   );
   registry.handle([send.handle(done)]);
   await expect(registry.check()).resolves.toBeUndefined();
+});
+
+test('a schedule needs the handler of its job, before it or after', async () => {
+  const cancel = job('orders.cancel_unpaid', ScheduledRun);
+  const registry = registryOf(await databaseWithJobs());
+
+  registry.handle([schedule(cancel, '0 3 * * *')]);
+  await expect(registry.check()).rejects.toThrow('The job orders.cancel_unpaid has no handler');
+  registry.handle([cancel.handle(done)]);
+  await expect(registry.check()).resolves.toBeUndefined();
+});
+
+test('a job has one schedule, that is well written, and one schema', () => {
+  const cancel = job('orders.cancel_unpaid', ScheduledRun);
+  const twice = [schedule(cancel, '0 3 * * *'), schedule(cancel, '0 4 * * *')];
+
+  expect(() => {
+    registryOf().handle(twice);
+  }).toThrow('The job orders.cancel_unpaid has two schedules.');
+  expect(() => {
+    registryOf().handle([schedule(cancel, '0 3 * *')]);
+  }).toThrow('The schedule of orders.cancel_unpaid is wrong. The cron "0 3 * *" is not five fields');
+  expect(() => {
+    registryOf().handle([cancel.handle(done), schedule(job(cancel.name, ScheduledRun), '0 3 * * *')]);
+  }).toThrow('Two jobs have the name orders.cancel_unpaid');
 });
 
 test('a worker needs a handler', async () => {

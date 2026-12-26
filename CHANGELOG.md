@@ -5,6 +5,13 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Regular jobs: `schedule(cancelUnpaidJob, '0 3 * * *', { timeZone: 'Europe/Paris' })`, beside the handler of the job,
+  runs it at the times of a cron expression, once whatever the number of workers. Its payload is a `ScheduledRun`: the
+  time planned. A run that was missed takes place once, or not at all with `missed: 'skip'`. The API does not start with a
+  wrong expression, an unknown time zone or a job without a handler. The table of `orbel make migration jobs` is enough.
+
 ## [1.8.0] - 2026-12-26
 
 ### Added

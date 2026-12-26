@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 
 import { type JsonSchema, objectSchemaOf } from '../validation/index.ts';
+import type { ScheduledJob } from './schedule.ts';
 
 /** What a handler gets beside the payload of its job. */
 export interface RunningJob {
@@ -22,8 +23,8 @@ export interface HandledJob {
   readonly run: (payload: never, running: RunningJob) => unknown;
 }
 
-/** The handlers of a domain, that `app.jobs` takes. */
-export type JobList = readonly HandledJob[];
+/** The handlers and the schedules of a domain, that `app.jobs` takes. */
+export type JobList = readonly (HandledJob | ScheduledJob)[];
 
 /** Work that a request leaves for later: its name, and the schema of its payload. */
 export interface Job<Name extends string = string, Input = unknown, T = unknown> {
