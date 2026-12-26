@@ -12,6 +12,7 @@ import type { PoolClient } from 'pg';
 import { z } from 'zod';
 
 import { App, route } from '@orbel/framework';
+import { Database } from '@orbel/framework/database';
 import { mysql } from '@orbel/framework/mysql';
 import { postgres } from '@orbel/framework/postgres';
 import { client, testConfig } from '@orbel/framework/testing';
@@ -19,14 +20,21 @@ import { client, testConfig } from '@orbel/framework/testing';
 import { writeMigration } from '../src/database/index.ts';
 import { keysTable } from '../src/idempotency/index.ts';
 
-const app = new App(testConfig({ databaseUrl: String(process.env['DATABASE_URL']) }), [postgres, mysql]);
+// Its own database: the other files of this folder run at the same time, and one drops the table of the migrations.
+const databaseUrl = new URL(String(process.env['DATABASE_URL']));
+const own = `${databaseUrl.pathname.slice(1)}_idempotency`;
+const shared = new Database(databaseUrl.href, [postgres, mysql]);
+
+await sql`DROP DATABASE IF EXISTS ${sql.id(own)}`.execute(shared.queries);
+await sql`CREATE DATABASE ${sql.id(own)}`.execute(shared.queries);
+await shared.close();
+databaseUrl.pathname = own;
+
+const app = new App(testConfig({ databaseUrl: databaseUrl.href }), [postgres, mysql]);
 const { queries, driver } = app.database;
 const Payment = z.object({ id: z.int(), cents: z.int() });
 const payments = app.storage.table('payments', Payment);
 
-await sql`DROP TABLE IF EXISTS idempotency_keys`.execute(queries);
-await sql`DROP TABLE IF EXISTS payments`.execute(queries);
-await sql`DROP TABLE IF EXISTS migrations`.execute(queries);
 await sql`CREATE TABLE payments (id ${sql.raw(driver.columns.id)}, cents INT)`.execute(queries);
 
 const folder = mkdtempSync(join(tmpdir(), 'orbel-'));

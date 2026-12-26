@@ -152,4 +152,23 @@ await test('a job that starts at the same moment is not cancelled: the answer is
   assert.equal((await rowsOf('raced')).length, 1);
 });
 
+await test('a job that another request stores at the same moment has no other answer than its own', async () => {
+  const answers = new Set<string>();
+
+  // The moment is short: about one time in ten, when the answer read the job that came after the write.
+  for (const place of Array.from({ length: 200 }).keys()) {
+    const key = `late:${String(place)}`;
+    const later = inOneMinute();
+
+    const [, moved] = await Promise.all([
+      jobs.enqueue(name, { number: 7 }, { key }),
+      jobs.reschedule(name, key, later),
+    ]);
+
+    answers.add(moved);
+  }
+
+  assert.equal(answers.has('expires_first'), false);
+});
+
 await app.close();

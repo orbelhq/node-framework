@@ -42,6 +42,17 @@ test('a file of a role has its name alone, or after that of the model', () => {
   expect(guard(projectWith(named))).toEqual({ code: 0, output: '' });
 });
 
+test.each(['src/users/jobs.ts', 'src/users/welcome.job.ts', 'src/orders/receipt.job.ts', 'src/orders/order.jobs.ts'])(
+  'a job has its file beside the routes or the layers: %s',
+  (path) => {
+    const [, domain = '', file = ''] = path.split('/');
+    const root = domain === 'users' ? 'src/users/routes.ts' : 'src/orders/module.ts';
+    const declared = { ...clean, [path]: '', [root]: `${clean[root]}\nimport { sent } from './${file}';` };
+
+    expect(guard(projectWith(declared))).toEqual({ code: 0, output: '' });
+  },
+);
+
 test.each(['src/orders/service.ts', 'src/orders/order.service.ts'])(
   'a domain in layers that another one calls has %s',
   (path) => {
@@ -78,6 +89,7 @@ test.each([
   ['database/helpers.sql', 'A file or folder has a vague name'],
   ['src/users/http/v1/routes.ts', 'A domain is a folder of src/'],
   ['src/users/user.handler.ts', 'A domain is a folder of src/'],
+  ['src/orders/application/receipt.job.ts', 'A domain is a folder of src/'],
   ['src/users/UserService.ts', 'A domain is a folder of src/'],
   ['src/users/Notes.md', 'A domain is a folder of src/'],
   ['src/orders/params.ts', 'A domain is flat or in layers'],
