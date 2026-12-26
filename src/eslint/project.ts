@@ -33,6 +33,11 @@ const system = {
   message: systemMessage,
 };
 const storage = { group: ['@orbel/framework/data', '@orbel/framework/database'], message: roleMessage };
+// The jobs are stored with the rows: a use case asks a port for one, and an adapter enqueues it.
+const jobs = {
+  regex: '^@orbel/framework/jobs$|^(\\.\\./)+[^/]+\\.jobs?\\.ts$',
+  message: 'A use case leaves a job to a port of its domain: the infrastructure enqueues it.',
+};
 const orm = {
   regex: '^(drizzle-orm|typeorm|sequelize|objection|@(prisma|sequelize|mikro-orm)/[^/]+)(/|$)',
   message:
@@ -162,7 +167,7 @@ const layered = [
   refuse('src/*/domain/*/**/*.ts', [nestedPure], [...httpGlobals, ...impure]),
   refuse(
     'src/*/application/**/*.ts',
-    [...withoutHttp, system, storage, ...sql, orm, layers('infrastructure', 'http')],
+    [...withoutHttp, system, storage, jobs, ...sql, orm, layers('infrastructure', 'http')],
     [...httpGlobals, ...reachesOut],
   ),
   refuse('src/*/infrastructure/**/*.ts', [inside, layers('http')]),

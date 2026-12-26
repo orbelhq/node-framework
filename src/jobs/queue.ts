@@ -151,15 +151,15 @@ export class JobQueue {
     return refusal ?? 'rescheduled';
   }
 
-  // Of a job that starts at the same moment, the answer is the state that decided. A server holds the row first. The
-  // first write of SQLite holds the whole file, so it comes before the read.
+  // Of a job that starts at the same moment, the answer is the state that decided. A server holds the row first: a job
+  // that it does not find then is not found, even if another request stores it meanwhile. The first write of SQLite
+  // holds the whole file, so it comes before the read.
   #change(job: KeyedJob, write: () => Promise<bigint>): Promise<Refusal | undefined> {
     return this.#database.transaction(async () => {
-      if (this.#dialect.holdsRows) {
-        await this.#stateOf(job);
-      }
+      const isThere = !this.#dialect.holdsRows || (await this.#stateOf(job)) !== undefined;
+      const isChanged = isThere && (await write()) > 0n;
 
-      return (await write()) > 0n ? undefined : refusalOf(await this.#stateOf(job));
+      return isChanged ? undefined : refusalOf(isThere ? await this.#stateOf(job) : undefined);
     });
   }
 

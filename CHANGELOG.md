@@ -36,6 +36,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - `orbel check` refuses a service that gives its table, its storage or an open query to its callers, and the queries of a
   domain in another one.
 - `orbel check` refuses a call to a port of the domain, or to its adapter, in `http/` and in a module: a use case calls it.
+- `orbel check` takes the files of the jobs, `jobs.ts`, `receipt.job.ts` or `order.jobs.ts`, beside the routes of a flat
+  domain or beside the layers. It refuses the jobs in `application/`: a use case asks a port, and an adapter enqueues.
 - `typescript` is an optional peer dependency, for `@orbel/framework/eslint`. The projects have it already.
 
 ### Fixed

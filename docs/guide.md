@@ -159,6 +159,7 @@ src/users/
   user.response.ts     the public JSON
   user.service.ts      the use cases, on the table
   user.ts              the model and its rules
+  welcome.job.ts       a job that a request leaves for later, if any
 ```
 
 The name of the model may be left out, `service.ts`: the checks hold both to the same rules.
@@ -172,6 +173,7 @@ src/orders/
   infrastructure/  SqlOrders, the adapter of the port
   http/            the routes, the controller, the params and the response
   order.module.ts  binds the port to its adapter, and gives the errors a status
+  receipt.job.ts   a job, if any: it calls a use case, as a route does
 ```
 
 `npm run lint` holds each file to its role. In `domain/`, an import that leaves the folder, `fetch`, `process` and
@@ -410,9 +412,12 @@ A service gets what `app.jobs` gave, a `Jobs<typeof receiptJob>`, and enqueues i
 await this.#storage.transaction(async () => {
   const order = await this.#orders.create(params);
 
-  await this.#jobs.enqueue('orders.send_receipt', { number: order.id }, { key: `order:${order.id}` });
+  await this.#jobs.enqueue('orders.send_receipt', { number: order.id }, { key: `order:${String(order.id)}` });
 });
 ```
+
+In a domain in layers, `receipt.job.ts` is beside the layers and `order.module.ts` declares it. The use case knows a port of
+`domain/`, such as `Receipts`, and its adapter in `infrastructure/` gets the `Jobs` and enqueues.
 
 `enqueue` answers the `id` of the job, its `state` and whether it was `created`. Without a transaction, the job is stored
 alone.
