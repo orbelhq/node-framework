@@ -437,9 +437,34 @@ wait in their table.
 A handler calls the service, and never the storage. **A job may run twice**, when a process stops right after the work:
 give its `id`, the same each time, to the API that you call, or store it under a unique constraint.
 
+A handler whose effect is in the database may end its job in the same transaction, with `job.complete`. That effect is then
+kept once, even when the job runs twice:
+
+```ts
+receiptJob.handle(async ({ number }, job) => {
+  await orders.sendReceipt(number, job.id);
+  await job.complete(() => orders.markReceiptSent(number));
+});
+```
+
+Call the other APIs before `job.complete`, never inside, where they would hold the locks of the database. Call it once in an
+attempt, and out of any transaction, since it opens its own. When the lease ended, it throws and the effect does not take
+place. When the effect fails, both are undone and the attempt has failed.
+
 In a domain in layers, both files are in `infrastructure/`. The use case knows a port of `domain/`, such as `Receipts`,
 whose adapter gets the `Jobs` and enqueues; the handler calls a use case. `order.module.ts` binds them, and exports the
 function that `bootstrap/routes.ts` gives to `app.jobs`.
+
+Three commands show the jobs, and what to do with those that failed for good:
+
+| Command                      | What it does                                                                            |
+| ---------------------------- | --------------------------------------------------------------------------------------- |
+| `npx orbel jobs status`      | Counts the jobs, says how long the oldest late one has waited, lists workers and errors |
+| `npx orbel jobs retry <id>`  | Runs a failed job again, with all of its attempts and without its `expiresAt`           |
+| `npx orbel jobs delete <id>` | Deletes a failed job, whose key is then free                                            |
+
+An age that grows says that the workers are stopped, or too few. With `--json`, `oldest_late_ms` holds it, for what watches
+your servers. A worker that is `late` crashed, or does not reach the database.
 
 In a test, `runJobs` runs the jobs that are due, without a worker, and gives how many. It throws for one that fails:
 
@@ -478,7 +503,7 @@ alone.
 - The row keeps the payload as you gave it, with the fields that the schema does not know: put no secret in it.
 - A handler that throws is tried again after 30 seconds, then 1 minute, 2 minutes, up to one hour. After its last attempt,
   the job stays in the table as `failed`, with the message of the error in `last_error`. That message may hold what a client
-  sent: write yours without it.
+  sent: write yours without it. `orbel jobs status` shows it.
 - A worker holds a job for its `lease`, and does not renew it. After a crash, another one runs the job again at the end of
   the lease; a job that lasts longer than its lease may run twice at once. Give a long job a longer `lease`.
 - The worker takes the `high` jobs first, then the oldest. Between several workers, a job may start before an older one of

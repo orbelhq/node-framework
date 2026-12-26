@@ -84,7 +84,7 @@ test('a job gets its payload, its id and its attempt, then its row is gone', asy
   expect(seen).toEqual([
     [
       { number: 7, copies: 1 },
-      { id, attempt: 1 },
+      { id, attempt: 1, complete: expect.any(Function) as unknown },
     ],
   ]);
   expect([await rows(), await rows('orbel_job_workers')]).toEqual([[], []]);
@@ -97,6 +97,7 @@ test('a job that fails waits, and its next attempt says its number', async () =>
   const now = Date.now();
 
   await expect(workerOf(fail).runDue()).rejects.toThrow('The job orders.send failed: no paper');
+  expect(await rows('orbel_job_workers')).toEqual([]);
 
   const [row = {}] = await rows();
 
@@ -105,8 +106,8 @@ test('a job that fails waits, and its next attempt says its number', async () =>
   expect(logged()).toMatchObject([{ level: 'warn', message: 'job failed, and will run again', id, attempt: 1 }]);
 
   await passTime();
-  await workerOf((_payload, running) => seen.push(running)).runDue();
-  expect(seen).toEqual([{ id, attempt: 2 }]);
+  await workerOf((_payload, running) => seen.push([running.id, running.attempt])).runDue();
+  expect(seen).toEqual([[id, 2]]);
 });
 
 test('a job without an attempt left has failed, and stays there', async () => {

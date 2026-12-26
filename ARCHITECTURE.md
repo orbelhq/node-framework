@@ -105,6 +105,12 @@ of the workers, and `orbel_job_schedules`, which nothing uses yet.
    until the lease ends.
 4. A lease that ended makes the job due again. After its last attempt, or once it expired, the job is `failed`.
 
+A handler may end its job itself with `job.complete` (`jobs/completion.ts`): one transaction deletes the row, for that
+`lease_id` only, then runs the work. After a connection that was lost in its commit, the worker writes the failure: it finds
+no row when the commit was kept.
+
+`orbel jobs status`, `retry` and `delete` (`jobs/board.ts`) read and change the tables, without the handlers.
+
 `jobs/dialect.ts` holds what each database writes its own way: its clock, which is the only one that counts, its types, its
 answer to a key that is taken and its codes for a deadlock.
 

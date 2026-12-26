@@ -1,4 +1,6 @@
-import type { DatabaseDriver } from '../database/index.ts';
+import { sql } from 'kysely';
+
+import type { Database, DatabaseDriver } from '../database/index.ts';
 import { dialectOf, type JobColumns } from './dialect.ts';
 
 /** Where a job is: it waits, it runs, or it failed for good. */
@@ -28,7 +30,20 @@ export type JobRow = Readonly<{
 export const priorities = { high: 1, normal: 2, low: 3 } as const;
 
 /** The tables of the jobs, that one migration creates. */
-export const jobTables = ['orbel_jobs', 'orbel_job_schedules', 'orbel_job_workers'] as const;
+const jobTables = ['orbel_jobs', 'orbel_job_schedules', 'orbel_job_workers'] as const;
+
+/** Throws when a table of the jobs cannot be read, and says who needs it. */
+export async function checkTables({ queries }: Database, who: string): Promise<void> {
+  try {
+    for (const table of jobTables) {
+      await sql`SELECT 1 FROM ${sql.table(table)} WHERE 1 = 0`.execute(queries);
+    }
+  } catch (cause) {
+    const reason = `${who} needs the tables ${jobTables.join(', ')}`;
+
+    throw new Error(`${reason}: npx orbel make migration jobs, then npx orbel migrate.`, { cause });
+  }
+}
 
 function createJobs({ id, text, key, priority, moment }: JobColumns): string {
   return `CREATE TABLE orbel_jobs (

@@ -7,6 +7,7 @@ import { cacheCommands } from './cache.ts';
 import { checkCommands } from './check.ts';
 import { type Call, type Command, type Output, type Project, table, UsageError } from './command.ts';
 import { frameworkVersion, inspectCommands } from './inspect.ts';
+import { jobsCommands } from './jobs.ts';
 import { makeCommands } from './make.ts';
 import { CommandTools, serveTools } from './mcp.ts';
 import { migrateCommands } from './migrate.ts';
@@ -31,6 +32,7 @@ const commands: readonly Command[] = [
   ...cacheCommands,
   ...checkCommands,
   ...processCommands,
+  ...jobsCommands,
   ...makeCommands,
   ...migrateCommands,
   ...seedCommands,
