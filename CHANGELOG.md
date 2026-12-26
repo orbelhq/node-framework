@@ -5,6 +5,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-26
+
 ### Added
 
 - `orbel jobs status` lists the jobs that wait and that no handler does, by name; `--json` gives them in `undeclared`.
