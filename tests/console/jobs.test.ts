@@ -59,6 +59,21 @@ test('jobs status shows the counts, the workers and the failures, without a cont
   );
 });
 
+test('jobs status shows the regular jobs, with their next time', async () => {
+  const database = new Database(databaseUrl);
+
+  await createJobsTables(database);
+  await sql`INSERT INTO orbel_job_schedules VALUES
+    ('orders.cancel_unpaid', '0 3 * * *', 'Europe/Paris', 1),
+    ('orders.report', '0 8 * * 1', 'UTC', 32503680000000)`.execute(database.queries);
+  await database.close();
+  expect((await run('jobs status'))?.text.split('\n').slice(4)).toEqual([
+    'REGULAR JOB           CRON       TIME ZONE     NEXT AT                   LATE',
+    'orders.cancel_unpaid  0 3 * * *  Europe/Paris  1970-01-01T00:00:00.001Z  yes',
+    'orders.report         0 8 * * 1  UTC           3000-01-01T00:00:00.000Z  no',
+  ]);
+});
+
 test('jobs status says that no worker runs', async () => {
   const database = new Database(databaseUrl);
 

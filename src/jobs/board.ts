@@ -2,7 +2,8 @@ import { sql } from 'kysely';
 
 import type { Database } from '../database/index.ts';
 import { dialectOf, readNow } from './dialect.ts';
-import { checkTables, type JobRow, type JobState } from './table.ts';
+import { runPatience } from './schedule.ts';
+import { checkTables, type JobRow, type JobState, type ScheduleRow } from './table.ts';
 
 /** A worker that gave a sign of life. The times are in milliseconds since 1970. */
 export interface WorkerStatus {
@@ -22,6 +23,16 @@ export interface FailedJob {
   readonly last_error: string | null;
 }
 
+/** A regular job, and its next time in milliseconds since 1970. */
+export interface ScheduleStatus {
+  readonly name: string;
+  readonly cron: string;
+  readonly time_zone: string;
+  readonly next_at: number;
+  /** Whether that time is over for more than a minute: no worker is free, or none declares the schedule. */
+  readonly late: boolean;
+}
+
 /** Where the jobs and their workers are, as `orbel jobs status --json` gives it. */
 export interface JobsStatus extends Readonly<Record<JobState, number>> {
   /** How long the oldest job that is late has waited, in milliseconds. */
@@ -30,6 +41,8 @@ export interface JobsStatus extends Readonly<Record<JobState, number>> {
   readonly workers: readonly WorkerStatus[];
   /** The failed jobs that were recorded last. */
   readonly failures: readonly FailedJob[];
+  /** The regular jobs, by their name. */
+  readonly schedules: readonly ScheduleStatus[];
 }
 
 type Moment = number | string;
@@ -51,7 +64,11 @@ export class JobBoard {
   }
 
   get #queries() {
-    return this.#database.queries.$extendTables<{ orbel_jobs: JobRow; orbel_job_workers: WorkerRow }>();
+    return this.#database.queries.$extendTables<{
+      orbel_jobs: JobRow;
+      orbel_job_schedules: ScheduleRow;
+      orbel_job_workers: WorkerRow;
+    }>();
   }
 
   /** Throws when the database does not answer, or has no table for the jobs. */
@@ -60,7 +77,7 @@ export class JobBoard {
     await checkTables(this.#database, 'This command');
   }
 
-  /** Counts the jobs, and lists the workers and the failed jobs, 100 of each at most. */
+  /** Counts the jobs, and lists the regular ones, and the workers and the failed jobs, 100 of each at most. */
   async status(): Promise<JobsStatus> {
     const now = await readNow(this.#queries, dialectOf(this.#database.driver));
 
@@ -69,6 +86,7 @@ export class JobBoard {
       oldest_late_ms: await this.#oldestAge(now),
       workers: await this.#workers(now),
       failures: await this.#failures(),
+      schedules: await this.#schedules(now),
     };
   }
 
@@ -128,6 +146,16 @@ export class JobBoard {
       .execute();
 
     return rows.map(({ created_at: created, ...row }) => ({ ...row, created_at: momentOf(created) }));
+  }
+
+  async #schedules(now: number): Promise<readonly ScheduleStatus[]> {
+    const rows = await this.#queries.selectFrom('orbel_job_schedules').selectAll().orderBy('name').execute();
+
+    return rows.map(({ next_at: next, ...row }) => ({
+      ...row,
+      next_at: momentOf(next),
+      late: now - momentOf(next) > runPatience,
+    }));
   }
 
   /** Gives a failed job all of its attempts again, from now and without an end. Throws for any other. */

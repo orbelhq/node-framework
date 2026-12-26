@@ -457,11 +457,11 @@ function that `bootstrap/routes.ts` gives to `app.jobs`.
 
 Three commands show the jobs, and what to do with those that failed for good:
 
-| Command                      | What it does                                                                            |
-| ---------------------------- | --------------------------------------------------------------------------------------- |
-| `npx orbel jobs status`      | Counts the jobs, says how long the oldest late one has waited, lists workers and errors |
-| `npx orbel jobs retry <id>`  | Runs a failed job again, with all of its attempts and without its `expiresAt`           |
-| `npx orbel jobs delete <id>` | Deletes a failed job, whose key is then free                                            |
+| Command                      | What it does                                                                                          |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `npx orbel jobs status`      | Counts the jobs, says how long the oldest late one has waited, lists workers, regular jobs and errors |
+| `npx orbel jobs retry <id>`  | Runs a failed job again, with all of its attempts and without its `expiresAt`                         |
+| `npx orbel jobs delete <id>` | Deletes a failed job, whose key is then free                                                          |
 
 An age that grows says that the workers are stopped, or too few. With `--json`, `oldest_late_ms` holds it, for what watches
 your servers. A worker that is `late` crashed, or does not reach the database.
@@ -516,6 +516,75 @@ alone.
 - On SQLite, the workers and the API run on the same machine.
 - Use `storage.transaction`: Orbel does not see a transaction that Kysely or an ORM opened by itself.
 - The time is the one of the database, so that several servers agree.
+
+### Regular jobs
+
+A job may run at set times, such as each night. Its payload is a `ScheduledRun`, the time planned, and its schedule stands
+beside its handler:
+
+```ts
+// src/orders/cancel-unpaid.job.ts
+import { job, ScheduledRun } from '@orbel/framework/jobs';
+
+export const cancelUnpaidJob = job('orders.cancel_unpaid', ScheduledRun);
+
+// src/orders/order.jobs.ts
+export function orderJobs(app: App): JobList {
+  const orders = new OrderService(app.storage);
+
+  return [
+    cancelUnpaidJob.handle(({ scheduled_at: time }) => orders.cancelUnpaid(new Date(time))),
+    schedule(cancelUnpaidJob, '0 3 * * *', { timeZone: 'Europe/Paris' }),
+  ];
+}
+```
+
+`bootstrap/routes.ts` does not change, and the tables are those of the other jobs. `npx orbel jobs work` records each run,
+once whatever the number of workers, then does it as any job: it may be tried again, and **may run twice**. Without a worker,
+nothing is recorded.
+
+The five fields are the minute, the hour, the day of the month, the month and the day of the week, where `0` is Sunday:
+
+| Expression        | When it runs                                                |
+| ----------------- | ----------------------------------------------------------- |
+| `*/15 * * * *`    | Every 15 minutes                                            |
+| `0 3 * * *`       | Each day at 3:00                                            |
+| `30 8-18 * * 1-5` | At half past each hour from 8:30 to 18:30, Monday to Friday |
+| `0 0 1,15 * *`    | The 1st and the 15th of each month, at midnight             |
+| `0 0 1 * 1`       | The 1st of each month, and each Monday too                  |
+
+There are no names, such as `MON`, no `@daily` and no seconds.
+
+| Option                                          | What it says                                                         | By default         |
+| ----------------------------------------------- | -------------------------------------------------------------------- | ------------------ |
+| `timeZone`                                      | The clocks that the expression reads: a name such as `Europe/Paris`  | `UTC`              |
+| `missed`                                        | What becomes of the runs that were missed: `once` for all, or `skip` | `once`             |
+| `priority`, `maxAttempts`, `retryWait`, `lease` | The options of each job that it records                              | Those of `enqueue` |
+
+- A run is missed when no worker recorded it within a minute of its time: none was running, or each was busy. `once` runs the
+  job one time, for the last time planned, however many were missed. `skip` waits for the next time, and the log says it.
+- When the clocks change, an hour that is skipped runs as soon as they have moved, and one that comes twice runs the first
+  time. When the hour field begins with `*`, nothing runs for a skipped hour, and a double one runs both times.
+- The API and the worker do not start with a wrong expression, one that never comes such as `0 0 30 2 *`, an unknown time
+  zone, a job without a handler, or two schedules for a job.
+- A run that lasts longer than the time between two may run beside the next one, when several workers are free. A job that
+  runs often and fails leaves many jobs that wait: give it `maxAttempts: 1`.
+- To change an expression, change the code. The next time is then the first one from now. While two releases run, the
+  schedules of the last worker started are kept. When an old worker comes back during a deployment, the new release takes
+  its schedules back about 10 seconds after that worker stops. After a crash, it takes 30 seconds more, and the `lease` of
+  the job that was running. A run planned in between is lost.
+- To remove a schedule, delete its line, and its row in a migration:
+  `DELETE FROM orbel_job_schedules WHERE name = 'orders.cancel_unpaid';`. Without a worker that declares it, the row runs
+  nothing.
+- `npx orbel jobs status` lists the regular jobs, with their next time. One that is `late` for more than a minute has no
+  worker free, or no code that declares it any more: it is worth an alert, by `schedules` of `--json`.
+
+In a test, enqueue the job yourself, with the time that you want:
+
+```ts
+await calls.app.queue(cancelUnpaidJob).enqueue('orders.cancel_unpaid', { scheduled_at: Date.now() });
+assert.equal(await runJobs(calls.app), 1);
+```
 
 ## Sessions
 

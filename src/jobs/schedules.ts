@@ -5,12 +5,11 @@ import type { Logger } from '../log/index.ts';
 import { dialectOf } from './dialect.ts';
 import { JobQueue } from './queue.ts';
 import type { JobRuns } from './runs.ts';
-import type { DeclaredSchedule } from './schedule.ts';
+import { type DeclaredSchedule, runPatience } from './schedule.ts';
+import type { ScheduleRow } from './table.ts';
 
 // How often a worker looks for a schedule that another one changed.
 const lookInterval = 10_000;
-// How old the time planned may be before the run is missed.
-const patience = 60_000;
 
 /** What a worker needs to record its regular jobs. */
 export interface SchedulesContext {
@@ -19,9 +18,6 @@ export interface SchedulesContext {
   readonly schedules: readonly DeclaredSchedule[];
   readonly logger: Logger;
 }
-
-// PostgreSQL gives a BIGINT as a text.
-type ScheduleRow = Readonly<{ name: string; cron: string; time_zone: string; next_at: number | string }>;
 
 function isOwn({ cron, timeZone }: DeclaredSchedule, row: ScheduleRow): boolean {
   return row.cron === cron && row.time_zone === timeZone;
@@ -139,7 +135,7 @@ export class Schedules {
 
   async #plan(schedule: DeclaredSchedule, now: number): Promise<void> {
     const planned = schedule.times.last(now);
-    const isSkipped = schedule.missed === 'skip' && now - planned > patience;
+    const isSkipped = schedule.missed === 'skip' && now - planned > runPatience;
     const next = schedule.times.next(now);
 
     if (!(await this.#store(schedule, next, isSkipped ? undefined : planned))) {

@@ -54,6 +54,7 @@ test('without a job, nothing is late', async () => {
     oldest_late_ms: null,
     workers: [],
     failures: [],
+    schedules: [],
   });
 });
 
@@ -107,6 +108,23 @@ test('a worker is late once its next sign is due, and those seen last come first
   expect(workers.slice(0, 2)).toEqual([
     { id: `${String(later)}-100`, started_at: 1, seen_at: 100, late: true },
     { id: `${String(later)}-99`, started_at: 1, seen_at: 99, late: false },
+  ]);
+});
+
+test('a regular job is late once its time is over for more than a minute', async () => {
+  const now = Date.now();
+  const times = { 'orders.soon': now + 60_000, 'orders.due': now - 30_000, 'orders.alone': now - 61_000 };
+
+  for (const [name, time] of Object.entries(times)) {
+    await sql`INSERT INTO orbel_job_schedules VALUES (${name}, '0 3 * * *', 'UTC', ${time})`.execute(database.queries);
+  }
+
+  const row = { cron: '0 3 * * *', time_zone: 'UTC' };
+
+  expect((await board.status()).schedules).toEqual([
+    { name: 'orders.alone', ...row, next_at: times['orders.alone'], late: true },
+    { name: 'orders.due', ...row, next_at: times['orders.due'], late: false },
+    { name: 'orders.soon', ...row, next_at: times['orders.soon'], late: false },
   ]);
 });
 

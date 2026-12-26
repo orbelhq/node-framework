@@ -1,4 +1,4 @@
-import { type FailedJob, JobBoard, type JobsStatus, type WorkerStatus } from '../jobs/index.ts';
+import { type FailedJob, JobBoard, type JobsStatus, type ScheduleStatus, type WorkerStatus } from '../jobs/index.ts';
 import { type Call, type Command, onApi, type Output, table, UsageError } from './command.ts';
 
 function timeOf(milliseconds: number): string {
@@ -14,17 +14,28 @@ function failureRow({ id, name, attempts, created_at: created, last_error: error
   return [id, name, String(attempts), timeOf(created), String(error).replaceAll(/\p{Cc}+/gu, ' ')];
 }
 
-function textOf({ queued, running, failed, oldest_late_ms: age, workers, failures }: JobsStatus): string {
+function scheduleRow({ name, cron, time_zone: timeZone, next_at: next, late }: ScheduleStatus): readonly string[] {
+  return [name, cron, timeZone, timeOf(next), late ? 'yes' : 'no'];
+}
+
+const workerTitles = ['WORKER', 'STARTED AT', 'SEEN AT', 'LATE'];
+const scheduleTitles = ['REGULAR JOB', 'CRON', 'TIME ZONE', 'NEXT AT', 'LATE'];
+const failureTitles = ['FAILED JOB', 'NAME', 'ATTEMPTS', 'RECORDED AT', 'LAST ERROR'];
+
+/** A table of these rows, or nothing without one. */
+function listOf(titles: readonly string[], rows: readonly (readonly string[])[]): readonly string[] {
+  return rows.length > 0 ? [table([titles, ...rows])] : [];
+}
+
+function textOf({ queued, running, failed, oldest_late_ms: age, ...lists }: JobsStatus): string {
   const late = age === null ? 'No job is late.' : `The oldest late job has waited ${String(age)} ms.`;
+  const workers = listOf(workerTitles, lists.workers.map(workerRow));
 
   return [
     `${String(queued)} queued, ${String(running)} running, ${String(failed)} failed. ${late}`,
-    workers.length > 0
-      ? table([['WORKER', 'STARTED AT', 'SEEN AT', 'LATE'], ...workers.map(workerRow)])
-      : 'No worker runs: npx orbel jobs work',
-    ...(failures.length > 0
-      ? [table([['FAILED JOB', 'NAME', 'ATTEMPTS', 'RECORDED AT', 'LAST ERROR'], ...failures.map(failureRow)])]
-      : []),
+    ...(workers.length > 0 ? workers : ['No worker runs: npx orbel jobs work']),
+    ...listOf(scheduleTitles, lists.schedules.map(scheduleRow)),
+    ...listOf(failureTitles, lists.failures.map(failureRow)),
   ].join('\n\n');
 }
 
@@ -58,7 +69,7 @@ function onFailed(change: (board: JobBoard, id: string) => Promise<void>, text: 
 export const jobsCommands: readonly Command[] = [
   {
     name: 'jobs status',
-    description: 'Count the background jobs, and list the workers and the failed jobs',
+    description: 'Count the background jobs, and list the workers, the regular jobs and the failed ones',
     run: onBoard(async (board) => {
       const status = await board.status();
 

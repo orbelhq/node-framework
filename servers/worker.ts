@@ -114,7 +114,7 @@ await test('a failed job is shown, with its times as numbers', async () => {
   const { failures, ...status } = await board.status();
   const [row = {}] = await rows();
 
-  assert.deepEqual(status, { queued: 0, running: 0, failed: 1, oldest_late_ms: null, workers: [] });
+  assert.deepEqual(status, { queued: 0, running: 0, failed: 1, oldest_late_ms: null, workers: [], schedules: [] });
   assert.deepEqual(failures, [
     { id: row['id'], name, attempts: 2, created_at: Number(row['created_at']), last_error: 'attempt 2' },
   ]);
