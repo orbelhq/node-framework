@@ -5,6 +5,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-26
+
 ### Added
 
 - `app.database.connection(work)` lends an ORM the connection of `pg` or `mysql2` of the open transaction: what the ORM
