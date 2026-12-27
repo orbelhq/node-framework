@@ -5,6 +5,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The API starts under `node --watch` with SQLite, which `npm run dev` of a project uses: the database did not answer.
+
 ## [1.10.0] - 2026-12-26
 
 ### Added
