@@ -33,7 +33,6 @@ databaseUrl.pathname = own;
 const app = new App(testConfig({ databaseUrl: databaseUrl.href }), [postgres, mysql]);
 const { queries, driver } = app.database;
 const Payment = z.object({ id: z.int(), cents: z.int() });
-const payments = app.storage.table('payments', Payment);
 
 await sql`CREATE TABLE payments (id ${sql.raw(driver.columns.id)}, cents INT)`.execute(queries);
 
@@ -65,7 +64,7 @@ app.routes(() => [
     .returns(Payment)
     .idempotent()
     .handle(async ({ body }) => {
-      const payment = await payments.create(body);
+      const id = await app.database.insertedId(app.database.queries.insertInto('payments').values(body));
 
       if (body.cents === 0) {
         await payWithOrm();
@@ -73,7 +72,7 @@ app.routes(() => [
         throw new Error('stopped');
       }
 
-      return payment;
+      return { id, ...body };
     }),
 ]);
 
@@ -84,7 +83,7 @@ async function pay(cents: number, key: string): Promise<number> {
 }
 
 async function total(): Promise<number> {
-  return (await payments.paginate({ number: 1, size: 1 })).meta.total;
+  return (await queries.selectFrom('payments').select('id').execute()).length;
 }
 
 await test('the API starts once the migration of its table is applied', async () => {

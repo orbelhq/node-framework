@@ -1,7 +1,7 @@
 import type { MysqlPool, MysqlPoolConnection } from 'kysely';
 import { expect, test } from 'bun:test';
 
-import { toTime, uniform } from '../../src/mysql/values.ts';
+import { uniform } from '../../src/mysql/values.ts';
 
 interface Query {
   readonly sql: string;
@@ -64,7 +64,6 @@ test('a time is written as MySQL takes it, and the other values as they are', ()
 
   connectionOf(uniform(poolOf(asked)))?.query('SELECT ?', [new Date('2026-01-01T10:00:00Z'), 'a', null]);
   expect(asked).toMatchObject([{ sql: 'SELECT ?', values: ['2026-01-01 10:00:00.000', 'a', null] }]);
-  expect(toTime('2026-12-22T10:00:00.000Z')).toBe('2026-12-22 10:00:00.000');
 });
 
 test('a connection stays the same object, whose session is set once, and a failure gives none', () => {

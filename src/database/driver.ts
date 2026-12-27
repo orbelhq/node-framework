@@ -166,8 +166,6 @@ export interface DatabaseDriver {
   readonly upsert?: (insertion: Insertion, update: Readonly<Record<string, unknown>>) => Insertion;
   /** An id in a query. One too large for the column finds nothing. */
   readonly toId: (id: RowId) => RawBuilder<RowId>;
-  /** A time in a query, from its text in UTC: `2026-12-22T10:00:00.000Z`. */
-  readonly toTime: (time: string) => string;
 }
 
 /** Holds a row until the transaction ends, on a database that has `SELECT ... FOR UPDATE`. */

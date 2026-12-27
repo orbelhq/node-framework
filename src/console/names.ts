@@ -40,8 +40,6 @@ const taken = [
   'Response',
   'Route',
   'Service',
-  'Storage',
-  'Table',
 ];
 
 const plurals: readonly (readonly [ending: RegExp, plural: string])[] = [

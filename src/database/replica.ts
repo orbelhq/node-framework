@@ -13,7 +13,7 @@ import type { Connection, DatabaseDriver, Queries } from './driver.ts';
 import { type Page, type PageRequest, readPage } from './page.ts';
 
 function refusal(): Error {
-  return new TypeError('The replica only reads: write with the storage itself, not with its replica.');
+  return new TypeError('The replica only reads: write with the database itself, not with its replica.');
 }
 
 // PostgreSQL writes in a `WITH` too. Only the server knows what a query written in SQL does.
@@ -72,10 +72,6 @@ export class Replica implements Source {
 
       this.#queries = new Kysely({ dialect: confirmedDialect(dialect, { hear }), plugins: [readOnly] });
     }
-  }
-
-  get driver(): DatabaseDriver {
-    return this.#database.driver;
   }
 
   /** Its queries. Inside a transaction of the database, they are part of it: the replica has not its changes yet. */

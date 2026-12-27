@@ -115,7 +115,7 @@ says where each one keeps each concept.
   | `config`            | The settings of the environment, the trusted proxies                                           |
   | `database`          | The SQL database: its queries (Kysely), its migrations, SQLite, and what a driver gives        |
   | `postgres`, `mysql` | The drivers of these databases, that a project gives to its `App`                              |
-  | `data`              | The tables of the models, their pages and their rules                                          |
+  | `data`              | What a service needs beside Kysely, seeds and uploads                                          |
   | `routing`           | The routes and their groups, their typed context, their tree, and their OpenAPI 3.1 document   |
   | `cors`              | What a browser may ask from another site                                                       |
   | `throttle`          | The limit of requests of a client                                                              |

@@ -1,6 +1,5 @@
 import type { Database } from '../database/index.ts';
 import { Fake } from './fake.ts';
-import { Storage } from './storage.ts';
 
 /** Adds the fake rows of a module, for `orbel db seed`. */
 export type Seed = (seeder: Seeder) => Promise<void>;
@@ -9,14 +8,11 @@ export type Seed = (seeder: Seeder) => Promise<void>;
 export class Seeder {
   /** The database of the API, for the services that create the rows: `new UserService(seeder.database)`. */
   readonly database: Database;
-  /** The tables of the models. */
-  readonly storage: Storage;
   readonly #fake = new Fake();
   readonly #counts = new Map<string, number>();
 
   constructor(database: Database) {
     this.database = database;
-    this.storage = new Storage(database);
   }
 
   /** Runs the seeds in order, and gives how many rows each table received. When a row is refused, none is stored. */

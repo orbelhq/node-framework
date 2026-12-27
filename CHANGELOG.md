@@ -15,7 +15,6 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - The transaction of an ORM, on the connection that `app.database.connection` lends, is a savepoint of the one of Orbel. It
   was refused.
 - A request that is refused before the application, such as a wrong `Host`, has an `X-Request-Id` and a line of the log.
-
 - `found`, `sorted`, `database.page`, `database.insertedId` and `database.hold`: what a service needs beside Kysely to answer
   `404`, to sort and page a list, to read the id of a new row, and to hold a row while a rule decides.
 - `seeder.database`, for the seeds whose services take the database.
@@ -33,15 +32,24 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - **Breaking:** `orbel make resource` and `orbel make api` write a service that takes `app.database` and queries with Kysely,
   and a model that is a type. A field that a request may leave out is stored and answered as `null`, no longer left out.
 - **Breaking:** `new Seeder(...)` and `Seeder.run(...)` take the database, in place of the storage.
+- **Breaking:** a value that two requests take at once answers `409` to the second, no longer `422`, and a row is no longer
+  validated when it is read.
 - **Breaking:** the level `warn` is `warning`, in the lines, in `LOG_LEVEL` and in `ACCESS_LOG_LEVEL`.
 - **Breaking:** `/database`, `/jobs` and `/eslint` export only what a project uses, or the author of a driver. `UPGRADE.md` lists
   the names that are gone.
 - **Breaking:** an `X-Request-Id` is kept when it is a UUID or 32 hexadecimal characters only.
 - **Breaking:** `APP_NAME`, `APP_VERSION` and `APP_ENV` have at most 100 characters, and no control character.
 
+### Removed
+
+- **Breaking:** `app.storage`, with `Storage`, `Table` and their types `Changes`, `Model`, `NewRow`, `Selection` and
+  `TableOptions`, `MissingRowError` and `seeder.storage`: a service queries `app.database` with Kysely. `UPGRADE.md` gives each
+  call before and after.
+- **Breaking:** `toTime` of a `DatabaseDriver`, and `driver` of a `Source` and of `database.replica`.
+
 ### Fixed
 
-- A write that a constraint refuses in a query of Kysely answers `409`, as that of a table does, and no longer `500`. So does
+- A write that a constraint refuses in a query of Kysely answers `409`, and no longer `500`. So does
   one whose error the project or an ORM wrapped, and a database that does not answer is a `503` there too.
 
 ## [1.10.0] - 2026-12-26

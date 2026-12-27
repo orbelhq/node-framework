@@ -57,15 +57,62 @@ says where one is missing:
 
 `Loan` stays as a type, for a driver that lends its connection.
 
-### The seeds
+### The tables of the models
 
-A project that only writes `database/seeds/` changes nothing. A test that builds a `Seeder` gives it the database:
-`Seeder.run(app.database, seeds)`, in place of `Seeder.run(app.storage, seeds)`.
+`app.storage` is gone, with `Storage` and `Table`: a service takes `app.database` and writes its queries with
+[Kysely](docs/guide.md#the-database). `npx orbel make resource` writes such a service, to compare with yours.
+
+1. Give `app.database` to the services and the adapters, in place of `app.storage`.
+2. Describe the columns of the table beside the service, and open it by a getter:
+
+   ```ts
+   // In 1
+   this.#users = storage.table('users', User, { unique: ['email'] });
+
+   // In 2
+   get #tables() {
+     return this.#database.queries.$extendTables<{ users: UserTable }>();
+   }
+   ```
+
+3. Replace the calls. `tables` stands for `this.#tables`, and `database` for `this.#database`:
+
+   | In 1                                       | In 2                                                                                                                  |
+   | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+   | `users.find(id)`                           | `found(await tables.selectFrom('users').selectAll().where('id', '=', id).executeTakeFirst())`                         |
+   | `users.first({ where: { email } })`        | `tables.selectFrom('users').selectAll().where('email', '=', email).executeTakeFirst()`                                |
+   | `users.findMany(ids)`, a map               | `tables.selectFrom('users').selectAll().where('id', 'in', ids).execute()`, a list                                     |
+   | `users.paginate(page, { where, sort })`    | `database.page(rows.orderBy(...sorted(sort)).orderBy('id'), page)`, where `rows` is a `select`                        |
+   | `users.create({ email })`                  | `database.insertedId(tables.insertInto('users').values({ email }))`, which gives the id                               |
+   | `users.update(id, { email })`              | `tables.updateTable('users').set({ email }).where('id', '=', id).execute()`, after a `hold`                           |
+   | `users.change(id, rule)`                   | In a transaction: `rule(found(await database.hold(tables, 'users', id)))`, then the update                            |
+   | `users.delete(id)`                         | In a transaction: `found(await database.hold(...))`, then `tables.deleteFrom('users').where('id', '=', id).execute()` |
+   | `update` or `delete` with a check          | In the same transaction, call the check with the held row before the write                                            |
+   | `{ unique: ['email'] }`                    | Look for the value, then `throw new TakenError('email')`, in the transaction of the write                             |
+   | `storage.queries`, `storage.transaction`   | `database.queries`, `database.transaction`                                                                            |
+   | `storage.replica`                          | `database.replica`: its `queries` and its `page`                                                                      |
+   | `seeder.storage`, `Seeder.run(storage, …)` | `seeder.database`, `Seeder.run(app.database, …)`                                                                      |
+   | `MissingRowError`                          | `NotFoundError` of `@orbel/framework/domain`                                                                          |
+   | `Changes`, `NewRow`, `Model`, `Selection`  | A type of the project, or `Updateable` and `Insertable` of Kysely                                                     |
+
+Look at what TypeScript does not say:
+
+- `where('id', 'in', [])` with an empty list is an error in some databases: return an empty list before the query.
+- A row is no longer validated when it is read: the connection converts its values, and the migration keeps them right, by
+  `NOT NULL` and `CHECK`. The answer of a route is still limited to the fields of its schema.
+- A column without a value reads as `null`, where the table left the field out. Write `.nullable()` in the schema of the answer.
+- A value that two requests take at once answers `409` to the second, where `unique` answered `422`. A value that was taken
+  before still answers `422`, by the `TakenError`.
+- Write a list or an object with `JSON.stringify(value)`, and a time as a `Date`: the table converted them. A `DECIMAL` reads
+  as a text in PostgreSQL and MySQL. [The values](#the-values-of-the-queries) are below.
+- `updateTable(...).set({})` without a column is an error: a `PATCH` writes the held row with the fields sent.
+- Name each column in `values` and `set`: the table refused a field that the model does not have, Kysely stores it.
+- The `404` of a missing row says `Nothing has this id.`: give `found` a second argument for a text of your own.
+- With PostgreSQL, an id larger than an `INTEGER` column holds answers `500` in place of `404`: give the id a `BIGINT`.
 
 ### The values of the queries
 
-`storage.queries` and `app.database.queries` read the same values on every database. The tables of models, and the
-connection lent to an ORM, read what they did.
+The queries of Kysely read the same values on every database. The connection lent to an ORM reads what it did.
 
 | Column                                              | In 1                                               | In 2                                               |
 | --------------------------------------------------- | -------------------------------------------------- | -------------------------------------------------- |
@@ -80,7 +127,7 @@ connection lent to an ORM, read what they did.
 3. Replace a `catch` that reads the code of the driver for a duplicate, such as `23505`, by `error instanceof ConflictError`,
    of `@orbel/framework/data`. The error of the driver is its `cause`.
 
-A driver of your own gives these values from its `dialect`, and takes a `Date`.
+A driver of your own gives these values from its `dialect`, and takes a `Date`. Remove its `toTime`, that nothing calls.
 
 ## From 1.9 to 1.10
 

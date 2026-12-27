@@ -51,5 +51,4 @@ export const sqlite: DatabaseDriver = {
   },
   upsert: upsertOnConflict,
   toId: (id) => sql.val(id),
-  toTime: (time) => time,
 };

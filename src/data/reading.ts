@@ -1,5 +1,8 @@
 import { NotFoundError } from '../domain/index.ts';
 
+/** Accepts a stored row before a write, or throws, as `precondition.on(UserResponse)` does for `If-Match`. */
+export type Check<T> = (stored: T) => void;
+
 /**
  * The row that a query found. Without one, throws a `NotFoundError`, which the API answers with 404:
  * `found(await tables.selectFrom('users').selectAll().where('id', '=', id).executeTakeFirst())`.

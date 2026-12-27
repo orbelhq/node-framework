@@ -70,8 +70,8 @@ signed in before it gets an answer kept for it. The row is named by a hash of th
    crash leaves both or none.
 3. An error or a `5xx` rolls all of it back and gives the key up. After a crash, the end of the lease does.
 
-`Database.transaction` keeps its connection in an `AsyncLocalStorage`: a table that was made when the application started
-writes in the transaction of the request that uses it. A handler that outlasts its lease still holds its row: another
+`Database.transaction` keeps its connection in an `AsyncLocalStorage`: a service that was made when the application
+started writes in the transaction of the request that uses it. A handler that outlasts its lease still holds its row: another
 request waits for it on the lock, then reads its answer. SQLite has one connection, so a transaction makes the other queries
 of the process wait: it must not wait for one of them itself, such as a load that another request started with
 `cache.remember`.

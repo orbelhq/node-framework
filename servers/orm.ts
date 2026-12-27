@@ -7,9 +7,8 @@ import { setTimeout } from 'node:timers/promises';
 import { sql } from 'kysely';
 import type { PoolConnection } from 'mysql2';
 import type { PoolClient } from 'pg';
-import { z } from 'zod';
 
-import { ConflictError, Storage } from '@orbel/framework/data';
+import { ConflictError } from '@orbel/framework/data';
 import { Database } from '@orbel/framework/database';
 import { mysql } from '@orbel/framework/mysql';
 import { postgres } from '@orbel/framework/postgres';
@@ -72,8 +71,8 @@ const joinWithOrm = (): Promise<unknown> =>
     async (orm) => await orm.select().from(ormBooks).innerJoin(ormAuthors, eq(ormBooks['author'], ormAuthors['id'])),
   );
 
-const authors = new Storage(database).table('orm_authors', z.object({ id: z.int(), name: z.string() }));
-const addWithoutOrm = (): Promise<unknown> => authors.create({ name: 'Ada' });
+const addWithoutOrm = (): Promise<unknown> =>
+  database.queries.insertInto('orm_authors').values({ name: 'Ada' }).execute();
 
 /** What a write without the ORM and one with it end with, each in a transaction of its own. */
 async function failuresOf(before: () => Promise<void>): Promise<readonly unknown[]> {

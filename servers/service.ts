@@ -64,6 +64,26 @@ class MemberService {
 
 const members = new MemberService(database);
 
+/**
+ * Deactivates the first member in a transaction, then the second, which another request deactivates in between. Gives
+ * what ends the transaction.
+ */
+async function deactivateBoth(): Promise<unknown> {
+  const [started, between] = [Promise.withResolvers<undefined>(), Promise.withResolvers<undefined>()];
+  const both = database.transaction(async () => {
+    await members.deactivate(1);
+    started.resolve(undefined);
+    await between.promise;
+    await members.deactivate(2);
+  });
+
+  await started.promise;
+  await members.deactivate(2);
+  between.resolve(undefined);
+
+  return both.catch((error: unknown) => error);
+}
+
 beforeEach(async () => {
   await sql`DROP TABLE IF EXISTS service_members`.execute(database.queries);
   await sql`CREATE TABLE service_members (id ${sql.raw(database.driver.columns.id)}, name VARCHAR(20) UNIQUE,
@@ -104,6 +124,25 @@ await test('of two requests that hold a row at once, the second reads what the f
   assert.equal(reasons.length, 1);
   assert.ok(reasons[0] instanceof RefusedError);
   await assert.rejects(members.deactivate(id + 1), NotFoundError);
+});
+
+await test('a transaction that has read already holds a row as another request stored it in between', async () => {
+  await members.add('a');
+  await members.add('b');
+
+  const refused = await deactivateBoth();
+  const { rows } = await members.list(database, 1);
+
+  // MariaDB may end the transaction instead: nothing of it is stored either, and the client sends its request again.
+  assert.ok(refused instanceof RefusedError || database.outageOf(refused) === 'busy');
+  assert.deepEqual(
+    rows.map(({ active }) => active),
+    [false, true],
+  );
+});
+
+await test('an id that no row has is missing, one of the largest that JavaScript counts too', async () => {
+  await assert.rejects(members.deactivate(Number.MAX_SAFE_INTEGER), NotFoundError);
 });
 
 after(async () => {

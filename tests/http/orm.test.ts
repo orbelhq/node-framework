@@ -2,7 +2,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { sql } from 'kysely';
 import { expect, test } from 'bun:test';
-import { z } from 'zod';
 
 import { type Connection, Loan } from '../../src/database/index.ts';
 import { sqlite } from '../../src/database/sqlite.ts';
@@ -50,15 +49,15 @@ async function answerOf(app: App, path: string): Promise<object> {
 
 test('a duplicate gets the same answer with an ORM and without', async () => {
   const app = new App(config, [lendingSqlite]);
-  const seats = app.storage.table('seats', z.object({ id: z.int(), number: z.int() }));
+  const add = (): Promise<unknown> => sql`INSERT INTO seats (number) VALUES (12)`.execute(app.database.queries);
   const duplicate = Object.assign(new Error('UNIQUE constraint failed'), { errcode: 2067 });
   const withoutOrm = route.get('/without-orm').handle(async () => {
-    await seats.create({ number: 12 });
+    await add();
   });
 
   app.version(1, () => [withoutOrm, withOrm(app, duplicate)]);
   await sql`CREATE TABLE seats (id INTEGER PRIMARY KEY, number INTEGER UNIQUE)`.execute(app.database.queries);
-  await seats.create({ number: 12 });
+  await add();
 
   const expected = await answerOf(app, '/v1/without-orm');
 

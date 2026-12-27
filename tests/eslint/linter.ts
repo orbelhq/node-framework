@@ -4,7 +4,7 @@ import tseslint from 'typescript-eslint';
 /** The rules that a file breaks, by its code and its path. */
 export type Rules = (code: string, filePath: string) => Promise<(string | null)[]>;
 
-// Type-aware rules, that of the storage too, need files on disk: the snippets of the tests are linted with every other
+// Type-aware rules, that of the database too, need files on disk: the snippets of the tests are linted with every other
 // rule of the configuration.
 export function linterOf(root: string, rules: readonly Linter.Config[]): ESLint {
   return new ESLint({

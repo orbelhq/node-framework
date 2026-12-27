@@ -1,10 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { ConflictError, MissingRowError, TakenError } from '../../src/data/errors.ts';
-
-test('a missing row names its table and its id', () => {
-  expect(new MissingRowError('users', 42).message).toBe('Nothing in users has the id 42.');
-});
+import { ConflictError, TakenError } from '../../src/data/errors.ts';
 
 test('a taken value names its field', () => {
   const taken = new TakenError('email');

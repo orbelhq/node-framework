@@ -5,7 +5,7 @@ import type { Files, Role } from './roles.ts';
 import { fileOf } from './stores.ts';
 import { argumentsOf, type Call, isAccess, isReceived, isStartOf, isTakenApart, nameOf, receiverOf } from './syntax.ts';
 
-// `app.storage.replica` gives the same storage, for the reads.
+// `app.database.replica` gives the same database, for the reads.
 const same = 'replica';
 // The code of the framework, and the files that open the tables: they take the storage as they want.
 const open: readonly Role[] = ['infrastructure', 'outside', 'service'];
@@ -35,7 +35,7 @@ export class Handover {
     return isReceived(node) ? this.#isTakenOut(node) : this.#isHidden(node, type);
   }
 
-  // `const { table } = app.storage`: the type of the method alone does not say what it opens.
+  // `const { page } = app.database`: the type of the method alone does not say what it opens.
   #isTakenOut({ parent }: ts.Node): boolean {
     return (
       ts.isBindingElement(parent) &&

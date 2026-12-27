@@ -8,22 +8,22 @@ const code = `import type { App } from '@orbel/framework';
 import type { Orders } from './domain/order.ts';
 import { SqlOrders } from './infrastructure/sql-orders.ts';
 import { late } from '../users/late.ts';
-export const handle = (app: App) => app.storage;
-export const query = (app: App) => app.storage.queries.selectFrom('orders').selectAll();
-export const adapter = (app: App) => new SqlOrders(app.storage).find();
+export const handle = (app: App) => app.database;
+export const query = (app: App) => app.database.queries.selectFrom('orders').selectAll();
+export const adapter = (app: App) => new SqlOrders(app.database).find();
 export const port = (orders: Orders) => orders.find();
-export const other = (app: App) => late(app.storage);`;
+export const other = (app: App) => late(app.database);`;
 const path = 'src/orders/order.ts';
 const project = new ReadProject({
   [path]: code,
-  'src/users/late.ts': `import type { Storage } from '@orbel/framework/data';
-export const late = (storage: Storage) => storage.queries;`,
+  'src/users/late.ts': `import type { Database } from '@orbel/framework/database';
+export const late = (database: Database) => database.queries;`,
   'src/orders/domain/order.ts': 'export interface Orders { find(): Promise<number> }',
-  'src/orders/infrastructure/sql-orders.ts': `import type { Storage } from '@orbel/framework/data';
+  'src/orders/infrastructure/sql-orders.ts': `import type { Database } from '@orbel/framework/database';
 export class SqlOrders {
-  readonly #storage: Storage;
-  constructor(storage: Storage) { this.#storage = storage; }
-  find() { return this.#storage.transaction(() => Promise.resolve(1)); }
+  readonly #database: Database;
+  constructor(database: Database) { this.#database = database; }
+  find() { return this.#database.transaction(() => Promise.resolve(1)); }
 }`,
 });
 
@@ -46,5 +46,5 @@ test.each<[Place, readonly string[]]>([
 test('an expression counts once, by what it starts from', () => {
   const refused = new Uses(project.checker, new Files(project.root)).in(project.fileAt(path), 'beside');
 
-  expect(refused.map((node) => node.getText())).toEqual(['app.storage', 'late']);
+  expect(refused.map((node) => node.getText())).toEqual(['app.database', 'late']);
 });

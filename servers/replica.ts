@@ -6,6 +6,7 @@ import { sql } from 'kysely';
 import { z } from 'zod';
 
 import { App, route } from '@orbel/framework';
+import { found } from '@orbel/framework/data';
 import { mysql } from '@orbel/framework/mysql';
 import { postgres } from '@orbel/framework/postgres';
 import { testConfig } from '@orbel/framework/testing';
@@ -15,6 +16,12 @@ const stopped = new URL(url);
 
 stopped.port = '1';
 
+async function reportOf({ database: { replica } }: App, id: number): Promise<{ readonly id: number }> {
+  const reports = replica.queries.$extendTables<{ reports: { readonly id: number } }>().selectFrom('reports');
+
+  return found(await reports.selectAll().where('id', '=', id).executeTakeFirst());
+}
+
 function open(databaseReadUrl: string, lines: string[] = []): App {
   const writeLog = (line: string): number => lines.push(line);
   const app = new App(testConfig({ databaseUrl: url, databaseReadUrl, writeLog }), [postgres, mysql]);
@@ -23,14 +30,14 @@ function open(databaseReadUrl: string, lines: string[] = []): App {
     route
       .get('/reports/{id:int}')
       .returns(z.object({ id: z.int() }))
-      .handle(({ params }) => app.storage.replica.table('reports', z.object({ id: z.int() })).find(params.id)),
+      .handle(({ params }) => reportOf(app, params.id)),
   ]);
 
   return app;
 }
 
 const app = open(url);
-const { storage } = app;
+const { database } = app;
 const write = sql`INSERT INTO reports (id) VALUES (2)`;
 
 async function statusesOf(asked: App): Promise<readonly number[]> {
@@ -41,15 +48,15 @@ async function statusesOf(asked: App): Promise<readonly number[]> {
 }
 
 before(async () => {
-  await sql`DROP TABLE IF EXISTS reports`.execute(storage.queries);
-  await sql`CREATE TABLE reports (id INTEGER PRIMARY KEY)`.execute(storage.queries);
-  await sql`INSERT INTO reports (id) VALUES (1)`.execute(storage.queries);
+  await sql`DROP TABLE IF EXISTS reports`.execute(database.queries);
+  await sql`CREATE TABLE reports (id INTEGER PRIMARY KEY)`.execute(database.queries);
+  await sql`INSERT INTO reports (id) VALUES (1)`.execute(database.queries);
 });
 
 await test('a route reads the replica, whose server refuses a write', async () => {
   assert.deepEqual(await statusesOf(app), [200, 200]);
-  await assert.rejects(write.execute(storage.replica.queries), /read.only/i);
-  await write.execute(storage.queries);
+  await assert.rejects(write.execute(database.replica.queries), /read.only/i);
+  await write.execute(database.queries);
 });
 
 await test('a database that takes writes adds nothing to `/ready`', async () => {
@@ -59,13 +66,13 @@ await test('a database that takes writes adds nothing to `/ready`', async () => 
 });
 
 await test('a transaction reads what it stored', async () => {
-  const found = await storage.transaction(async () => {
-    await sql`INSERT INTO reports (id) VALUES (3)`.execute(storage.queries);
+  const read = await database.transaction(async () => {
+    await sql`INSERT INTO reports (id) VALUES (3)`.execute(database.queries);
 
-    return sql`SELECT id FROM reports WHERE id = 3`.execute(storage.replica.queries);
+    return sql`SELECT id FROM reports WHERE id = 3`.execute(database.replica.queries);
   });
 
-  assert.equal(found.rows.length, 1);
+  assert.equal(read.rows.length, 1);
 });
 
 await test('a replica that is down stops only the routes that read it', async () => {
@@ -78,6 +85,6 @@ await test('a replica that is down stops only the routes that read it', async ()
 });
 
 after(async () => {
-  await sql`DROP TABLE reports`.execute(storage.queries);
+  await sql`DROP TABLE reports`.execute(database.queries);
   await app.close();
 });

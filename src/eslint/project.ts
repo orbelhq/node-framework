@@ -48,16 +48,14 @@ const orm = {
   message:
     'Only the storage of a domain imports an ORM: its infrastructure, or in a flat one its service, model or own file.',
 };
-// A controller names the types of a page, and never opens a table.
-const tables = { group: ['@orbel/framework/*'], importNamePattern: '^(Storage|Table|Database)$', message: roleMessage };
+// A controller names the types of a page, and never writes a query.
+const database = { group: ['@orbel/framework/*'], importNamePattern: '^Database$', message: roleMessage };
 const queries = {
   regex: '^(kysely|pg|mysql2|mariadb|postgres|better-sqlite3|sqlite3|node:sqlite)(/|$)',
   message: 'Only the storage of a domain writes a query, or knows the driver of the database.',
 };
 // `bootstrap/app.ts` alone gives the application its driver.
 const sql = [queries, { ...queries, regex: '^@orbel/framework/(postgres|mysql)$' }];
-// What builds an adapter hands it the storage, and never opens a table of it.
-const opened = { group: ['@orbel/framework/*'], importNamePattern: '^(Table|Database)$', message: roleMessage };
 // Another domain is reached through its use cases, with the params that they take, and its model.
 const anotherDomain = '^(\\.\\./)+(src/)?(?!(domain|application|infrastructure|interfaces)/)[^./][^/]*';
 const inside = {
@@ -158,8 +156,8 @@ function outer(domain: string): readonly Linter.Config[] {
     refuse(filesOf('params', domain), [...stored, roles('routes', 'controller', 'response', 'service')], httpGlobals),
     refuse(filesOf('response', domain), [...stored, roles('routes', 'controller', 'service')], httpGlobals),
     refuse(`src/${domain}/${jobFiles}`, [...laterWork, roles('routes', 'controller', 'response')], httpGlobals),
-    refuse(filesOf('controller', domain), [server, tables, ...sql, orm, inside, roles('routes')]),
-    refuse(filesOf('routes', domain), [server, tables, ...sql, orm, inside]),
+    refuse(filesOf('controller', domain), [server, database, ...sql, orm, inside, roles('routes')]),
+    refuse(filesOf('routes', domain), [server, database, ...sql, orm, inside]),
   ];
 }
 
@@ -179,15 +177,15 @@ const layered = [
   ),
   refuse('src/*/infrastructure/**/*.ts', [inside, layers('interfaces')]),
   refuse(`src/*/infrastructure/${jobFiles}`, [...laterWork, layers('interfaces')], httpGlobals),
-  refuse('src/*/interfaces/**/*.ts', [server, tables, ...sql, orm, inside, layers('infrastructure')]),
-  refuse(filesOf('module'), [server, opened, ...sql, orm, inside]),
+  refuse('src/*/interfaces/**/*.ts', [server, database, ...sql, orm, inside, layers('infrastructure')]),
+  refuse(filesOf('module'), [server, ...sql, orm, inside]),
 ];
 
 const bootstrap = [
-  refuse('bootstrap/app.ts', [server, tables, queries, orm, inside]),
+  refuse('bootstrap/app.ts', [server, database, queries, orm, inside]),
   // A middleware holds for every domain: it knows none of them.
   refuse('bootstrap/middleware/**/*.ts', [server, storage, ...sql, orm, anyDomain]),
-  refuse('bootstrap/routes.ts', [server, tables, ...sql, orm, endpoints]),
+  refuse('bootstrap/routes.ts', [server, database, ...sql, orm, endpoints]),
   refuse('database/seeds/*.ts', [server, orm, inside]),
 ];
 
@@ -235,7 +233,7 @@ const shapes = [misplaced, shared, renamed];
 // What faces the client: these roles of a flat domain, and the layer of a rich one.
 const facingClient = [...['controller', 'params', 'response'].map((role) => filesOf(role)), 'src/*/interfaces/**/*.ts'];
 
-/** What each file of a project does with the storage, that no import shows: `app.storage` gives it. */
+/** What each file of a project does with the storage, that no import shows: `app.database` gives it. */
 function places(root: string, domains: readonly string[]): readonly Linter.Config[] {
   const place = (name: Place, files: string[]): Linter.Config => ({
     files,
@@ -266,7 +264,7 @@ const built: Linter.Config = { ignores: ['dist/'] };
  */
 export function project(root: string): Linter.Config[] {
   const domains = layeredDomains(root);
-  const toLayers = { service: [opened, ...sql, orm], others: [storage, ...sql, orm] };
+  const toLayers = { service: [...sql, orm], others: [storage, ...sql, orm] };
   const besideLayers = domains.flatMap((domain) => [
     unnamed([`src/${domain}/**/*.ts`], toLayers.others),
     ...flat(domain, toLayers),

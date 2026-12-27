@@ -14,7 +14,7 @@ export interface JobsContext {
 }
 
 /**
- * Enqueues the jobs that `app.queue` got: `Jobs<typeof receiptJob>`. Inside `storage.transaction`, a job is stored
+ * Enqueues the jobs that `app.queue` got: `Jobs<typeof receiptJob>`. Inside `database.transaction`, a job is stored
  * with the other writes, or not at all.
  */
 export class Jobs<J extends Job> {

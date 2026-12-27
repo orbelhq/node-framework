@@ -17,10 +17,9 @@ test('a server that does not answer is an error, and closes well', async () => {
   await database.close();
 });
 
-test('a time is written as a DATETIME in UTC, and an id as it is', () => {
+test('an id is written as it is', () => {
   const { queries } = new Database('mysql://127.0.0.1:1/shop', [mysql]);
 
-  expect(mysql.toTime('2026-12-22T10:00:00.000Z')).toBe('2026-12-22 10:00:00.000');
   expect(queries.selectFrom('users').where('id', '=', mysql.toId(7)).selectAll().compile().parameters).toEqual([7]);
 });
 

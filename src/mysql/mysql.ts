@@ -15,7 +15,7 @@ import {
   outagesOf,
   Renewal,
 } from '../database/index.ts';
-import { toTime, uniform } from './values.ts';
+import { uniform } from './values.ts';
 
 // A duplicate entry, then the two sides of a foreign key. A missing value is a bug instead.
 const conflicts: ReadonlySet<unknown> = new Set([1062, 1451, 1452]);
@@ -254,5 +254,4 @@ export const mysql: DatabaseDriver = {
   // MySQL has no DO NOTHING: the id that stays the same changes nothing.
   upsert: (insertion, update) => insertion.onDuplicateKeyUpdate({ id: sql.ref('id'), ...update }),
   toId: (id) => sql.val(id),
-  toTime,
 };

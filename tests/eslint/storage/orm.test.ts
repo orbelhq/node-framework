@@ -46,16 +46,16 @@ export const all = (app: App) => app.database.connection((client: object) => [cl
   }),
   'a query of Kysely that a service gives': users({
     'src/users/user.service.ts': `${service}
-export const late = (storage: Storage) => storage.queries.selectFrom('users'); // refused
-export const rows = (storage: Storage) => storage.queries.selectFrom('users').selectAll().execute();`,
+export const late = (database: Database) => database.queries.selectFrom('users'); // refused
+export const rows = (database: Database) => database.queries.selectFrom('users').selectAll().execute();`,
   }),
   'the rows of a query, in the routes': users({
     'src/users/user.reads.ts': `export interface Late { readonly name: unknown }`,
     'src/users/user.service.ts': `${service}
-export const rows = (storage: Storage) => storage.queries.selectFrom('users').selectAll().execute();`,
+export const rows = (database: Database) => database.queries.selectFrom('users').selectAll().execute();`,
     'src/users/user.routes.ts': `import type { App } from '@orbel/framework';
 import { rows } from './user.service.ts';
-export const users = async (app: App) => (await rows(app.storage)).map((row) => row['name']);`,
+export const users = async (app: App) => (await rows(app.database)).map((row) => row['name']);`,
   }),
 };
 const lines = await linesOf(cases);

@@ -42,35 +42,64 @@ Your API answers on http://localhost:8000.
 
 ```ts
 import { App, created, loadConfig, pageOf, route, run } from '@orbel/framework';
+import { found, type Page, type PageRequest } from '@orbel/framework/data';
+import type { Database } from '@orbel/framework/database';
+import type { Generated } from 'kysely';
 import { z } from 'zod';
 
-const User = z.object({ id: z.int(), email: z.string(), name: z.string(), created_at: z.iso.datetime() });
-const UserResponse = User.omit({ created_at: true });
+const User = z.object({ id: z.int(), email: z.string(), name: z.string() });
 const CreateUserParams = z.object({ email: z.email(), name: z.string().min(1).max(80) });
 
+type User = z.infer<typeof User>;
+
+class UserService {
+  readonly #database: Database;
+
+  constructor(database: Database) {
+    this.#database = database;
+  }
+
+  get #tables() {
+    return this.#database.queries.$extendTables<{ users: Omit<User, 'id'> & { readonly id: Generated<number> } }>();
+  }
+
+  list(page: PageRequest): Promise<Page<User>> {
+    return this.#database.page(this.#tables.selectFrom('users').selectAll().orderBy('id'), page);
+  }
+
+  async find(id: number): Promise<User> {
+    return found(await this.#tables.selectFrom('users').selectAll().where('id', '=', id).executeTakeFirst());
+  }
+
+  async create({ email, name }: z.infer<typeof CreateUserParams>): Promise<User> {
+    return this.find(await this.#database.insertedId(this.#tables.insertInto('users').values({ email, name })));
+  }
+}
+
 const app = new App(loadConfig());
-const users = app.storage.table('users', User, { unique: ['email'] });
+const users = new UserService(app.database);
 
 app.version(1, () => [
   route
     .get('/users')
-    .returns(pageOf(UserResponse))
-    .handle(({ page }) => users.paginate(page)),
+    .returns(pageOf(User))
+    .handle(({ page }) => users.list(page)),
   route
     .get('/users/{id:int}')
-    .returns(UserResponse)
+    .returns(User)
     .handle(({ params }) => users.find(params.id)),
   route
     .post('/users')
     .body(CreateUserParams)
-    .creates(UserResponse)
-    .handle(async ({ body }) => created(await users.create({ ...body, created_at: new Date().toISOString() }))),
+    .creates(User)
+    .handle(async ({ body }) => created(await users.create(body))),
 ]);
 
 await run(app);
 ```
 
 The table `users` comes from a migration, `database/migrations/0001_create_users.sql`, that `npx orbel migrate` applies.
+The queries are those of [Kysely](https://kysely.dev), and in a project the service has a file of its own.
 
 What a route reads and answers is written once: it validates the input, types the handler (`params.id` is a number, `body` a
 `{ email, name }`), limits the response to the declared fields and documents the route.
@@ -84,8 +113,7 @@ What a route reads and answers is written once: it validates the input, types th
 | Caching     | An `ETag` on each `GET` and change, and on an action that shows a versioned model, `304`, and `If-Match` against lost updates: `.precondition()`; `.cache(3600)` for a client that need not ask again |
 | Versions    | `/v1`, or `Accept-Version: 1`; `Deprecation`, `Sunset` and a `Link`                                                                                                                                   |
 | Routes      | `route.get('/users/{id:int}')`, with types in the path; `route.group('/me').requireSession(sessions)`                                                                                                 |
-| Storage     | `app.storage.table('users', User)`: pages, filters, unique fields, rules that hold their row, transactions                                                                                            |
-| Database    | SQLite in a file without any setup, PostgreSQL or MySQL by `DATABASE_URL`, `.sql` migrations, and Kysely                                                                                              |
+| Database    | Kysely on SQLite in a file, PostgreSQL or MySQL, by `DATABASE_URL`: the same values everywhere, `.sql` migrations, pages, transactions, rows held while a rule decides                                |
 | Compression | gzip for a JSON or text response from 1 KB, when the client accepts it                                                                                                                                |
 | Middlewares | `cors({ origins })`, `throttle({ requests, seconds })`, and your own functions                                                                                                                        |
 | Files       | `.body(z.object({ photo: z.file().mime(['image/png']) }))`, kept by `app.uploads`: `store`, `locate`, `delete`                                                                                        |

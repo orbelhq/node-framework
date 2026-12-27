@@ -1,43 +1,45 @@
 import { sql } from 'kysely';
 import { expect, test } from 'bun:test';
-import { z } from 'zod';
 
 import { Database } from '../../src/database/index.ts';
 import { type Seed, Seeder } from '../../src/data/seeder.ts';
-import { Storage } from '../../src/data/storage.ts';
 
-const User = z.object({ id: z.int(), email: z.string(), name: z.string() });
+async function openDatabase(): Promise<Database> {
+  const database = new Database('sqlite::memory:');
+
+  await sql`CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT UNIQUE, name TEXT)`.execute(database.queries);
+
+  return database;
+}
+
+async function emailsOf({ queries }: Database): Promise<readonly unknown[]> {
+  return (await queries.selectFrom('users').select('email').execute()).map(({ email }) => email);
+}
 
 test('the rows are created in order, and counted by name', async () => {
-  const database = new Database('sqlite::memory:');
+  const database = await openDatabase();
   const seeder = new Seeder(database);
-
-  await sql`CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, name TEXT)`.execute(database.queries);
-
-  const users = seeder.storage.table('users', User, { unique: ['email'] });
-  const create = async (name: string, number: number): Promise<void> => {
-    await users.create({ email: `user${String(number)}@example.com`, name });
-  };
+  const create = (name: string, number: number): Promise<unknown> =>
+    seeder.database.queries
+      .insertInto('users')
+      .values({ email: `user${String(number)}@example.com`, name })
+      .execute();
 
   await seeder.add('users', 3, (fake, number) => create(fake.name(), number));
 
   const again = seeder.add('users', 2, (fake) => create(fake.name(), 3));
 
-  await expect(again).rejects.toThrow('The email field is already taken.');
+  await expect(again).rejects.toThrow('conflicts with what is stored');
   expect(seeder.counts).toEqual({ users: 3 });
-  expect((await users.find(3)).email).toBe('user3@example.com');
+  expect(await emailsOf(database)).toEqual(['user1@example.com', 'user2@example.com', 'user3@example.com']);
 });
 
 test('the seeds run in order, and one that is refused leaves nothing', async () => {
-  const database = new Database('sqlite::memory:');
-  const storage = new Storage(database);
-
-  await sql`CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, name TEXT)`.execute(storage.queries);
-
-  const users = storage.table('users', User);
-  const seed: Seed = (seeder) => seeder.add('users', 1, () => users.create({ email: 'a', name: 'a' }));
+  const database = await openDatabase();
+  const seed: Seed = (seeder) =>
+    seeder.add('users', 1, () => seeder.database.queries.insertInto('users').values({ name: 'a' }).execute());
 
   await expect(Seeder.run(database, [seed, () => Promise.reject(new Error('stopped'))])).rejects.toThrow('stopped');
-  expect(await users.first({})).toBeUndefined();
+  expect(await emailsOf(database)).toEqual([]);
   expect(await Seeder.run(database, [seed, seed])).toEqual({ users: 2 });
 });
