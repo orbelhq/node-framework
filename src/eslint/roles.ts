@@ -1,22 +1,23 @@
 import { relative, sep } from 'node:path';
 
 /** What a file of a project is to the storage, by its path. */
-export type Role = 'application' | 'domain' | 'entry' | 'free' | 'http' | 'infrastructure' | 'outside' | 'service';
+export type Role =
+  'application' | 'domain' | 'entry' | 'free' | 'infrastructure' | 'interfaces' | 'outside' | 'service';
 
 const named = (role: string): string => `^src/[^/]+/([^/]+\\.)?(${role})\\.ts$`;
 
-// The first that holds names the role: `http/order.routes.ts` declares the routes, as `order.routes.ts` does.
+// The first that holds names the role: `interfaces/order.routes.ts` declares the routes, as `order.routes.ts` does.
 const roles: readonly (readonly [RegExp, Role])[] = [
   [/(^|\/)node_modules\/|^(\.\.|\/|[A-Za-z]:)/, 'outside'],
   [/^bootstrap\//, 'entry'],
-  [/^src\/[^/]+\/http\/(.+\/)?([^/]+\.)?routes\.ts$/, 'entry'],
-  [/^src\/[^/]+\/http\//, 'http'],
+  [/^src\/[^/]+\/interfaces\/(.+\/)?([^/]+\.)?routes\.ts$/, 'entry'],
+  [/^src\/[^/]+\/interfaces\//, 'interfaces'],
   [/^src\/[^/]+\/domain\//, 'domain'],
   [/^src\/[^/]+\/application\//, 'application'],
   [/^src\/[^/]+\/infrastructure\/([^/]+\.)?jobs?\.ts$/, 'entry'],
   [/^src\/[^/]+\/infrastructure\//, 'infrastructure'],
   [new RegExp(named('routes|module|jobs?')), 'entry'],
-  [new RegExp(named('controller|params|response')), 'http'],
+  [new RegExp(named('controller|params|response')), 'interfaces'],
   [new RegExp(named('service')), 'service'],
 ];
 

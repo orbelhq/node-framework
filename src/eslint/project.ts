@@ -59,9 +59,9 @@ const sql = [queries, { ...queries, regex: '^@orbel/framework/(postgres|mysql)$'
 // What builds an adapter hands it the storage, and never opens a table of it.
 const opened = { group: ['@orbel/framework/*'], importNamePattern: '^(Table|Database)$', message: roleMessage };
 // Another domain is reached through its use cases, with the params that they take, and its model.
-const anotherDomain = '^(\\.\\./)+(src/)?(?!(domain|application|infrastructure|http)/)[^./][^/]*';
+const anotherDomain = '^(\\.\\./)+(src/)?(?!(domain|application|infrastructure|interfaces)/)[^./][^/]*';
 const inside = {
-  regex: `${anotherDomain}/(([^/]+\\.)?(routes|controller|response|jobs?|module)\\.ts$|(http|infrastructure)/)`,
+  regex: `${anotherDomain}/(([^/]+\\.)?(routes|controller|response|jobs?|module)\\.ts$|(interfaces|infrastructure)/)`,
   message: 'Another domain is reached through its service, or its model.',
 };
 const endpoints = {
@@ -115,7 +115,7 @@ const laterWork = [application, server, inside, storage, ...sql, orm];
 
 /** The domains in layers of the project: each one has a folder with the name of a layer. */
 function layeredDomains(root: string): readonly string[] {
-  const folders = globSync('src/*/{domain,application,infrastructure,http}', { cwd: root });
+  const folders = globSync('src/*/{domain,application,infrastructure,interfaces}', { cwd: root });
 
   return [...new Set(folders.map((folder) => basename(dirname(folder))))];
 }
@@ -174,12 +174,12 @@ const layered = [
   refuse('src/*/domain/*/**/*.ts', [nestedPure], [...httpGlobals, ...impure]),
   refuse(
     'src/*/application/**/*.ts',
-    [...withoutHttp, system, storage, jobs, ...sql, orm, layers('infrastructure', 'http')],
+    [...withoutHttp, system, storage, jobs, ...sql, orm, layers('infrastructure', 'interfaces')],
     [...httpGlobals, ...reachesOut],
   ),
-  refuse('src/*/infrastructure/**/*.ts', [inside, layers('http')]),
-  refuse(`src/*/infrastructure/${jobFiles}`, [...laterWork, layers('http')], httpGlobals),
-  refuse('src/*/http/**/*.ts', [server, tables, ...sql, orm, inside, layers('infrastructure')]),
+  refuse('src/*/infrastructure/**/*.ts', [inside, layers('interfaces')]),
+  refuse(`src/*/infrastructure/${jobFiles}`, [...laterWork, layers('interfaces')], httpGlobals),
+  refuse('src/*/interfaces/**/*.ts', [server, tables, ...sql, orm, inside, layers('infrastructure')]),
   refuse(filesOf('module'), [server, opened, ...sql, orm, inside]),
 ];
 
@@ -214,11 +214,26 @@ const readonlyFields = {
 
 // What the code of a service and of a controller never has, in the domains in layers too.
 const shared: Linter.Config = {
-  files: [filesOf('service'), filesOf('controller'), 'src/*/application/**/*.ts', 'src/*/http/**/*.ts'],
+  files: [filesOf('service'), filesOf('controller'), 'src/*/application/**/*.ts', 'src/*/interfaces/**/*.ts'],
   rules: { 'no-restricted-syntax': ['error', ...strictSyntax, readonlyFields] },
 };
 
-const shapes = [misplaced, shared];
+// The name that `interfaces/` had: its files would leave the rules of the layers without a word.
+const renamed: Linter.Config = {
+  files: ['src/*/http/**/*.ts'],
+  rules: {
+    'no-restricted-syntax': [
+      'error',
+      ...strictSyntax,
+      { selector: 'Program', message: 'Rename this folder to interfaces/, as the layer that faces the client.' },
+    ],
+  },
+};
+
+const shapes = [misplaced, shared, renamed];
+
+// What faces the client: these roles of a flat domain, and the layer of a rich one.
+const facingClient = [...['controller', 'params', 'response'].map((role) => filesOf(role)), 'src/*/interfaces/**/*.ts'];
 
 /** What each file of a project does with the storage, that no import shows: `app.storage` gives it. */
 function places(root: string, domains: readonly string[]): readonly Linter.Config[] {
@@ -237,8 +252,8 @@ function places(root: string, domains: readonly string[]): readonly Linter.Confi
       place('beside', [filesOf('service', domain)]),
       place('storage', [`src/${domain}/infrastructure/**/*.ts`]),
     ]),
-    place('http', [...['controller', 'params', 'response'].map((role) => filesOf(role)), 'src/*/http/**/*.ts']),
-    place('entry', [...entries, 'src/*/http/**/{,*.}routes.ts', 'bootstrap/**/*.ts']),
+    place('interfaces', facingClient),
+    place('entry', [...entries, 'src/*/interfaces/**/{,*.}routes.ts', 'bootstrap/**/*.ts']),
   ];
 }
 
