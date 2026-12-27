@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { sql } from 'kysely';
 import { z } from 'zod';
 
-import { App, Logger } from '@orbel/framework';
+import { App } from '@orbel/framework';
 import { Database } from '@orbel/framework/database';
 import { job, type JobList, type RunningJob } from '@orbel/framework/jobs';
 import { mysql } from '@orbel/framework/mysql';
@@ -47,7 +47,7 @@ function newApp(): App {
     databaseUrl: databaseUrl.href,
     databaseMaxConnections: 2,
     jobPollInterval: 10,
-    logger: new Logger('error'),
+    logLevel: 'error' as const,
   };
 
   return new App(testConfig(settings), [postgres, mysql]).jobs(sendJobs);

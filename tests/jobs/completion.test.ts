@@ -6,7 +6,8 @@ import { Completion } from '../../src/jobs/completion.ts';
 import { type HandledJob, job } from '../../src/jobs/job.ts';
 import { JobQueue } from '../../src/jobs/queue.ts';
 import { JobRuns, type TakenJob } from '../../src/jobs/runs.ts';
-import { Logger } from '../../src/log/index.ts';
+import { createConfig } from '../../src/config/index.ts';
+import { Log } from '../../src/log/index.ts';
 import { JobRegistry } from '../../src/jobs/registry.ts';
 import { FaultyDatabase, outage } from './faulty.ts';
 
@@ -57,7 +58,7 @@ async function takenJob(): Promise<Readonly<{ taken: TakenJob; completion: Compl
 
 /** Has a worker run the job. */
 function runWith(run: HandledJob['run']): Promise<number> {
-  const logger = new Logger('info', (line) => lines.push(line));
+  const logger = new Log(createConfig({ writeLog: (line) => lines.push(line) }));
   const registry = new JobRegistry(faulty.database, { jobMaxAttempts: 10, jobLease: 300, jobPollInterval: 10, logger });
 
   registry.handle([{ job: send, run }]);

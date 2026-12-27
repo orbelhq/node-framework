@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import type { Database, Outage } from '../database/index.ts';
-import type { Logger } from '../log/index.ts';
+import type { Log, LogFields, Origin } from '../log/index.ts';
 import { Choice } from './choice.ts';
 import { Completion } from './completion.ts';
 import { lapseOf, messageOfError } from './failure.ts';
@@ -21,7 +21,7 @@ export interface WorkerContext {
   readonly schedules: readonly DeclaredSchedule[];
   /** The milliseconds that a worker without a job sleeps at most. */
   readonly pollInterval: number;
-  readonly logger: Logger;
+  readonly logger: Log;
 }
 
 const outageWait = 1000;
@@ -36,8 +36,8 @@ type Attempt = Readonly<{ job: TakenJob; deadline: number; isUnsure: boolean }>;
 /** What a worker did: it ran a job, or it has to wait, for so many milliseconds, before it looks again. */
 type Turn = Readonly<{ wait: number; ended?: Ended | undefined }>;
 
-function fieldsOf({ id, name, attempt }: DueJob): Readonly<Record<string, unknown>> {
-  return { job: name, id, attempt };
+function fieldsOf({ id, name, attempt }: DueJob): LogFields {
+  return { job: name, job_id: id, attempt };
 }
 
 async function pause(milliseconds: number, signal: AbortSignal): Promise<void> {
@@ -199,10 +199,7 @@ export class JobWorker {
     this.#context.logger.info('job done', { ...fieldsOf(job), milliseconds });
 
     if (failure !== undefined) {
-      this.#context.logger.error('a job failed after its end, and does not run again', {
-        ...fieldsOf(job),
-        error: failure.error,
-      });
+      this.#logFailure('a job failed after its end, and does not run again', job, failure.error);
     }
   }
 
@@ -237,12 +234,22 @@ export class JobWorker {
     const failure = await this.#runs.fail(job, messageOfError(error));
 
     if (failure?.nextAt === null) {
-      this.#context.logger.error('job failed for good', { ...fieldsOf(job), error, reason: failure.message });
+      this.#logFailure('job failed for good', job, error);
     } else if (failure !== undefined) {
       this.#context.logger.warn('job failed, and will run again', { ...fieldsOf(job), error });
     }
 
     return failure !== undefined;
+  }
+
+  #logFailure(message: string, job: TakenJob, error: unknown): void {
+    this.#context.logger.write('error', message, { error, origin: this.#originOf(error), fields: fieldsOf(job) });
+  }
+
+  #originOf(error: unknown): Origin {
+    const { database, logger } = this.#context;
+
+    return database.outageOf(error) === undefined ? logger.originOf({ error, isCalled: true }) : 'unknown';
   }
 
   // The work is done: only its end is written again, until another worker may take the job. After a connection that was

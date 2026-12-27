@@ -25,8 +25,8 @@ await run(app);
 
 interface Line {
   readonly level: string;
-  readonly url?: string;
-  readonly error?: { readonly message: string };
+  readonly message: string;
+  readonly fields: { readonly port: number } | null;
 }
 
 await test('a rejection is logged, the request in flight ends, and the process exits with 1', async () => {
@@ -36,11 +36,11 @@ await test('a rejection is logged, the request in flight ends, and the process e
   const exited = once(child, 'exit');
   const lines = createInterface({ input: child.stderr })[Symbol.asyncIterator]();
   const read = async (): Promise<Line> => JSON.parse(String((await lines.next()).value)) as Line;
-  const { url } = await read();
-  const answer = await fetch(`${String(url)}/slow`);
-  const { level, error } = await read();
+  const { fields } = await read();
+  const answer = await fetch(`http://127.0.0.1:${String(fields?.port)}/slow`);
+  const { level, message } = await read();
 
   assert.deepEqual([answer.status, await answer.text()], [200, 'done']);
-  assert.deepEqual([level, error?.message], ['error', 'nobody waits']);
+  assert.deepEqual([level, message], ['error', 'an error that nobody caught stops the process']);
   assert.deepEqual(await exited, [1, null]);
 });

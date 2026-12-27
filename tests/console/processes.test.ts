@@ -9,7 +9,6 @@ import { App } from '../../src/http/index.ts';
 import type { Call } from '../../src/console/command.ts';
 import { processCommands, runProcess } from '../../src/console/processes.ts';
 import { job } from '../../src/jobs/index.ts';
-import { Logger } from '../../src/log/index.ts';
 import { createJobsTables } from '../jobs/tables.ts';
 
 const path = process.env['PATH'];
@@ -28,7 +27,7 @@ function build(): App {
     setImmediate(stopServer);
   };
 
-  return new App(createConfig({ port: 0, databaseUrl: 'sqlite::memory:', logger: new Logger('info', stop) }));
+  return new App(createConfig({ port: 0, databaseUrl: 'sqlite::memory:', writeLog: stop }));
 }
 
 function callIn(root: string): Call {

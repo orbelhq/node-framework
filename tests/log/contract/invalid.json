@@ -1,0 +1,195 @@
+{
+  "without_request_id": {
+    "breaks": "request_id",
+    "line": {
+      "time": "2026-12-25T09:30:00.120Z",
+      "level": "info",
+      "message": "request served",
+      "service": "Shop API",
+      "environment": "production",
+      "version": "1.4.0",
+      "trace_id": null,
+      "method": "GET",
+      "route": "/orders/{id}",
+      "status": 200,
+      "milliseconds": 12.4,
+      "origin": null,
+      "error": null,
+      "fields": null
+    }
+  },
+  "request_id_not_checked": {
+    "breaks": "request_id",
+    "line": {
+      "time": "2026-12-25T09:30:00.120Z",
+      "level": "info",
+      "message": "request served",
+      "service": "Shop API",
+      "environment": "production",
+      "version": "1.4.0",
+      "request_id": "42\n{\"level\":\"error\"}",
+      "trace_id": null,
+      "method": "GET",
+      "route": "/orders/{id}",
+      "status": 200,
+      "milliseconds": 12.4,
+      "origin": null,
+      "error": null,
+      "fields": null
+    }
+  },
+  "real_address": {
+    "breaks": "route",
+    "line": {
+      "time": "2026-12-25T09:30:00.120Z",
+      "level": "info",
+      "message": "request served",
+      "service": "Shop API",
+      "environment": "production",
+      "version": "1.4.0",
+      "request_id": "0b8f6a52-6c1e-4f0e-9d53-3f1c2a7be904",
+      "trace_id": null,
+      "method": "GET",
+      "route": "/orders/42",
+      "status": 200,
+      "milliseconds": 12.4,
+      "origin": null,
+      "error": null,
+      "fields": null
+    }
+  },
+  "email_in_the_message": {
+    "breaks": "message",
+    "line": {
+      "time": "2026-12-25T09:30:00.120Z",
+      "level": "info",
+      "message": "receipt sent to ada@example.com",
+      "service": "Shop API",
+      "environment": "production",
+      "version": "1.4.0",
+      "request_id": null,
+      "trace_id": null,
+      "method": null,
+      "route": null,
+      "status": null,
+      "milliseconds": null,
+      "origin": null,
+      "error": null,
+      "fields": null
+    }
+  },
+  "ip_address_in_a_field": {
+    "breaks": "ip",
+    "line": {
+      "time": "2026-12-25T09:30:00.120Z",
+      "level": "info",
+      "message": "request served",
+      "service": "Shop API",
+      "environment": "production",
+      "version": "1.4.0",
+      "request_id": "0b8f6a52-6c1e-4f0e-9d53-3f1c2a7be904",
+      "trace_id": null,
+      "method": "GET",
+      "route": "/orders/{id}",
+      "status": 200,
+      "milliseconds": 12.4,
+      "origin": null,
+      "error": null,
+      "fields": null,
+      "ip": "203.0.113.7"
+    }
+  },
+  "error_without_origin": {
+    "breaks": "origin",
+    "line": {
+      "time": "2026-12-25T09:30:00.120Z",
+      "level": "error",
+      "message": "the database does not answer",
+      "service": "Shop API",
+      "environment": "production",
+      "version": "1.4.0",
+      "request_id": "0b8f6a52-6c1e-4f0e-9d53-3f1c2a7be904",
+      "trace_id": null,
+      "method": "GET",
+      "route": "/orders/{id}",
+      "status": 503,
+      "milliseconds": 1000.2,
+      "origin": null,
+      "error": null,
+      "fields": null
+    }
+  },
+  "text_of_an_error": {
+    "breaks": "error",
+    "line": {
+      "time": "2026-12-25T09:30:00.120Z",
+      "level": "error",
+      "message": "the database does not answer",
+      "service": "Shop API",
+      "environment": "production",
+      "version": "1.4.0",
+      "request_id": "0b8f6a52-6c1e-4f0e-9d53-3f1c2a7be904",
+      "trace_id": null,
+      "method": "GET",
+      "route": "/orders/{id}",
+      "status": 503,
+      "milliseconds": 1000.2,
+      "origin": "unknown",
+      "error": {
+        "type": "UniqueViolation",
+        "code": "23505",
+        "places": [],
+        "cause": null,
+        "message": "Key (phone)=(42) already exists"
+      },
+      "fields": null
+    }
+  },
+  "email_in_the_fields": {
+    "breaks": "fields",
+    "line": {
+      "time": "2026-12-25T09:30:00.120Z",
+      "level": "error",
+      "message": "the database does not answer",
+      "service": "Shop API",
+      "environment": "production",
+      "version": "1.4.0",
+      "request_id": "0b8f6a52-6c1e-4f0e-9d53-3f1c2a7be904",
+      "trace_id": null,
+      "method": "GET",
+      "route": "/orders/{id}",
+      "status": 503,
+      "milliseconds": 1000.2,
+      "origin": "unknown",
+      "error": null,
+      "fields": {
+        "customer": "ada@example.com"
+      }
+    }
+  },
+  "place_with_its_at_sign": {
+    "breaks": "error",
+    "line": {
+      "time": "2026-12-25T09:30:06.210Z",
+      "level": "error",
+      "message": "the handler failed",
+      "service": "Shop API",
+      "environment": "production",
+      "version": "1.4.0",
+      "request_id": "6c20d8b1-57ea-4f39-b8d6-03e9a41f7c55",
+      "trace_id": null,
+      "method": "POST",
+      "route": "/orders",
+      "status": 500,
+      "milliseconds": 5.2,
+      "origin": "product",
+      "error": {
+        "type": "TypeError",
+        "code": "ERR_INVALID_URL",
+        "places": ["node_modules/@acme/http/client.js:40:38", "src/orders/pay.ts:21:7"],
+        "cause": null
+      },
+      "fields": null
+    }
+  }
+}

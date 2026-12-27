@@ -7,7 +7,6 @@ const names = [
   'Cache',
   'DatabaseCounter',
   'DatabaseSessions',
-  'Logger',
   'PreconditionFailed',
   'PreconditionRequired',
   'Problem',

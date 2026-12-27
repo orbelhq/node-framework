@@ -5,7 +5,9 @@ import { job } from '../../src/jobs/job.ts';
 import { JobRuns } from '../../src/jobs/runs.ts';
 import { declaredSchedule, schedule, ScheduledRun, type ScheduleOptions } from '../../src/jobs/schedule.ts';
 import { Schedules } from '../../src/jobs/schedules.ts';
-import { Logger } from '../../src/log/index.ts';
+import { createConfig } from '../../src/config/index.ts';
+import { Log } from '../../src/log/index.ts';
+import { readLine } from '../log/lines.ts';
 import { FaultyDatabase } from './faulty.ts';
 
 const name = 'orders.cancel_unpaid';
@@ -29,7 +31,7 @@ async function started(cron: string, options?: ScheduleOptions): Promise<{ sched
 
   await runs.signs.give();
 
-  const logger = new Logger('info', (line) => lines.push(line));
+  const logger = new Log(createConfig({ writeLog: (line) => lines.push(line) }));
 
   return { runs, schedules: new Schedules({ database: faulty.database, runs, schedules: [declared], logger }) };
 }
@@ -84,8 +86,8 @@ test('a missed run may be skipped, and is then only logged', async () => {
   await schedules.record(now);
   await schedules.record(threeOClock + 60_001);
   expect(await plannedTimes()).toEqual([]);
-  expect(lines.map((line) => JSON.parse(line) as unknown)).toMatchObject([
-    { level: 'info', message: 'a run was missed, and is skipped', job: name, scheduled_at: threeOClock },
+  expect(lines.map(readLine)).toMatchObject([
+    { level: 'info', message: 'a run was missed, and is skipped', fields: { job: name, scheduled_at: threeOClock } },
   ]);
   await schedules.record(threeOClock + oneDay + 60_000);
   expect(await plannedTimes()).toEqual([threeOClock + oneDay]);
@@ -154,7 +156,7 @@ test('the last worker that lives gives the row its values again, from now', asyn
 
 test('a worker without a schedule asks the database nothing', async () => {
   const runs = new JobRuns(faulty.database, [name]);
-  const logger = new Logger('info');
+  const logger = new Log(createConfig());
   const schedules = new Schedules({ database: faulty.database, runs, schedules: [], logger });
 
   await sql`DROP TABLE orbel_job_schedules`.execute(faulty.database.queries);

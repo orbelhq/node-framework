@@ -1,24 +1,25 @@
-import { describeError, withoutValues } from './errors.ts';
+import { AsyncLocalStorage } from 'node:async_hooks';
+
+import type { LogFields } from './fields.ts';
+import { type LogEvent, logLine, type Origin, type Service } from './line.ts';
+import { type Caught, originOf } from './origin.ts';
+import type { TrackedRequest } from './request.ts';
 
 /** The levels of the log, from the most detailed. */
-export const levels = ['debug', 'info', 'warn', 'error'] as const;
+export const levels = ['debug', 'info', 'warning', 'error'] as const;
 
 /** A level of the log. */
 export type Level = (typeof levels)[number];
 
-/** What a record adds to its message, such as `{ order: 3 }`. Never a secret. */
-export type LogFields = Readonly<Record<string, unknown>>;
+/** What a project adds to a message: an `error`, and the fields of `LogFields`. */
+type Added<T> = { readonly [Name in keyof T]: Name extends 'error' ? unknown : LogFields[string] };
 
-// JSON.stringify shows nothing of an error.
-function describe(value: unknown): unknown {
-  return value instanceof Error ? describeError(value) : value;
-}
-
-type Write = (message: string, fields?: LogFields) => void;
+type Write = <T extends object>(message: string, added?: T & Added<T>) => void;
 
 /**
- * Where an API writes its log: `new Logger('info')`, `console`, or the one that the project already uses. It is called
- * with the message, then the fields: wrap one that takes the fields first, such as pino.
+ * Writes the log: `app.logger.warn('the payment provider is slow', { provider: 'payments_api', waited_ms: 1800 })`. The
+ * message is a fixed sentence. What changes goes in the fields, a text, a number, a boolean or `null` each, and an
+ * error in `error`: its text is never written. A line of a request holds its id and its route.
  */
 export interface Logger {
   readonly debug: Write;
@@ -27,67 +28,103 @@ export interface Logger {
   readonly error: Write;
 }
 
-class JsonLogger implements Logger {
+/** What an API says of its log. */
+export interface LogSettings {
+  readonly name: string;
+  readonly environment: string;
+  readonly version: string;
+  /** The lowest level that is written. */
+  readonly logLevel: Level;
+  /** The level of the line that each request writes. */
+  readonly accessLevel: Level;
+  /** Receives each line, whole and ended by a line feed. */
+  readonly writeLog: (line: string) => unknown;
+}
+
+/** What the core adds to a message, besides its level. */
+interface Details {
+  readonly error?: unknown;
+  /** Where the error comes from. A line of another level has none. */
+  readonly origin?: Origin;
+  /** The status of the answer, once it is known. */
+  readonly status?: number;
+  readonly fields?: LogFields;
+}
+
+/** The log of an API. Its lines have the format that every Orbel version shares. */
+export class Log implements Logger {
+  readonly #settings: LogSettings;
+  readonly #service: Service;
   readonly #lowest: number;
-  readonly #write: (line: string) => unknown;
+  readonly #requests = new AsyncLocalStorage<TrackedRequest>();
 
-  constructor(level: Level, write: (line: string) => unknown = (line) => process.stderr.write(line)) {
-    this.#lowest = levels.indexOf(level);
-    this.#write = write;
+  /** The places of the errors start from `root`, the folder of the project. */
+  constructor(settings: LogSettings, root = process.cwd()) {
+    const { name, environment, version, logLevel } = settings;
+
+    this.#settings = settings;
+    this.#service = { name, environment, version, root };
+    this.#lowest = levels.indexOf(logLevel);
   }
 
-  debug(message: string, fields?: LogFields): void {
-    this.#log('debug', message, fields);
+  readonly debug: Write = (message, added) => {
+    this.#writeAdded('debug', message, added);
+  };
+
+  readonly info: Write = (message, added) => {
+    this.#writeAdded('info', message, added);
+  };
+
+  readonly warn: Write = (message, added) => {
+    this.#writeAdded('warning', message, added);
+  };
+
+  // The project says what failed, and not where it comes from.
+  readonly error: Write = (message, added) => {
+    this.#writeAdded('error', message, added);
+  };
+
+  /** Runs a work whose lines, those of the project included, say which request it answers. */
+  during<T>(request: TrackedRequest, work: () => T): T {
+    return this.#requests.run(request, work);
   }
 
-  info(message: string, fields?: LogFields): void {
-    this.#log('info', message, fields);
+  /** Writes the line that each request has, once it is answered. */
+  served(status: number): void {
+    this.write(this.#settings.accessLevel, 'request served', { status });
   }
 
-  warn(message: string, fields?: LogFields): void {
-    this.#log('warn', message, fields);
+  /** Where an error that the core caught comes from. */
+  originOf(caught: Caught): Origin {
+    return originOf(caught, this.#service.root);
   }
 
-  error(message: string, fields?: LogFields): void {
-    this.#log('error', message, fields);
-  }
-
-  #log(level: Level, message: string, fields: LogFields = {}): void {
-    if (levels.indexOf(level) < this.#lowest) {
-      return;
+  /** Writes a line of the core. */
+  write(level: Level, message: string, details: Details = {}): void {
+    if (levels.indexOf(level) >= this.#lowest) {
+      this.#send(logLine(this.#service, this.#eventOf(level, message, details)));
     }
-
-    const record = { time: new Date().toISOString(), level, message, ...fields };
-
-    this.#write(`${JSON.stringify(record, (_key, value: unknown) => describe(value))}\n`);
   }
-}
 
-/**
- * Writes each record as one line of JSON: those of the level given and above it, on the standard error unless `write`
- * says otherwise.
- */
-export const Logger: new (level: Level, write?: (line: string) => unknown) => Logger = JsonLogger;
+  #eventOf(level: Level, message: string, { status, origin = 'unknown', ...details }: Details): LogEvent {
+    const request = this.#requests.getStore()?.logged(status);
+    const event = { time: new Date(), message, ...(request && { request }), ...details };
 
-function safeFields(fields: LogFields): LogFields {
-  return Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, withoutValues(value)]));
-}
+    return level === 'error' ? { ...event, level, origin } : { ...event, level };
+  }
 
-function safely(logger: Logger, level: Level): Write {
-  return (message, fields) => {
-    logger[level](message, ...(fields === undefined ? [] : [safeFields(fields)]));
-  };
-}
+  #writeAdded(level: Level, message: string, added: object = {}): void {
+    const { error, ...fields } = added as LogFields & { readonly error?: unknown };
 
-/**
- * The same log, whose fields are never an error that holds the value that a database refused, whatever the logger of
- * the project writes. Only `Logger` looks for the errors that are inside another field.
- */
-export function safeLogger(logger: Logger): Logger {
-  return {
-    debug: safely(logger, 'debug'),
-    info: safely(logger, 'info'),
-    warn: safely(logger, 'warn'),
-    error: safely(logger, 'error'),
-  };
+    this.write(level, message, { error, fields });
+  }
+
+  // What collects the lines may fail: the line is then where it is by default, and the request goes on.
+  #send(line: string): void {
+    try {
+      this.#settings.writeLog(line);
+    } catch {
+      process.stderr.write(line);
+    }
+  }
 }

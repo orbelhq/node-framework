@@ -16,7 +16,7 @@ async function endsWithin(work: Promise<void>, milliseconds: number): Promise<bo
 
 // Says whether the last job ended.
 async function workUntil(asked: Promise<void>, app: App): Promise<boolean> {
-  const { logger, timeouts } = app.config;
+  const { logger, config } = app;
   const stopping = new AbortController();
 
   await app.open();
@@ -28,7 +28,7 @@ async function workUntil(asked: Promise<void>, app: App): Promise<boolean> {
   logger.info('shutting down');
   stopping.abort();
 
-  return endsWithin(working, timeouts.shutdown * 1000);
+  return endsWithin(working, config.timeouts.shutdown * 1000);
 }
 
 /**
@@ -36,13 +36,13 @@ async function workUntil(asked: Promise<void>, app: App): Promise<boolean> {
  * `SHUTDOWN_TIMEOUT` seconds to end. One that is cut there, as an error that nobody caught, exits with the code 1.
  */
 export async function work(app: App): Promise<void> {
-  const stop = new Stop(app.config.logger);
+  const stop = new Stop(app.logger);
 
   try {
     const hasEnded = await workUntil(stop.asked(), app);
 
     if (!hasEnded) {
-      app.config.logger.warn('the job in progress is cut: it runs again at the end of its lease');
+      app.logger.warn('the job in progress is cut: it runs again at the end of its lease');
     }
 
     if (!hasEnded || stop.hasFailed) {

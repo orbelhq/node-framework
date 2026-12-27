@@ -4,6 +4,8 @@ Each version that requires a change in your code has a section here, newest firs
 
 ## From 1 to 2
 
+### The folder `interfaces/`
+
 A project whose domains are flat changes nothing here. For each domain in layers, such as `src/orders/`:
 
 1. Rename the folder: `git mv src/orders/http src/orders/interfaces`.
@@ -11,6 +13,32 @@ A project whose domains are flat changes nothing here. For each domain in layers
 3. Run `npx orbel check`: it names each folder and import that keeps the old name.
 
 The paths of the API and its answers stay the same.
+
+### The log
+
+Each line has the members of the format that every Orbel version shares, and holds nothing that a client sent. Change what
+reads the lines, such as your alerts and your searches:
+
+| In 1                                                 | In 2                                                                                                              |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `"level":"warn"`                                     | `"level":"warning"`                                                                                               |
+| `"message":"request"`                                | `"message":"request served"`                                                                                      |
+| `path`                                               | `route`, such as `/v1/orders/{id}`                                                                                |
+| `error.name`, `error.message`, `error.stack`         | `error.type`, `error.code`, `error.places`                                                                        |
+| `job`, `attempt`, `database` and the fields you gave | The same names, in `fields`                                                                                       |
+| `id` of a job                                        | `fields.job_id`                                                                                                   |
+| `reason` of `job failed for good`                    | `error`, or `fields.reason` when no attempt was left to run; `last_error` keeps the text in the table of the jobs |
+| `url` of `serving`                                   | `fields.port`                                                                                                     |
+
+The messages `internal error` and `outage` stay the same.
+
+1. Write `warning` for `warn` in `LOG_LEVEL` and `ACCESS_LOG_LEVEL`: the API does not start with `warn`.
+2. Replace `app.config.logger` by `app.logger`. Its methods are still `debug`, `info`, `warn` and `error`. A field is a
+   text, a number, a boolean or `null`: give the members of an object one by one.
+3. Replace `{ ...loadConfig(), logger }` by `{ ...loadConfig(), writeLog: (line) => ... }`, which receives each line. For
+   another level than the one of `LOG_LEVEL`, as `new Logger('error')` in a test, give `logLevel: 'error'`.
+4. Give a class to the errors whose text you searched for: `class CardMissing extends Error {}`.
+5. A client or a proxy that sends its own `X-Request-Id` sends a UUID or 32 hexadecimal characters: another one is replaced.
 
 ## From 1.9 to 1.10
 

@@ -1,6 +1,6 @@
 import { once } from 'node:events';
 import { createServer, type Server, type ServerOptions } from 'node:http';
-import { type AddressInfo, isIPv6 } from 'node:net';
+import type { AddressInfo } from 'node:net';
 
 import type { Timeouts } from '../config/index.ts';
 import type { App } from '../http/index.ts';
@@ -22,20 +22,17 @@ function serverOptions({ readHeader, read, idle }: Timeouts): ServerOptions {
   };
 }
 
-function urlOf({ address, port }: AddressInfo): string {
-  return `http://${isIPv6(address) ? `[${address}]` : address}:${String(port)}`;
-}
-
 /** Listens on the host and the port of the configuration; the port 0 takes a free one. */
 export async function listen(app: App): Promise<Server> {
-  const { host, port, debug, logger, timeouts } = app.config;
+  const { logger } = app;
+  const { host, port, debug, timeouts } = app.config;
 
   await app.open();
 
   const server = createServer(serverOptions(timeouts), createListener(app)).listen(port, host);
 
   await once(server, 'listening');
-  logger.info('serving', { url: urlOf(server.address() as AddressInfo) });
+  logger.info('serving', { port: (server.address() as AddressInfo).port });
 
   if (debug && !isLoopback(host)) {
     logger.warn('APP_DEBUG shows /docs, /openapi.json and the internal errors to every network: turn it off.');
@@ -59,7 +56,7 @@ export async function shutdown(server: Server, timeout: number): Promise<void> {
 /** Removes what has expired. A failure is a warning: the API still answers. */
 export function prune(app: App): void {
   app.prune().catch((error: unknown) => {
-    app.config.logger.warn('what has expired cannot be removed', { error });
+    app.logger.warn('what has expired cannot be removed', { error });
   });
 }
 
@@ -69,7 +66,7 @@ export function prune(app: App): void {
  */
 export async function close(app: App): Promise<void> {
   const late = setTimeout(() => {
-    app.config.logger.warn('the database does not close its connections: the process stops without it');
+    app.logger.warn('the database does not close its connections: the process stops without it');
     process.exit(1);
   }, closeTimeout);
 
@@ -88,12 +85,12 @@ export async function close(app: App): Promise<void> {
  */
 export async function run(app: App): Promise<void> {
   const server = await listen(app);
-  const stop = new Stop(app.config.logger);
+  const stop = new Stop(app.logger);
   const pruning = setInterval(prune, pruneInterval, app);
 
   await stop.asked();
   clearInterval(pruning);
-  app.config.logger.info('shutting down');
+  app.logger.info('shutting down');
   await shutdown(server, app.config.timeouts.shutdown * 1000);
 
   if (stop.hasFailed) {

@@ -1,8 +1,7 @@
-import type { Config } from '../config/index.ts';
 import type { Access } from '../database/index.ts';
 import { inTime, Problem } from '../problem/index.ts';
 import type { Exchange } from '../routing/index.ts';
-import { answerError } from './failure.ts';
+import type { Failures } from './failure.ts';
 import { uncached } from './reply.ts';
 
 /** Whether a request only reads: what the framework answers itself takes no other. */
@@ -46,15 +45,15 @@ export class Readiness {
  * database that only reads still does, and the answer says so: the other routes go on.
  */
 export async function readiness(
-  config: Config,
+  failures: Failures,
   exchange: Exchange,
   ping: () => Promise<Access | undefined>,
 ): Promise<Response> {
   try {
-    const access = await ping();
+    const access = await failures.run(ping);
 
     return uncached({ data: { status: 'ok', ...(access === 'read_only' && { database: access }) } });
   } catch (cause) {
-    return answerError(config, exchange, new Problem(503, 'What the API needs does not answer.', { cause }));
+    return failures.answer(exchange, new Problem(503, 'What the API needs does not answer.', { cause }));
   }
 }

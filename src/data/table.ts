@@ -2,6 +2,7 @@ import type { z } from 'zod';
 
 import type { RowId } from '../database/index.ts';
 import { check, type JsonSchema, messageOf } from '../validation/index.ts';
+import { BrokenRule } from '../problem/index.ts';
 import { ConflictError, MissingRowError, TakenError } from './errors.ts';
 import { Page, pageMeta, type PageRequest } from './page.ts';
 import type { Fields, Query, Rows } from './rows.ts';
@@ -190,7 +191,7 @@ export class Table<T extends Model, Input = T> {
     const unknown = names.find((name) => !Object.hasOwn(this.#model.fields, name));
 
     if (unknown !== undefined) {
-      throw new TypeError(`The model of ${this.#model.name} has no field ${JSON.stringify(unknown)}.`);
+      throw new BrokenRule(`The model of ${this.#model.name} has no field ${JSON.stringify(unknown)}.`);
     }
   }
 

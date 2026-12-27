@@ -38,6 +38,18 @@ test('a value goes in data with its declared fields, a page with its position in
   expect(JSON.parse(envelope(pageOf(User), new Page([{ id: 1 }], meta)))).toEqual({ data: [{ id: 1 }], meta });
 });
 
+test('an answer out of its schema breaks a rule, and another failure stays the same one', () => {
+  const failed = new Error('no');
+  const broken = {
+    get id(): never {
+      throw failed;
+    },
+  };
+
+  expect(() => envelope(User, { id: 'x' })).toThrow('The answer does not follow the schema of its route');
+  expect(() => envelope(User, broken)).toThrow(failed);
+});
+
 test('a JSON response tells its type and its length in bytes', () => {
   const { headers, status } = jsonResponse('{"a":"é"}', { status: 202, headers: { 'X-A': '1' } });
 

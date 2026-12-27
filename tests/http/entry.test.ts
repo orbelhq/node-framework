@@ -2,13 +2,18 @@ import { expect, test } from 'bun:test';
 
 import { App } from '../../src/http/index.ts';
 import { entryPointsOf } from '../../src/http/entry.ts';
-import { Logger } from '../../src/log/index.ts';
 import { route } from '../../src/routing/index.ts';
 import { DatabaseSessions } from '../../src/session/index.ts';
 import { client, testConfig } from '../../src/testing/index.ts';
+import { readLine } from '../log/lines.ts';
+import { failuresOf } from './failures.ts';
 
 test('an API always has its probes, and shows its documents in debug only', () => {
-  const pathsWith = (debug: boolean): string[] => [...entryPointsOf(new App(testConfig({ debug }))).keys()];
+  const pathsWith = (debug: boolean): string[] => {
+    const app = new App(testConfig({ debug }));
+
+    return [...entryPointsOf(app, failuresOf([])).keys()];
+  };
 
   expect(pathsWith(false)).toEqual(['/health', '/ready']);
   expect(pathsWith(true)).toEqual(['/health', '/ready', '/openapi.json', '/docs/client.js', '/docs']);
@@ -44,27 +49,27 @@ test('an API whose table of sessions is missing is not ready', async () => {
 
 test('each request is logged at the level of the settings', async () => {
   const lines: string[] = [];
-  const app = new App(testConfig({ accessLevel: 'info', logger: new Logger('info', (line) => lines.push(line)) }));
+  const app = new App(testConfig({ accessLevel: 'info', writeLog: (line) => lines.push(line) }));
 
   await client(app).get('/health');
-  expect(JSON.parse(lines.join(''))).toMatchObject({ level: 'info', message: 'request', path: '/health' });
+  expect(JSON.parse(lines.join(''))).toMatchObject({ level: 'info', message: 'request served', route: '/health' });
 });
 
 test('a slash at the end of an entry point counts for nothing', async () => {
   expect((await client(new App(testConfig())).get('/health/')).status).toBe(200);
 });
 
-test('the project gives the logger that it already uses', async () => {
-  const records: string[] = [];
-  const say = (message: string): void => {
-    records.push(message);
-  };
-  const logger = { debug: say, info: say, warn: say, error: say };
-  const app = new App(testConfig({ logger, accessLevel: 'info' })).checks(() => Promise.reject(new Error('down')));
+test('a failure of what the API needs has its line, then the request has its own', async () => {
+  const lines: string[] = [];
+  const settings = testConfig({ accessLevel: 'info', writeLog: (line) => lines.push(line) });
+  const app = new App(settings).checks(() => Promise.reject(new Error('down')));
 
   await app.fetch(new Request('http://localhost/ready'));
 
-  expect(records).toEqual(['outage', 'request']);
+  expect(lines.map(readLine)).toMatchObject([
+    { message: 'outage', route: '/ready', status: 503, origin: 'product' },
+    { message: 'request served', route: '/ready', status: 503, origin: null },
+  ]);
 });
 
 test('the probes that reach /ready together make one check', async () => {

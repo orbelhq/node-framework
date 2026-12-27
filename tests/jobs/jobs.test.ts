@@ -6,7 +6,9 @@ import { Database } from '../../src/database/index.ts';
 import { declaredJob, type Job, job } from '../../src/jobs/job.ts';
 import { Jobs } from '../../src/jobs/jobs.ts';
 import { JobQueue } from '../../src/jobs/queue.ts';
-import { Logger } from '../../src/log/index.ts';
+import { createConfig } from '../../src/config/index.ts';
+import { Log } from '../../src/log/index.ts';
+import { readLine } from '../log/lines.ts';
 import { databaseWithJobs } from './tables.ts';
 
 const name = 'orders.send_receipt';
@@ -19,7 +21,7 @@ function jobsOf(database: Database): Jobs<Job<typeof name, { number: number }>> 
     queue: new JobQueue(database),
     declared: new Map([[name, receipts]]),
     defaults: { maxAttempts: 4, lease: 60 },
-    logger: new Logger('info', (line) => lines.push(line)),
+    logger: new Log(createConfig({ writeLog: (line) => lines.push(line) })),
   });
 }
 
@@ -82,7 +84,7 @@ test('the log says that a job was cancelled, without its key, and nothing when n
   await jobs.cancel(name, 'ada');
 
   expect(lines).toHaveLength(1);
-  expect(JSON.parse(String(lines[0]))).toMatchObject({ level: 'info', message: 'job cancelled', job: name });
+  expect(readLine(lines[0])).toMatchObject({ level: 'info', message: 'job cancelled', fields: { job: name } });
   expect(lines[0]).not.toContain('ada');
 });
 

@@ -9,9 +9,9 @@ import { writeMigration } from '../../src/database/index.ts';
 import { App } from '../../src/http/index.ts';
 import { RouteRunner } from '../../src/http/runner.ts';
 import { IdempotencyKeys, keysTable } from '../../src/idempotency/index.ts';
-import { Logger } from '../../src/log/index.ts';
 import { created, route, type RouteList } from '../../src/routing/index.ts';
 import { client, testConfig } from '../../src/testing/index.ts';
+import { failuresOf } from './failures.ts';
 
 const Order = z.object({ id: z.int(), name: z.string() });
 
@@ -94,12 +94,13 @@ test('an API whose idempotent route has no table does not start', async () => {
 });
 
 test('a route that is not idempotent reads no key', async () => {
-  const { database, config } = new App(testConfig());
+  const { database, logger } = new App(testConfig());
+  const keys = new IdempotencyKeys(database, 1, logger);
   const plain = route
     .get('/a')
     .returns(z.string())
     .handle(() => 'a');
-  const runner = new RouteRunner(plain, () => plain, new IdempotencyKeys(database, 1, config.logger));
+  const runner = new RouteRunner(plain, { findRead: () => plain, keys, failures: failuresOf([]) });
   const request = new Request('http://localhost/a', { headers: key });
   const answer = await runner.run({ request, url: new URL(request.url), id: '', address: '', params: {} });
 
@@ -128,8 +129,7 @@ function changesRoutes(): RouteList {
 }
 
 test('a handler that never compares If-Match answers a 500, not a success', async () => {
-  const logger = new Logger('error', () => undefined);
-  const calls = client(new App(testConfig({ logger })).routes(changesRoutes));
+  const calls = client(new App(testConfig({ writeLog: () => undefined })).routes(changesRoutes));
   const statusOf = async (path: string, headers = {}): Promise<number> =>
     (await calls.put(path, undefined, headers)).status;
 

@@ -5,10 +5,24 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `app.logger` writes the lines of the project: `app.logger.warn('the payment provider is slow', { waited_ms: 1800 })`. A
+  line written during a request has its id, its trace and its route.
+- `origin`, on each line of an error: `product`, `orbel` or `unknown` says where to look first.
+- A request that is refused before the application, such as a wrong `Host`, has an `X-Request-Id` and a line of the log.
+
 ### Changed
 
 - **Breaking:** in a domain in layers, the folder `http/` becomes `interfaces/`, for the layer that faces the client as DDD
   names it. `orbel check` refuses a folder `http/` beside the layers: `UPGRADE.md` says how to rename it.
+- **Breaking:** the lines of the log follow the format that every Orbel version shares. They hold the route in place of the
+  address, and never the text of an error: its type, its code and its places are there. `UPGRADE.md` lists what moved.
+- **Breaking:** Orbel always writes the line. `config.logger`, `new Logger(...)` and a logger of the project are replaced by
+  `app.logger`, `config.logLevel`, `config.accessLevel` and `config.writeLog`, which receives each line.
+- **Breaking:** the level `warn` is `warning`, in the lines, in `LOG_LEVEL` and in `ACCESS_LOG_LEVEL`.
+- **Breaking:** an `X-Request-Id` is kept when it is a UUID or 32 hexadecimal characters only.
+- **Breaking:** `APP_NAME`, `APP_VERSION` and `APP_ENV` have at most 100 characters, and no control character.
 
 ## [1.10.0] - 2026-12-26
 

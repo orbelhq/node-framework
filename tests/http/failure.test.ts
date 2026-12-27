@@ -1,24 +1,31 @@
 import { type Driver, sql } from 'kysely';
 import { expect, test } from 'bun:test';
 
-import { createConfig } from '../../src/config/index.ts';
 import { type Connection, Database, type DatabaseDriver, type Queries } from '../../src/database/index.ts';
 import { sqlite } from '../../src/database/sqlite.ts';
 import { NotFoundError, RefusedError } from '../../src/domain/index.ts';
 import { ConflictError, MissingRowError, TakenError } from '../../src/data/index.ts';
-import { Problem } from '../../src/problem/index.ts';
-import { answerError, invalid, outageProblem } from '../../src/http/failure.ts';
-import { Logger } from '../../src/log/index.ts';
+import { BrokenRule, Problem } from '../../src/problem/index.ts';
+import { invalid } from '../../src/http/failure.ts';
+import { type Line, readLine } from '../log/lines.ts';
+import { failuresOf } from './failures.ts';
 
 const request = new Request('http://localhost/v1/users?token=secret');
+const memory = new Database('sqlite::memory:');
 const exchange = { request, url: new URL(request.url), id: 'abc', address: '127.0.0.1' };
 
-async function answer(error: unknown, debug = false): Promise<{ readonly body: unknown; readonly log: string }> {
-  const lines: string[] = [];
-  const logger = new Logger('info', (line) => lines.push(line));
-  const response = answerError(createConfig({ logger, debug }), exchange, error);
+interface Told {
+  readonly body: unknown;
+  readonly response: Response;
+  readonly lines: readonly string[];
+}
 
-  return { body: await response.json(), log: lines.join('') };
+/** What the client and the log read of an error, during a request. */
+async function answer(error: unknown, { debug = false, database = memory } = {}): Promise<Told> {
+  const lines: string[] = [];
+  const response = failuresOf(lines, { debug }, database).answer(exchange, error);
+
+  return { body: await response.clone().json(), response, lines };
 }
 
 test('an invalid input names each field', () => {
@@ -38,14 +45,14 @@ const refusals: readonly (readonly [Error, object])[] = [
 ];
 
 test.each(refusals)('an error for the client is answered and not logged: %p', async (error, document) => {
-  const { body, log } = await answer(error);
+  const { body, lines } = await answer(error);
 
   expect(body).toMatchObject(document);
-  expect(log).toBe('');
+  expect(lines).toEqual([]);
 });
 
 test('an internal error is logged, and hidden from the client', async () => {
-  const { body, log } = await answer(new Error('password of the database'));
+  const { body, lines } = await answer(new Error('password of the database'));
 
   expect(body).toEqual({
     type: 'about:blank',
@@ -53,29 +60,25 @@ test('an internal error is logged, and hidden from the client', async () => {
     status: 500,
     instance: 'urn:orbel:request:abc',
   });
-  expect(JSON.parse(log)).toMatchObject({
-    level: 'error',
-    message: 'internal error',
-    status: 500,
-    method: 'GET',
-    path: '/v1/users',
-    request_id: 'abc',
-  });
-  expect([log.includes('password of the database'), log.includes('secret')]).toEqual([true, false]);
+  expect(readLine(lines[0])).toMatchObject({ level: 'error', message: 'internal error', error: { type: 'Error' } });
+  expect(lines.join('')).not.toContain('password');
 });
 
 test('debug shows the message of an internal error', async () => {
-  expect([(await answer(new Error('no'), true)).body, (await answer('text', true)).body]).toMatchObject([
+  expect([
+    (await answer(new Error('no'), { debug: true })).body,
+    (await answer('text', { debug: true })).body,
+  ]).toMatchObject([
     { status: 500, detail: 'no' },
     { status: 500, detail: 'text' },
   ]);
 });
 
 test('the cause of a 503 is logged, and its detail is answered', async () => {
-  const { body, log } = await answer(new Problem(503, 'Later.', { cause: new Error('queue down') }));
+  const { body, lines } = await answer(new Problem(503, 'Later.', { cause: new RangeError('queue down') }));
 
   expect(body).toMatchObject({ status: 503, detail: 'Later.' });
-  expect(JSON.parse(log)).toMatchObject({ message: 'outage', status: 503, error: { message: 'queue down' } });
+  expect(readLine(lines[0])).toMatchObject({ message: 'outage', error: { type: 'RangeError' } });
 });
 
 const open = (): Connection => sqlite.open('sqlite::memory:');
@@ -86,22 +89,21 @@ test.each([
   ['lost', null, 'The API lost its connection to the data. Read what is stored before you send a change again.'],
 ] as const)('a database that is %s is a 503', async (outage, retryAfter, detail) => {
   const database = new Database('server://main', [{ ...inMemory, outageOf: () => outage }]);
-  const problem = await outageProblem(database, new Error('server is gone'));
-  const { body, log } = await answer(problem);
+  const { body, response, lines } = await answer(new Error('server is gone'), { database });
 
   expect(body).toMatchObject({ status: 503, detail });
-  expect(new Headers((problem as Problem).headers).get('Retry-After')).toBe(retryAfter);
-  expect(log).toContain('server is gone');
+  expect(response.headers.get('Retry-After')).toBe(retryAfter);
+  expect(readLine(lines[0])).toMatchObject({ message: 'outage', origin: 'unknown', fields: null });
 });
 
 // What the log says of a query that fails on these queries of a database, when each failure is an outage.
-async function loggedOf(driver: DatabaseDriver, queriesOf: (database: Database) => Queries): Promise<object> {
+async function loggedOf(driver: DatabaseDriver, queriesOf: (database: Database) => Queries): Promise<Line> {
   const database = new Database('server://main', [{ ...driver, outageOf: () => 'busy' }], {
     readUrl: 'server://replica',
   });
   const error: unknown = await sql`NOPE`.execute(queriesOf(database)).catch((failure: unknown) => failure);
 
-  return JSON.parse((await answer(outageProblem(database, error))).log) as object;
+  return readLine((await answer(error, { database })).lines[0]);
 }
 
 const unreachable = (): Connection => {
@@ -113,45 +115,48 @@ const unreachable = (): Connection => {
 };
 
 test.each([
-  ['answers with an error', inMemory, 'syntax error'],
-  ['cannot be reached', { ...inMemory, open: unreachable, openReplica: unreachable }, 'refused'],
-])('the log says whether the database that %s is the replica', async (_, driver, message) => {
-  const logged = { message: 'outage', error: { message: expect.stringContaining(message) as string } };
+  ['answers with an error', inMemory],
+  ['cannot be reached', { ...inMemory, open: unreachable, openReplica: unreachable }],
+])('the log says whether the database that %s is the replica', async (_, driver) => {
+  const primary = await loggedOf(driver, ({ queries }) => queries);
+  const replica = await loggedOf(driver, (database) => database.replica.queries);
 
-  expect(await loggedOf(driver, ({ queries }) => queries)).toMatchObject({ ...logged, database: 'primary' });
-  expect(await loggedOf(driver, ({ replica }) => replica.queries)).toMatchObject({ ...logged, database: 'replica' });
-});
-
-test('the log names no database for an outage of another service', async () => {
-  const database = new Database('server://main', [{ ...inMemory, outageOf: () => 'lost' }]);
-  const { log } = await answer(outageProblem(database, new Error('ECONNRESET')));
-
-  expect(JSON.parse(log)).not.toHaveProperty('database');
-});
-
-test('an error that is no outage stays as it is', async () => {
-  const error = new Error('no such column');
-
-  expect(await outageProblem(new Database('sqlite::memory:'), error)).toBe(error);
+  expect(primary).toMatchObject({ message: 'outage', fields: { database: 'primary' } });
+  expect(replica).toMatchObject({ message: 'outage', fields: { database: 'replica' } });
 });
 
 test('a 405 that names no method is a fault of the code', async () => {
-  const { body, log } = await answer(new Problem(405, 'No.'));
+  const { body, lines } = await answer(new Problem(405, 'No.'), { debug: true });
 
-  expect(body).toMatchObject({ status: 500 });
-  expect(log).toContain('A 405 names the methods of its path');
+  expect(body).toMatchObject({ status: 500, detail: expect.stringContaining('A 405 names the methods') as string });
+  expect(readLine(lines[0])).toMatchObject({ origin: 'product', error: { type: 'BrokenRule' } });
   expect((await answer(new Problem(405, 'No.', { headers: { allow: 'GET' } }))).body).toMatchObject({ status: 405 });
 });
 
 test('a failure after the client left is a line for debug, unless the code is wrong', () => {
   const lines: string[] = [];
-  const config = createConfig({ logger: new Logger('debug', (line) => lines.push(line)) });
+  const failures = failuresOf(lines, { logLevel: 'debug' });
   const left = { ...exchange, request: new Request(request.url, { signal: AbortSignal.abort() }) };
   const statuses = [new Error('aborted'), new TypeError('no such method'), new ReferenceError('no such name')].map(
-    (error) => answerError(config, left, error).status,
+    (error) => failures.answer(left, error).status,
   );
 
   expect(statuses).toEqual([499, 500, 500]);
   expect(lines.map((line) => (JSON.parse(line) as { level: string }).level)).toEqual(['debug', 'error', 'error']);
-  expect(JSON.parse(String(lines[0]))).toMatchObject({ message: 'request cancelled', status: 499 });
+  expect(JSON.parse(String(lines[0]))).toMatchObject({ message: 'request cancelled', origin: null });
+});
+
+test('an error says whether it left the code that Orbel called', async () => {
+  const lines: string[] = [];
+  const failures = failuresOf(lines);
+  const refused = Object.assign(new Error('refused'), { code: 'ECONNREFUSED', syscall: 'connect' });
+  const errors = [new Error('mine'), refused, new BrokenRule('named')];
+
+  for (const error of errors) {
+    await expect(failures.run(() => Promise.reject(error))).rejects.toBe(error);
+    failures.answer(exchange, error);
+  }
+
+  await expect(failures.run(() => Promise.reject(new Error('text')).catch(() => 1))).resolves.toBe(1);
+  expect(lines.map((line) => readLine(line).origin)).toEqual(['product', 'unknown', 'product']);
 });

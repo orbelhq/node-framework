@@ -1,4 +1,4 @@
-import { PreconditionFailed, PreconditionRequired } from '../problem/index.ts';
+import { BrokenRule, PreconditionFailed, PreconditionRequired } from '../problem/index.ts';
 import type { Precondition, Route } from '../routing/index.ts';
 import { checkTag, expectedVersion, shownTag, versionTag } from './etag.ts';
 import { envelope } from './reply.ts';
@@ -35,7 +35,7 @@ export class SentPrecondition implements Precondition {
   /** Throws when `If-Match` was sent and nothing compared it: its client would believe that nobody changed the row. */
   checkCompared(): void {
     if (this.#headers.has('If-Match') && !this.#isCompared) {
-      throw new TypeError('The route takes a precondition, but its handler never compared If-Match.');
+      throw new BrokenRule('The route takes a precondition, but its handler never compared If-Match.');
     }
   }
 }

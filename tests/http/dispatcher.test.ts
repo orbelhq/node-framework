@@ -4,16 +4,14 @@ import { Link } from '../../src/http/chain.ts';
 import { Dispatcher } from '../../src/http/dispatcher.ts';
 import type { RoutedExchange } from '../../src/http/runner.ts';
 import { type Exchange, route } from '../../src/routing/index.ts';
+import { failuresOf } from './failures.ts';
 
 const show = route.get('/users/{id:int}').handle(() => undefined);
 const change = route.patch('/users/{id:int}').handle(() => undefined);
 
 function newDispatcher(): Dispatcher {
   const dispatcher = new Dispatcher(new Map([['/health', undefined]]));
-  const link = new Link<RoutedExchange>(
-    ({ params }) => Response.json(params),
-    () => new Response(null, { status: 500 }),
-  );
+  const link = new Link<RoutedExchange>(({ params }) => Response.json(params), failuresOf([]));
 
   dispatcher.add(show, link);
   dispatcher.add(change, link);

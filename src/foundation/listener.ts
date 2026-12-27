@@ -2,10 +2,10 @@ import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
-import { type App, problemResponse, requestId } from '../http/index.ts';
-import type { LogFields } from '../log/index.ts';
+import { type App, logOf, problemResponse, track } from '../http/index.ts';
+import type { TrackedRequest } from '../log/index.ts';
 import { Problem } from '../problem/index.ts';
-import { asksServer, hasBody, malformed, namedHost, requestedPath, toRequest, type Tracking } from './request.ts';
+import { asksServer, hasBody, malformed, namedHost, requestedPath, toRequest } from './request.ts';
 
 /** Whether a host is this computer: `localhost` or a loopback address. */
 export function isLoopback(host: string): boolean {
@@ -36,17 +36,33 @@ function misdirected(app: App, message: IncomingMessage): Problem | undefined {
   return isAnswered ? undefined : new Problem(421, 'This API does not answer this host.');
 }
 
+/** A message of `node:http`, with where its answer goes and what the log says of it. */
+interface Call {
+  readonly message: IncomingMessage;
+  readonly out: ServerResponse;
+  readonly tracked: TrackedRequest;
+}
+
+function withId(response: Response, id: string): Response {
+  response.headers.set('X-Request-Id', id);
+
+  return response;
+}
+
 // `OPTIONS *` is a ping of the server: it reaches neither the application nor its log.
-async function answer(app: App, message: IncomingMessage, tracking: Tracking): Promise<Response> {
+async function answer(app: App, { message, tracked }: Call, signal: AbortSignal): Promise<Response> {
+  const { id } = tracked;
   const refusal = malformed(message) ?? misdirected(app, message);
 
   if (refusal) {
-    return problemResponse(refusal);
+    logOf(app).served(refusal.status);
+
+    return withId(problemResponse(refusal, id), id);
   }
 
   return asksServer(message)
-    ? new Response(null, { status: 204 })
-    : app.fetch(toRequest(message, tracking), message.socket.remoteAddress);
+    ? withId(new Response(null, { status: 204 }), id)
+    : app.fetch(toRequest(message, { id, signal }), message.socket.remoteAddress, tracked);
 }
 
 async function send({ status, headers, body }: Response, out: ServerResponse): Promise<void> {
@@ -75,10 +91,10 @@ function closeAfterUnread(message: IncomingMessage, out: ServerResponse): void {
 }
 
 // Aborts once the client has left, or when the connection is cut: the answer is late, or the server stops without it.
-function watch({ config }: App, out: ServerResponse, fields: LogFields): AbortSignal {
+function watch({ config, logger }: App, out: ServerResponse): AbortSignal {
   const controller = new AbortController();
   const late = setTimeout(() => {
-    config.logger.warn('response cut after WRITE_TIMEOUT', fields);
+    logger.warn('response cut after WRITE_TIMEOUT');
     out.destroy();
   }, config.timeouts.write * 1000);
 
@@ -93,26 +109,30 @@ function watch({ config }: App, out: ServerResponse, fields: LogFields): AbortSi
   return controller.signal;
 }
 
-async function serve(app: App, message: IncomingMessage, out: ServerResponse): Promise<void> {
-  const id = requestId(String(message.headers['x-request-id'] ?? ''));
-  // The query may hold a secret.
-  const fields = { request_id: id, method: message.method, path: requestedPath(message).replace(/\?.*$/, '') };
+async function serve(app: App, call: Call): Promise<void> {
+  const { message, out } = call;
 
   try {
-    const response = await answer(app, message, { id, signal: watch(app, out, fields) });
+    const response = await answer(app, call, watch(app, out));
 
     closeAfterUnread(message, out);
     await send(response, out);
   } catch (error) {
     // The client left, or the body of the response failed: the response is cut, never ended as if it were whole.
-    app.config.logger[hasLeft(error) ? 'debug' : 'warn']('response cut', { ...fields, error });
+    app.logger[hasLeft(error) ? 'debug' : 'warn']('response cut', { error });
     out.destroy();
   }
+}
+
+function trackMessage({ method, headers }: IncomingMessage): TrackedRequest {
+  return track(String(method), (name) => headers[name]?.toString());
 }
 
 /** Answers the messages of `node:http` with the application. */
 export function createListener(app: App): RequestListener {
   return (message, out) => {
-    void serve(app, message, out);
+    const tracked = trackMessage(message);
+
+    void logOf(app).during(tracked, () => serve(app, { message, out, tracked }));
   };
 }

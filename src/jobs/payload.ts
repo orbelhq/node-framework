@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 
 import { checkInput } from '../validation/index.ts';
+import { BrokenRule } from '../problem/index.ts';
 import type { DeclaredJob } from './job.ts';
 
 // What a TEXT of MySQL holds.
@@ -30,7 +31,7 @@ export async function readPayload({ name, payload: schema, fields }: DeclaredJob
   if (error !== undefined) {
     const reasons = error.issues.map((issue) => reasonOf(fields, issue));
 
-    throw new TypeError(`The payload of ${name} does not follow its schema: ${reasons.join(', ')}.`);
+    throw new BrokenRule(`The payload of ${name} does not follow its schema: ${reasons.join(', ')}.`);
   }
 
   return payload;
@@ -41,7 +42,7 @@ export async function payloadText(job: DeclaredJob, payload: unknown): Promise<s
   const text = JSON.stringify(payload);
 
   if (Buffer.byteLength(text) > mostBytes) {
-    throw new RangeError(`The payload of ${job.name} has more than ${String(mostBytes)} bytes: give it an id to read.`);
+    throw new BrokenRule(`The payload of ${job.name} has more than ${String(mostBytes)} bytes: give it an id to read.`);
   }
 
   // The job reads what the row holds: a value that JSON changes is refused now, and not when the job runs.

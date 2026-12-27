@@ -100,14 +100,15 @@ says where each one keeps each concept.
 - Each folder of `src/` is a module; its `index.ts` is its façade. Another module imports only that façade
   (`../http/index.ts`, or `./http/index.ts` from the root of `src/`), never a file behind it, and nothing climbs two
   folders: ESLint refuses it. Modules are flat; a dependency between two modules goes one way only (review).
-- Each module depends only on the ones above it, `domain`, `problem`, `headers`, `log` and `filesystem` on none:
+- Each module depends only on the ones above it, `domain`, `problem`, `headers` and `filesystem` on none, `log` on
+  `problem` alone:
 
   | Module              | Holds                                                                                          |
   | ------------------- | ---------------------------------------------------------------------------------------------- |
   | `domain`            | The refusals of a business rule, that name no status                                           |
   | `problem`           | The errors that a client may read (RFC 9457), and the wait that ends in one                    |
   | `headers`           | The headers set on a response, the tags of its encodings                                       |
-  | `log`               | The lines of the log, in JSON, and their levels                                                |
+  | `log`               | The lines of the log, in JSON, their levels, and where an error comes from                     |
   | `filesystem`        | The files that only the user of the process reads, written whole, and those that clients send  |
   | `cache`             | The results of slow work, in files that the processes of a machine share                       |
   | `validation`        | What Zod does not say: the sentences of the errors, the JSON Schema of a route, typed texts    |

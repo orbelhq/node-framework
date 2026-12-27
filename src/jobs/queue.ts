@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { sql, type SqlBool } from 'kysely';
 
 import type { Database } from '../database/index.ts';
+import { BrokenRule } from '../problem/index.ts';
 import { dialectOf, type JobsDialect, readNow } from './dialect.ts';
 import type { JobSettings } from './options.ts';
 import { type JobRow, type JobState, priorities } from './table.ts';
@@ -32,7 +33,7 @@ function startOf({ name, at, expiresAt }: NewJob, now: number): number {
   const start = at ?? now;
 
   if (expiresAt !== undefined && expiresAt <= start) {
-    throw new RangeError(`The job ${name} would never run: its expiresAt is not after its at.`);
+    throw new BrokenRule(`The job ${name} would never run: its expiresAt is not after its at.`);
   }
 
   return start;

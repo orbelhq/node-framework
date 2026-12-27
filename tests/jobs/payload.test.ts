@@ -20,7 +20,7 @@ test('a payload is kept in JSON, as it was given', async () => {
 test('a payload that does not follow its schema is refused, with its fields and none of its values', async () => {
   const refusal = await refusalOf({ email: 'secret', copies: 1.5, notes: { hidden: 'secret' } });
 
-  expect(refusal).toStartWith('TypeError: The payload of orders.send_receipt does not follow its schema: email (');
+  expect(refusal).toStartWith('BrokenRule: The payload of orders.send_receipt does not follow its schema: email (');
   expect(refusal).toContain('copies (invalid_type)');
   expect(refusal).toContain('notes (invalid_type)');
   expect(refusal).not.toMatch(/secret|hidden/);
@@ -30,7 +30,7 @@ test('a name that the schema does not declare is a value of the payload: the ref
   const strict = declaredJob(job('orders.send', z.strictObject({ number: z.int() })));
   const refusal = await payloadText(strict, { number: 1, 'ada@example.com': 1 }).catch(String);
 
-  expect(refusal).toBe('TypeError: The payload of orders.send does not follow its schema: unrecognized_keys.');
+  expect(refusal).toBe('BrokenRule: The payload of orders.send does not follow its schema: unrecognized_keys.');
 });
 
 test('a payload is checked as JSON gives it back', async () => {

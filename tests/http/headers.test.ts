@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { addDefaultHeaders, cacheHeaders, logIds, receive, requestId, traceId } from '../../src/http/headers.ts';
+import { addDefaultHeaders, cacheHeaders, requestId, traceId, track } from '../../src/http/headers.ts';
 
 function headersOf(path: string, response: Response, sent: Record<string, string> = {}): Headers {
   const request = new Request(`http://localhost${path}`, { headers: sent });
@@ -10,12 +10,20 @@ function headersOf(path: string, response: Response, sent: Record<string, string
   return response.headers;
 }
 
-test('the id of the client is kept when it is safe, or replaced', () => {
-  const idOf = (id: string): string => requestId(id);
+test.each(['0b8f6a52-6c1e-4f0e-9d53-3f1c2a7be904', '0B8F6A526C1E4F0E9D533F1C2A7BE904'])(
+  'the id %s of the client is kept',
+  (id) => {
+    expect(requestId(id)).toBe(id);
+  },
+);
 
-  expect(idOf('order-3.a_b')).toBe('order-3.a_b');
-  expect([idOf('a b'), idOf('a'.repeat(65)), requestId()].map((id) => id.length)).toEqual([36, 36, 36]);
-});
+test.each([undefined, '', '0612345678', 'ada', 'a b', '0b8f6a526c1e4f0e9d533f1c2a7be904\n', '0'.repeat(33)])(
+  'the id %p is replaced by a random UUID',
+  (id) => {
+    expect(requestId(id)).toMatch(/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/);
+    expect(requestId(id)).not.toBe(requestId(id));
+  },
+);
 
 test('every response has the security headers and its id', () => {
   expect(Object.fromEntries(headersOf('/v1/users', new Response()))).toEqual({
@@ -65,15 +73,18 @@ test.each([
   [`00-${trace.toUpperCase()}-${parent}-01`, undefined],
   ['text', undefined],
 ])('traceparent: %s names the trace %p', (traceparent, expected) => {
-  expect(traceId(new Headers({ traceparent }))).toBe(expected);
+  expect(traceId(traceparent)).toBe(expected);
 });
 
-test('the log of a request has its id, and its trace when it belongs to one', () => {
-  const received = receive(new Request('http://localhost/', { headers: { 'X-Request-Id': 'a' } }), '192.0.2.1');
+test('a request is tracked with its id, its trace and its method', () => {
+  const id = '0b8f6a52-6c1e-4f0e-9d53-3f1c2a7be904';
+  const headers = new Map([
+    ['x-request-id', id],
+    ['traceparent', `00-${trace}-${parent}-01`],
+  ]);
 
-  expect(received).toMatchObject({ address: '192.0.2.1', id: 'a' });
-  expect(logIds(received)).toEqual({ request_id: 'a' });
-  expect(logIds({ ...received, trace })).toEqual({ request_id: 'a', trace_id: trace });
+  expect(track('POST', (name) => headers.get(name)).logged()).toMatchObject({ id, trace, method: 'POST' });
+  expect(track('GET', () => undefined).trace).toBeNull();
 });
 
 test.each<

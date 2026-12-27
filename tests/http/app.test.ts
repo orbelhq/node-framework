@@ -5,10 +5,10 @@ import { type Config, createConfig } from '../../src/config/index.ts';
 import { Problem } from '../../src/problem/index.ts';
 import { created, type Middleware, route, type RouteList } from '../../src/routing/index.ts';
 import { App } from '../../src/http/app.ts';
-import { Logger } from '../../src/log/index.ts';
+import { readLine } from '../log/lines.ts';
 
 const User = z.object({ id: z.int(), name: z.string() });
-const quiet = { databaseUrl: 'sqlite::memory:', logger: new Logger('error', () => undefined) };
+const quiet = { databaseUrl: 'sqlite::memory:', logLevel: 'error' as const, writeLog: () => undefined };
 
 function v1(): RouteList {
   return [
@@ -142,16 +142,15 @@ test('/health answers a load balancer, never from a cache', async () => {
 
 test('/ready says whether the database answers, and logs why it does not', async () => {
   const lines: string[] = [];
-  const logger = new Logger('error', (line) => lines.push(line));
   const ready = newApp();
-  const down = newApp({ databaseUrl: 'sqlite:/dev/null/none.sqlite', logger });
+  const down = newApp({ databaseUrl: 'sqlite:/dev/null/none.sqlite', writeLog: (line) => lines.push(line) });
 
   expect(await (await send(ready, '/ready')).json()).toEqual({ data: { status: 'ok' } });
   expect(await (await send(down, '/ready')).json()).toMatchObject({
     status: 503,
     detail: 'What the API needs does not answer.',
   });
-  expect(lines.join('')).toContain('The database of DATABASE_URL does not answer');
+  expect(readLine(lines[0])).toMatchObject({ message: 'outage', route: '/ready', status: 503, origin: 'unknown' });
 });
 
 test('the OpenAPI document is served in debug only', async () => {
@@ -204,18 +203,20 @@ test('a version is declared once, before it is deprecated', () => {
   expect(deprecateUnknown).toThrow('The version 2 is deprecated before it is declared.');
 });
 
-test('each request is logged in debug level, without its query', async () => {
+test('each request is logged in debug level, by its route and without its address', async () => {
   const lines: string[] = [];
-  const app = newApp({ logger: new Logger('debug', (line) => lines.push(line)) });
+  const app = newApp({ logLevel: 'debug', writeLog: (line) => lines.push(line) });
 
-  await send(app, '/v1/users/7?token=secret', { headers: { 'X-Request-Id': 'abc' } });
+  const id = '0b8f6a52-6c1e-4f0e-9d53-3f1c2a7be904';
 
-  expect(JSON.parse(lines.join(''))).toMatchObject({
-    message: 'request',
+  await send(app, '/v1/users/7?token=secret', { headers: { 'X-Request-Id': id } });
+
+  expect(readLine(lines.join(''))).toMatchObject({
+    message: 'request served',
     method: 'GET',
-    path: '/v1/users/7',
+    route: '/v1/users/{id}',
     status: 200,
-    request_id: 'abc',
+    request_id: id,
   });
   expect(lines.join('')).not.toContain('secret');
 });
@@ -290,7 +291,7 @@ function dated(): RouteList {
 
 test('a document that cannot be written is an error, and never cuts the connection', async () => {
   const lines: string[] = [];
-  const app = newApp({ debug: true, logger: new Logger('error', (line) => lines.push(line)) });
+  const app = newApp({ debug: true, logLevel: 'error' as const, writeLog: (line) => lines.push(line) });
 
   app.version(2, dated);
 

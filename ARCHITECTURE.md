@@ -14,7 +14,8 @@ query, the body and the session give its handler their types.
 
 ```text
 node:http → createListener (foundation/listener.ts, foundation/request.ts): a Request, the hosts of APP_HOSTS (421)
-  → App.fetch (http/app.ts): X-Request-Id, one line of log at the debug level, gzip (http/compress.ts), default headers
+  → App.fetch (http/app.ts), Gate (http/gate.ts): the route, for the log and the most bytes of the body, X-Request-Id, one
+                             line of log at the debug level, gzip (http/compress.ts), default headers
                              (http/headers.ts): Cache-Control, nosniff, CSP, Referrer-Policy, Vary
   1. GET /health, GET /ready        → 200, or 503 while the database does not answer, in one check that the probes share
                                       (http/probes.ts)
@@ -43,7 +44,8 @@ node:http → createListener (foundation/listener.ts, foundation/request.ts): a 
 Any error (http/failure.ts)         → application/problem+json: a Problem as it says, an error of app.problems
                                       (http/problems.ts), a refusal of domain by its kind (409,
                                       404, 422), a database that is busy or down 503, any other one a logged 500; the log
-                                      never holds the value that a database refused (log/errors.ts). Its
+                                      never holds the text of an error (log/failure.ts), and says where to
+                                      look first (log/origin.ts). Its
                                       instance is the id of the request; once the client left, a failure is a line of debug
 ```
 
@@ -143,7 +145,8 @@ The table of AGENTS.md lists the folders of `src/` and what each one holds. A fo
 
 - **A database**: a `DatabaseDriver` of `database/driver.ts`, given to the `App`.
 - **A store of sessions**: a `SessionStore`, given to `app.sessionStore`; `DatabaseSessions` is one.
-- **A log**: a `Logger`, given as `logger` in the settings; `new Logger('info')` writes JSON.
+- **A destination of the log**: `writeLog` in the settings, that receives each line, whole. Its form is the one of the log
+  format that every Orbel version shares, and no project changes it.
 - **A counter of requests**: a `RateCounter`, given to `throttle`, that several machines share; `DatabaseCounter` is one.
 - **A middleware**: `(exchange, next) => Response`, given to `app.use`, to a group or to a route. To refuse a request, throw
   a `Problem`.

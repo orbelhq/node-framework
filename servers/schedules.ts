@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 import { sql } from 'kysely';
 
-import { App, Logger } from '@orbel/framework';
+import { App } from '@orbel/framework';
 import { Database } from '@orbel/framework/database';
 import { job, jobsTables, schedule, ScheduledRun } from '@orbel/framework/jobs';
 import { mysql } from '@orbel/framework/mysql';
@@ -24,7 +24,7 @@ const cancel = job('orders.cancel_unpaid', ScheduledRun);
 const planned: number[] = [];
 
 function newApp(cron: string): App {
-  const settings = { databaseUrl: databaseUrl.href, databaseMaxConnections: 2, logger: new Logger('error') };
+  const settings = { databaseUrl: databaseUrl.href, databaseMaxConnections: 2, logLevel: 'error' as const };
 
   return new App(testConfig(settings), [postgres, mysql]).jobs(() => [
     cancel.handle(({ scheduled_at: time }) => planned.push(time)),
