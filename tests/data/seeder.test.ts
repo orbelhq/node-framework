@@ -10,7 +10,7 @@ const User = z.object({ id: z.int(), email: z.string(), name: z.string() });
 
 test('the rows are created in order, and counted by name', async () => {
   const database = new Database('sqlite::memory:');
-  const seeder = new Seeder(new Storage(database));
+  const seeder = new Seeder(database);
 
   await sql`CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, name TEXT)`.execute(database.queries);
 
@@ -29,14 +29,15 @@ test('the rows are created in order, and counted by name', async () => {
 });
 
 test('the seeds run in order, and one that is refused leaves nothing', async () => {
-  const storage = new Storage(new Database('sqlite::memory:'));
+  const database = new Database('sqlite::memory:');
+  const storage = new Storage(database);
 
   await sql`CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, name TEXT)`.execute(storage.queries);
 
   const users = storage.table('users', User);
   const seed: Seed = (seeder) => seeder.add('users', 1, () => users.create({ email: 'a', name: 'a' }));
 
-  await expect(Seeder.run(storage, [seed, () => Promise.reject(new Error('stopped'))])).rejects.toThrow('stopped');
+  await expect(Seeder.run(database, [seed, () => Promise.reject(new Error('stopped'))])).rejects.toThrow('stopped');
   expect(await users.first({})).toBeUndefined();
-  expect(await Seeder.run(storage, [seed, seed])).toEqual({ users: 2 });
+  expect(await Seeder.run(database, [seed, seed])).toEqual({ users: 2 });
 });

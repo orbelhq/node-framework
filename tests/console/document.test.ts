@@ -29,7 +29,7 @@ test('a reference is read where it leads, in a list too', () => {
   const list = { anyOf: [{ $ref: '#/components/a~1b' }, { type: 'null' }] };
   const [read] = readWith('/v1/products', { properties: { on: list } }, { 'a/b': { type: 'boolean' } });
 
-  expect(read).toMatchObject({ fields: [{ input: 'z.boolean().nullable().optional()' }] });
+  expect(read).toMatchObject({ fields: [{ input: 'z.boolean().nullable().exactOptional()' }] });
 });
 
 test.each([

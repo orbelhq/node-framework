@@ -1,9 +1,17 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
-import { CompiledQuery, Kysely, type QueryResult, sql } from 'kysely';
+import {
+  type InsertQueryBuilder,
+  type InsertResult,
+  Kysely,
+  type Selectable,
+  type SelectQueryBuilder,
+  sql,
+} from 'kysely';
 
 import type { DatabaseTimeouts } from '../config/index.ts';
-import { confirmedDialect, type Listener } from './confirmation.ts';
+import { ServerAccess } from './access.ts';
+import { confirmedDialect, type Execute } from './confirmation.ts';
 import {
   type Access,
   type Connection,
@@ -11,14 +19,17 @@ import {
   type Insertion,
   type Outage,
   type Queries,
+  type RowId,
   upsertOnConflict,
 } from './driver.ts';
 import type { ConflictError } from './errors.ts';
 import { deleteExpiredRows } from './expired.ts';
 import { Failures, type Origin } from './failures.ts';
-import { lend, lentFailures, type LentWork, withLoan } from './loan.ts';
+import { lend, type LentWork, withLoan } from './loan.ts';
 import { applyMigrations, type Migration, migrationsFolder, readMigrations, type Target } from './migrations.ts';
+import { type Page, type PageRequest, readPage } from './page.ts';
 import { Replica } from './replica.ts';
+import { heldRow, insertedId } from './rows.ts';
 import { sqlite } from './sqlite.ts';
 
 function driverOf(url: string, drivers: readonly DatabaseDriver[]): DatabaseDriver {
@@ -34,16 +45,6 @@ function driverOf(url: string, drivers: readonly DatabaseDriver[]): DatabaseDriv
 
   return driver;
 }
-
-// The error of several addresses, such as those of localhost, has a code and no message.
-function reasonOf({ message, code }: { readonly message?: string; readonly code?: string }): string {
-  return message === '' ? String(code) : String(message);
-}
-
-// SQLite has no replica: it does not say.
-const unknownAccess = 'SELECT NULL AS access';
-
-type AccessRow = Readonly<{ access: Access | null }>;
 
 async function eraseWith({ driver, queries, connection }: Target): Promise<void> {
   if (driver.eraser === undefined) {
@@ -70,6 +71,11 @@ export interface Source {
   readonly driver: DatabaseDriver;
   readonly queries: Queries;
   readonly transaction: <R>(work: () => Promise<R>) => Promise<R>;
+  /** Reads one page of the rows of a query, and counts them all. */
+  readonly page: <DB, TB extends keyof DB, O>(
+    rows: SelectQueryBuilder<DB, TB, O>,
+    request: PageRequest,
+  ) => Promise<Page<O>>;
   /** What only reads it. */
   readonly replica: Source;
 }
@@ -83,9 +89,7 @@ export class Database implements Source {
   readonly #connection: Connection;
   readonly #queries: Queries;
   readonly #expiring = new Set<string>();
-  readonly #onAccess: DatabaseOptions['onAccess'];
-  #access: Access | undefined;
-  #told: Access = 'read_write';
+  readonly #access: ServerAccess;
   readonly #failures: Failures;
   // Followed by each `await` of the work: a table that was made before the transaction then writes in it.
   readonly #transaction = new AsyncLocalStorage<Queries>();
@@ -95,10 +99,10 @@ export class Database implements Source {
     const settings = typeof options === 'number' ? { maxConnections: options } : options;
 
     this.#url = url;
-    this.#onAccess = settings.onAccess;
     this.driver = driverOf(url, drivers);
     this.#failures = new Failures(this.driver);
     this.#connection = this.driver.open(url, settings.maxConnections, settings.timeouts);
+    this.#access = new ServerAccess(this.driver, this.#connection, settings.onAccess);
 
     const listener = {
       hear: this.#failures.hearFrom('primary'),
@@ -140,6 +144,36 @@ export class Database implements Source {
   }
 
   /**
+   * Reads one page of the rows of a query, and counts them all: `database.page(users.orderBy('name').orderBy('id'),
+   * page)`. End the order with a unique column, so that pages never overlap. On a large table, filter and sort by
+   * columns that have an index.
+   */
+  page<DB, TB extends keyof DB, O>(rows: SelectQueryBuilder<DB, TB, O>, request: PageRequest): Promise<Page<O>> {
+    return readPage(this.queries, rows, request);
+  }
+
+  /**
+   * Stores one row, and gives the id that its table numbered it with, on MySQL too, which has no `RETURNING`:
+   * `database.insertedId(tables.insertInto('users').values(user))`.
+   */
+  insertedId<DB, TB extends keyof DB>(insertion: InsertQueryBuilder<DB, TB, InsertResult>): Promise<number> {
+    return insertedId(this.queries, insertion);
+  }
+
+  /**
+   * Holds a row until the transaction ends, and gives it as it is stored: of two requests at once, the second gets what
+   * the first one wrote. `tables` are the queries of the transaction, with the types of the tables:
+   * `found(await database.hold(tables, 'users', id))`.
+   */
+  hold<DB, T extends keyof DB & string>(
+    tables: Kysely<DB>,
+    table: T,
+    id: RowId,
+  ): Promise<Selectable<DB[T]> | undefined> {
+    return heldRow({ driver: this.driver, tables, table }, id);
+  }
+
+  /**
    * Makes an insertion change these columns of the row that already has its `id`, or leave that row alone when there is
    * none to change: `database.upsert(queries.insertInto('sessions').values(row), row)`.
    */
@@ -166,60 +200,17 @@ export class Database implements Source {
 
   /** Whether the database took writes when it last said so, at a `ping` or a refusal. SQLite never says it. */
   get access(): Access | undefined {
-    return this.#access;
+    return this.#access.last;
   }
 
   /** Throws when the database does not answer. One that only reads does. */
-  async ping(): Promise<void> {
-    try {
-      await this.#ask((query) => sql.raw<AccessRow>(query).execute(this.queries));
-    } catch (cause) {
-      throw new Error(`The database of DATABASE_URL does not answer: ${reasonOf(cause as Error)}`, { cause });
-    }
+  ping(): Promise<void> {
+    return this.#access.ping(this.queries);
   }
 
-  async #ask(run: (query: string) => Promise<QueryResult<AccessRow>>): Promise<Access | undefined> {
-    const { access: query = unknownAccess } = this.driver;
-    const { rows } = await run(query);
-    const access = rows[0]?.access ?? undefined;
-
-    this.#note(access);
-
-    return access;
-  }
-
-  #note(access: Access | undefined): void {
-    if (access === 'read_only') {
-      // Another server may have taken over: the next queries look for it on new connections.
-      this.#connection.renew?.();
-    }
-
-    this.#access = access;
-    this.#tell(access ?? this.#told);
-  }
-
-  #tell(access: Access): void {
-    if (access !== this.#told) {
-      this.#told = access;
-      this.#onAccess?.(access);
-    }
-  }
-
-  // A mistake in the code may have the same error, such as a write in a transaction that was asked to only read: the
-  // server says which one it is, on the connection of the refusal. One that does not answer leaves the error as it is.
-  async #confirm(errors: readonly unknown[], execute: Parameters<Required<Listener>['confirm']>[1]): Promise<void> {
-    const suspects = [...errors, ...lentFailures(this.#connection)].filter((error) => this.driver.isReadOnly?.(error));
-
-    if (suspects.length === 0) {
-      return;
-    }
-
-    const access = await this.#ask((query) => execute(CompiledQuery.raw(query))).catch(() => undefined);
-
-    if (access === 'read_only') {
-      suspects.forEach((error) => {
-        this.#failures.refused(error as object);
-      });
+  async #confirm(errors: readonly unknown[], execute: Execute): Promise<void> {
+    for (const error of await this.#access.refusalsOf(errors, execute)) {
+      this.#failures.refused(error as object);
     }
   }
 

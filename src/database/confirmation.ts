@@ -1,6 +1,7 @@
 import type { DatabaseConnection, Dialect, Driver } from 'kysely';
 
-type Execute = DatabaseConnection['executeQuery'];
+/** Runs a query on a connection. */
+export type Execute = DatabaseConnection['executeQuery'];
 
 /** What listens to the errors of the connections of a dialect. It never throws. */
 export interface Listener {

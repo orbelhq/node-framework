@@ -1,24 +1,28 @@
+import type { Database } from '../database/index.ts';
 import { Fake } from './fake.ts';
-import type { Storage } from './storage.ts';
+import { Storage } from './storage.ts';
 
 /** Adds the fake rows of a module, for `orbel db seed`. */
 export type Seed = (seeder: Seeder) => Promise<void>;
 
 /** What a seed fills the tables with. */
 export class Seeder {
-  /** The tables of the API, for the services that create the rows. */
+  /** The database of the API, for the services that create the rows: `new UserService(seeder.database)`. */
+  readonly database: Database;
+  /** The tables of the models. */
   readonly storage: Storage;
   readonly #fake = new Fake();
   readonly #counts = new Map<string, number>();
 
-  constructor(storage: Storage) {
-    this.storage = storage;
+  constructor(database: Database) {
+    this.database = database;
+    this.storage = new Storage(database);
   }
 
   /** Runs the seeds in order, and gives how many rows each table received. When a row is refused, none is stored. */
-  static run(storage: Storage, seeds: readonly Seed[]): Promise<Readonly<Record<string, number>>> {
-    return storage.transaction(async () => {
-      const seeder = new Seeder(storage);
+  static run(database: Database, seeds: readonly Seed[]): Promise<Readonly<Record<string, number>>> {
+    return database.transaction(async () => {
+      const seeder = new Seeder(database);
 
       for (const fill of seeds) {
         await fill(seeder);

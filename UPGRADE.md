@@ -57,6 +57,11 @@ says where one is missing:
 
 `Loan` stays as a type, for a driver that lends its connection.
 
+### The seeds
+
+A project that only writes `database/seeds/` changes nothing. A test that builds a `Seeder` gives it the database:
+`Seeder.run(app.database, seeds)`, in place of `Seeder.run(app.storage, seeds)`.
+
 ### The values of the queries
 
 `storage.queries` and `app.database.queries` read the same values on every database. The tables of models, and the

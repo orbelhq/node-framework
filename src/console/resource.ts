@@ -1,4 +1,5 @@
 import type { DatabaseDriver } from '../database/index.ts';
+import { tableWords } from './columns.ts';
 import type { Resource } from './document.ts';
 import type { Field } from './fields.ts';
 import type { Names } from './names.ts';
@@ -17,6 +18,7 @@ function wordsOf({ names, fields, version }: Resource): Words {
 
   return {
     ...names,
+    ...tableWords(names.model, fields),
     version: String(version),
     changed: changed.name,
     wrong: before.startsWith('{') ? '[]' : '{}',
@@ -25,6 +27,7 @@ function wordsOf({ names, fields, version }: Resource): Words {
     late: before === after ? '204' : '412',
     samples: fields.map(({ name, samples }) => `${name}: ${samples[0]}`).join(', '),
     inputs: lines(fields, ({ name, input }) => `${name}: ${input},`),
+    stored: lines(fields, ({ name, type }) => `readonly ${name}: ${type};`),
     outputs: lines(fields, ({ name, output }) => `${name}: ${output},`),
   };
 }

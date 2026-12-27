@@ -3,14 +3,21 @@ import { type Field, fieldTypes, isFieldName } from './fields.ts';
 import { boundsOf, checkKeywords, formats } from './keywords.ts';
 import { codeOf, lengthOf, numbersNear, numbersOf, samplesOf, textOf, twoOf } from './samples.ts';
 
-/** The code of a schema, the one that stores its value, its column, and two valid values. */
-type Shape = Omit<Field, 'name' | 'isNullable'>;
+/** The code of a schema, the one that shows its value, the type of this value, its column, and two valid values. */
+type Shape = Omit<Field, 'name' | 'isNullable' | 'isOptional'>;
+
+/** A property of an object, by its name. */
+interface Property {
+  readonly name: string;
+  readonly shape: Shape;
+  readonly isOptional: boolean;
+}
 
 function numberShape(schema: JsonSchema): Shape {
   const [kind, column] = schema['type'] === 'integer' ? ['z.int()', 'BIGINT'] : ['z.number()', 'DOUBLE PRECISION'];
   const samples = samplesOf(schema, numbersNear(schema));
 
-  return { input: `${kind}${boundsOf(schema)}`, output: kind, samples, column };
+  return { input: `${kind}${boundsOf(schema)}`, output: kind, type: 'number', samples, column };
 }
 
 function formatShape(schema: JsonSchema): Shape {
@@ -23,6 +30,7 @@ function formatShape(schema: JsonSchema): Shape {
   return {
     input: `${known.input}${boundsOf(schema)}`,
     output: known.output,
+    type: known.type,
     samples: samplesOf(
       schema,
       known.samples.map((sample) => sample.slice(1, -1)),
@@ -42,6 +50,7 @@ function textShape(schema: JsonSchema): Shape {
   return {
     input: `z.string()${boundsOf(schema)}`,
     output: 'z.string()',
+    type: 'string',
     samples: [textOf('a', length), textOf('b', length)],
     // MySQL indexes a text of a known length only.
     column: most <= 255 ? 'VARCHAR(255)' : 'TEXT',
@@ -67,6 +76,7 @@ function listShape(schema: JsonSchema): Shape {
   return {
     input: `z.array(${element.input})${boundsOf(schema)}`,
     output: `z.array(${element.output})`,
+    type: `(${element.type})[]`,
     samples: [listOf(element.samples[0]), listOf(element.samples[1])],
     column: 'JSON',
   };
@@ -90,6 +100,7 @@ function enumShape(values: readonly unknown[]): Shape {
   return {
     input: code,
     output: code,
+    type: literals.map(codeOf).join(' | '),
     samples: [`${first} as const`, `${second} as const`],
     column: hasNumbers ? 'DOUBLE PRECISION' : 'VARCHAR(255)',
   };
@@ -103,24 +114,41 @@ function objectCode(parts: readonly string[]): string {
 const freeShape: Shape = {
   input: 'z.record(z.string(), z.unknown())',
   output: 'z.record(z.string(), z.unknown())',
+  type: 'Record<string, unknown>',
   samples: ['{ first: 1 }', '{ second: 2 }'],
   column: 'JSON',
 };
 
-function objectShape(schema: JsonSchema): Shape {
-  const fields = propertiesOf(schema);
+/** The code of the properties of an object that a column holds whole: one that is absent stays absent. */
+function schemasOf(properties: readonly Property[]): Pick<Shape, 'input' | 'output' | 'type'> {
+  const schemaWith = (kind: 'input' | 'output'): string =>
+    objectCode(
+      properties.map(({ name, shape, isOptional }) => `${name}: ${shape[kind]}${isOptional ? '.optional()' : ''}`),
+    );
+  const types = properties.map(({ name, shape: { type }, isOptional }) =>
+    isOptional ? `${name}?: ${type} | undefined` : `${name}: ${type}`,
+  );
 
-  if (fields.length === 0) {
+  return {
+    input: `z.object(${schemaWith('input')})`,
+    output: `z.object(${schemaWith('output')})`,
+    type: `{ ${types.join('; ')} }`,
+  };
+}
+
+function objectShape(schema: JsonSchema): Shape {
+  const properties = propertiesOf(schema);
+
+  if (properties.length === 0) {
     return freeShape;
   }
 
+  const codeWith = (codeIn: (shape: Shape) => string): string =>
+    objectCode(properties.map(({ name, shape }) => `${name}: ${codeIn(shape)}`));
+
   return {
-    input: `z.object(${objectCode(fields.map(({ name, input }) => `${name}: ${input}`))})`,
-    output: `z.object(${objectCode(fields.map(({ name, output }) => `${name}: ${output}`))})`,
-    samples: [
-      objectCode(fields.map(({ name, samples: [first] }) => `${name}: ${first}`)),
-      objectCode(fields.map(({ name, samples: [, second] }) => `${name}: ${second}`)),
-    ],
+    ...schemasOf(properties),
+    samples: [codeWith(({ samples: [first] }) => first), codeWith(({ samples: [, second] }) => second)],
     column: 'JSON',
   };
 }
@@ -129,7 +157,13 @@ const shapes: Readonly<Record<string, (schema: JsonSchema) => Shape>> = {
   string: textShape,
   integer: numberShape,
   number: numberShape,
-  boolean: () => ({ input: 'z.boolean()', output: 'z.boolean()', samples: ['true', 'false'], column: 'BOOLEAN' }),
+  boolean: () => ({
+    input: 'z.boolean()',
+    output: 'z.boolean()',
+    type: 'boolean',
+    samples: ['true', 'false'],
+    column: 'BOOLEAN',
+  }),
   array: listShape,
   object: objectShape,
 };
@@ -164,7 +198,12 @@ function allowsNull({ enum: values, nullable }: JsonSchema): boolean {
 }
 
 function orNull(shape: Shape): Shape {
-  return { ...shape, input: `${shape.input}.nullable()`, output: `${shape.output}.nullable()` };
+  return {
+    ...shape,
+    input: `${shape.input}.nullable()`,
+    output: `${shape.output}.nullable()`,
+    type: `${shape.type} | null`,
+  };
 }
 
 function onlyOne([schema, ...others]: readonly JsonSchema[]): JsonSchema {
@@ -199,22 +238,29 @@ function namedShape(name: string, schema: JsonSchema): Shape {
   }
 }
 
-function fieldOf(name: string, schema: JsonSchema, isRequired: boolean): Field {
-  const shape = namedShape(name, schema);
-  const rest = isRequired ? '' : '.optional()';
-  const isNullable = !isRequired || shape.output.endsWith('.nullable()');
-
-  return { ...shape, name, input: `${shape.input}${rest}`, output: `${shape.output}${rest}`, isNullable };
-}
-
-/** The fields that a JSON Schema describes. Throws on the first one that no code can hold. */
-export function propertiesOf(schema: JsonSchema): readonly Field[] {
+function propertiesOf(schema: JsonSchema): readonly Property[] {
   checkKeywords(schema);
 
   const { properties = {}, required = [] } = schema;
   const names = required as readonly string[];
 
-  return Object.entries(properties as Readonly<Record<string, JsonSchema>>).map(([name, schema]) =>
-    fieldOf(name, schema, names.includes(name)),
-  );
+  return Object.entries(properties as Readonly<Record<string, JsonSchema>>).map(([name, schema]) => ({
+    name,
+    shape: namedShape(name, schema),
+    isOptional: !names.includes(name),
+  }));
+}
+
+// A column has no absent value: it holds `NULL`, and the resource shows `null`.
+function fieldOf({ name, shape, isOptional }: Property): Field {
+  const isNull = shape.output.endsWith('.nullable()');
+  const { output, type } = isOptional && !isNull ? orNull(shape) : shape;
+  const input = `${shape.input}${isOptional ? '.exactOptional()' : ''}`;
+
+  return { ...shape, name, input, output, type, isNullable: isOptional || isNull, isOptional };
+}
+
+/** The fields that a JSON Schema describes. Throws on the first one that no code can hold. */
+export function fieldsOf(schema: JsonSchema): readonly Field[] {
+  return propertiesOf(schema).map(fieldOf);
 }

@@ -1,11 +1,12 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { expect, test } from 'bun:test';
 
 import { sqlite } from '../../src/database/sqlite.ts';
 import { resourcesOf } from '../../src/console/document.ts';
+import { writeSources } from '../../src/console/files.ts';
 import { migrationOf, resourceFiles } from '../../src/console/resource.ts';
 import { resourceTemplates } from '../../src/console/templates.ts';
 
@@ -31,9 +32,37 @@ const schema = {
   },
 };
 
+const rules = `import { project } from '@orbel/framework/eslint';
+
+export default project(import.meta.dirname);
+`;
+
+const absent = `import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { testClient } from '@orbel/framework/testing';
+
+import { api } from '../../bootstrap/routes.ts';
+
+test('a field that is left out is stored and shown as null', async () => {
+  const product = { name: 'a', order: 1, tags: ['b'], made_at: '2026-12-27T12:00:00+02:00' };
+  const response = await (await testClient(api)).post('/v1/product-lines', product);
+
+  assert.deepEqual(await response.json(), {
+    data: { id: 1, ...product, made_at: '2026-12-27T10:00:00.000Z', price: null, size: null, is_sold: null },
+  });
+});
+`;
+
 const settings = {
+  'eslint.config.ts': rules,
+  '.prettierrc.json': readFileSync('.prettierrc.json', 'utf8'),
+  'tests/feature/absent.test.ts': absent,
   'package.json': '{ "type": "module" }',
-  'tsconfig.json': JSON.stringify({ extends: resolve('tsconfig.json'), include: ['src', 'bootstrap', 'tests'] }),
+  'tsconfig.json': JSON.stringify({
+    extends: resolve('tsconfig.json'),
+    include: ['src', 'bootstrap', 'tests', '*.ts'],
+  }),
 };
 
 /** The code of the resource, its migration and the API that serves it, by path. */
@@ -59,10 +88,6 @@ function written(): Readonly<Record<string, string>> {
 function newProject(): string {
   const root = mkdtempSync(join(tmpdir(), 'orbel-'));
 
-  Object.entries(written()).forEach(([path, content]) => {
-    mkdirSync(dirname(join(root, path)), { recursive: true });
-    writeFileSync(join(root, path), content);
-  });
   mkdirSync(join(root, 'node_modules/@orbel'), { recursive: true });
   symlinkSync(resolve('.'), join(root, 'node_modules/@orbel/framework'));
   readdirSync('node_modules')
@@ -71,10 +96,12 @@ function newProject(): string {
       symlinkSync(resolve('node_modules', name), join(root, 'node_modules', name));
     });
 
+  writeSources(root, new Map(Object.entries(written())));
+
   return root;
 }
 
-test('the code of a resource passes the types and its own tests, for every type of field', () => {
+test('the code of a resource passes the types, the rules and its own tests, for every type of field', () => {
   const root = newProject();
   const run = (...words: readonly string[]): string => {
     const { status, stdout, stderr } = spawnSync(process.execPath, words, { cwd: root, encoding: 'utf8' });
@@ -84,6 +111,7 @@ test('the code of a resource passes the types and its own tests, for every type 
 
   expect(run('node_modules/typescript/bin/tsc', '--noEmit')).toBe('passed');
   expect(run('test')).toBe('passed');
+  expect(run('--bun', 'node_modules/eslint/bin/eslint.js', '--max-warnings', '0', '.')).toBe('passed');
 }, 60_000);
 
 test('a file has one place, named by the resource', () => {

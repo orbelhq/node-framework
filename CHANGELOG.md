@@ -16,6 +16,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
   was refused.
 - A request that is refused before the application, such as a wrong `Host`, has an `X-Request-Id` and a line of the log.
 
+- `found`, `sorted`, `database.page`, `database.insertedId` and `database.hold`: what a service needs beside Kysely to answer
+  `404`, to sort and page a list, to read the id of a new row, and to hold a row while a rule decides.
+- `seeder.database`, for the seeds whose services take the database.
+
 ### Changed
 
 - **Breaking:** in a domain in layers, the folder `http/` becomes `interfaces/`, for the layer that faces the client as DDD
@@ -26,6 +30,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `app.logger`, `config.logLevel`, `config.accessLevel` and `config.writeLog`, which receives each line.
 - **Breaking:** the queries of Kysely read the same values on SQLite, PostgreSQL, MySQL and MariaDB: booleans, numbers for
   `BIGINT`, times in UTC as the API writes them, and JSON. They take a `Date`. `UPGRADE.md` lists what changes.
+- **Breaking:** `orbel make resource` and `orbel make api` write a service that takes `app.database` and queries with Kysely,
+  and a model that is a type. A field that a request may leave out is stored and answered as `null`, no longer left out.
+- **Breaking:** `new Seeder(...)` and `Seeder.run(...)` take the database, in place of the storage.
 - **Breaking:** the level `warn` is `warning`, in the lines, in `LOG_LEVEL` and in `ACCESS_LOG_LEVEL`.
 - **Breaking:** `/database`, `/jobs` and `/eslint` export only what a project uses, or the author of a driver. `UPGRADE.md` lists
   the names that are gone.

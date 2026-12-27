@@ -2,8 +2,10 @@
 interface FieldType {
   /** The schema that validates it. */
   readonly input: string;
-  /** The schema that stores and shows it. */
+  /** The schema that shows it. */
   readonly output: string;
+  /** The type of what is stored of it. */
+  readonly type: string;
   /** Two valid values, for the tests. */
   readonly samples: readonly [first: string, second: string];
   /** The type of its column, in the SQL of every database; `time` for one that each names its own way. */
@@ -15,14 +17,17 @@ export interface Field extends FieldType {
   readonly name: string;
   /** Whether a row may be stored without it. */
   readonly isNullable: boolean;
+  /** Whether a request that creates the resource may leave it out. */
+  readonly isOptional: boolean;
 }
 
 function text(input: string, column: string, samples: FieldType['samples']): FieldType {
-  return { input, output: 'z.string()', samples, column };
+  return { input, output: 'z.string()', type: 'string', samples, column };
 }
 
-function plain(schema: string, column: string, samples: FieldType['samples']): FieldType {
-  return { input: schema, output: schema, samples, column };
+/** A type whose input and output have the same schema. */
+function plain(schema: string, type: string, rest: Pick<FieldType, 'column' | 'samples'>): FieldType {
+  return { input: schema, output: schema, type, ...rest };
 }
 
 /** The types of a field, by the word that names them in a command. */
@@ -37,14 +42,17 @@ export const fieldTypes: ReadonlyMap<string, FieldType> = new Map([
       "'0b0e7c1e-52b1-4a50-9d0e-0c5d5c9f0a02'",
     ]),
   ],
-  ['date', plain('z.iso.date()', 'DATE', ["'2026-01-01'", "'2026-01-02'"])],
+  ['date', plain('z.iso.date()', 'string', { column: 'DATE', samples: ["'2026-01-01'", "'2026-01-02'"] })],
   [
     'datetime',
-    plain('z.iso.datetime({ offset: true })', 'time', ["'2026-01-01T00:00:00.000Z'", "'2026-01-02T00:00:00.000Z'"]),
+    plain('z.iso.datetime({ offset: true })', 'string', {
+      column: 'time',
+      samples: ["'2026-01-01T00:00:00.000Z'", "'2026-01-02T00:00:00.000Z'"],
+    }),
   ],
-  ['integer', plain('z.int()', 'BIGINT', ['1', '2'])],
-  ['number', plain('z.number()', 'DOUBLE PRECISION', ['1.5', '2.5'])],
-  ['boolean', plain('z.boolean()', 'BOOLEAN', ['true', 'false'])],
+  ['integer', plain('z.int()', 'number', { column: 'BIGINT', samples: ['1', '2'] })],
+  ['number', plain('z.number()', 'number', { column: 'DOUBLE PRECISION', samples: ['1.5', '2.5'] })],
+  ['boolean', plain('z.boolean()', 'boolean', { column: 'BOOLEAN', samples: ['true', 'false'] })],
 ]);
 
 function parseField(written: string): Field {
@@ -57,7 +65,7 @@ function parseField(written: string): Field {
     throw new TypeError(`Write the field ${JSON.stringify(written)} as name:type, with ${list}.`);
   }
 
-  return { name: checkName(written.slice(0, colon)), ...known, isNullable: false };
+  return { name: checkName(written.slice(0, colon)), ...known, isNullable: false, isOptional: false };
 }
 
 /** Whether the wire and the code can carry a name, short enough to stay within a line. */

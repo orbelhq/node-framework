@@ -22,9 +22,11 @@ test('a field knows its schemas and two values', () => {
       name: 'in_stock',
       input: 'z.boolean()',
       output: 'z.boolean()',
+      type: 'boolean',
       samples: ['true', 'false'],
       column: 'BOOLEAN',
       isNullable: false,
+      isOptional: false,
     },
   ]);
 });
