@@ -28,7 +28,7 @@ const orms = [
 
 test.each(orms)('%s is for the storage of a domain, and a controller never imports it', async (orm) => {
   const code = importing(orm, 'orm');
-  const refused = ['src/users/controller.ts', 'src/users/user.controller.ts', 'src/orders/http/controller.ts'];
+  const refused = ['src/users/controller.ts', 'src/users/user.controller.ts', 'src/orders/interfaces/controller.ts'];
   const accepted = [
     'src/users/service.ts',
     'src/users/user.service.ts',
@@ -51,7 +51,7 @@ test.each([
   'src/users/response.ts',
   'src/users/routes.ts',
   'src/orders/module.ts',
-  'src/orders/http/routes.ts',
+  'src/orders/interfaces/routes.ts',
   'src/orders/domain/order.ts',
   'src/orders/domain/rules/total.ts',
   'src/orders/application/place-order.ts',
@@ -65,7 +65,7 @@ test.each([
   expect(await rulesOf(importing('drizzle-orm', 'eq'), file)).toEqual(['no-restricted-imports']);
 });
 
-test.each(['domain', 'application', 'infrastructure', 'http'])(
+test.each(['domain', 'application', 'infrastructure', 'interfaces'])(
   'a domain with %s/ leaves the ORM to its infrastructure',
   async (layer) => {
     const root = mkdtempSync(join(tmpdir(), 'orbel-'));
@@ -95,8 +95,8 @@ test.each([
   'src/users/response.ts',
   'src/users/jobs.ts',
   'src/orders/module.ts',
-  'src/orders/http/controller.ts',
-  'src/orders/http/reads/list.ts',
+  'src/orders/interfaces/controller.ts',
+  'src/orders/interfaces/reads/list.ts',
   'src/orders/domain/order.ts',
   'src/orders/application/place-order.ts',
   'bootstrap/app.ts',
@@ -114,7 +114,7 @@ test('bootstrap/app.ts alone gives the driver of Orbel', async () => {
 
   expect(await rulesOf(code, 'bootstrap/app.ts')).toEqual([]);
   expect(await rulesOf(code, 'bootstrap/routes.ts')).toEqual(['no-restricted-imports']);
-  expect(await rulesOf(code, 'src/orders/http/controller.ts')).toEqual(['no-restricted-imports']);
+  expect(await rulesOf(code, 'src/orders/interfaces/controller.ts')).toEqual(['no-restricted-imports']);
 });
 
 /** The rules that a file of `src/orders/` breaks, in a project where this domain is in layers. */

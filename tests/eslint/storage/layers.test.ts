@@ -41,7 +41,7 @@ function orders(files: Files): Files {
     'src/orders/domain/order.ts': domain,
     'src/orders/infrastructure/sql-orders.ts': adapters,
     'src/orders/application/show-order.ts': useCase,
-    'src/orders/http/order.routes.ts': routes,
+    'src/orders/interfaces/order.routes.ts': routes,
     ...files,
   };
 }
@@ -51,7 +51,7 @@ function moduleWith(body: string): Files {
     'src/orders/order.module.ts': `import type { App } from '@orbel/framework';
 import { ShowOrder } from './application/show-order.ts';
 import type { Orders } from './domain/order.ts';
-import { ordersRoutes, reading } from './http/order.routes.ts';
+import { ordersRoutes, reading } from './interfaces/order.routes.ts';
 import { listOrders, openOrders, SqlOrders, sqlOrders, SystemClock } from './infrastructure/sql-orders.ts';
 const keep = (kept: Orders): ShowOrder => new ShowOrder(kept);
 export async function ordersModule(app: App): Promise<unknown> {
@@ -76,14 +76,15 @@ const refused = {
     'const orders = new SqlOrders(app.storage);\nvoid ordersRoutes({ show: { run: orders.find } }); // refused',
   ),
   'a controller that calls a port': orders({
-    'src/orders/http/order.controller.ts': `import type { FindOrder, Mailer, Order, Orders } from '../domain/order.ts';
+    'src/orders/interfaces/order.controller.ts': `
+import type { FindOrder, Mailer, Order, Orders } from '../domain/order.ts';
 export const show = (orders: Orders) => orders.find(1); // refused
 export const find = (one: FindOrder) => one(1); // refused
 export const mail = (mailer: Mailer) => mailer.send(''); // refused
 export const total = (order: Order) => order.total();`,
   }),
   'routes in layers that call a port': orders({
-    'src/orders/http/late/routes.ts': `import type { Orders } from '../../domain/order.ts';
+    'src/orders/interfaces/late/routes.ts': `import type { Orders } from '../../domain/order.ts';
 export const show = (orders: Orders) => orders.find(1); // refused`,
   }),
   'a use case that gets the application': orders({

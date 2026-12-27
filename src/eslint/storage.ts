@@ -12,7 +12,7 @@ const keptIn = 'The tables of a domain stay in it: another one calls its service
 const messages: Readonly<Record<Place, string>> = {
   beside: handedOver,
   entry: handedOver,
-  http: withoutStorage,
+  interfaces: withoutStorage,
   rules: 'This layer holds nothing of the storage, whatever its name: it calls a port of the domain.',
   service: keptIn,
   storage: keptIn,

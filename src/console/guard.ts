@@ -31,13 +31,13 @@ const toolConfigs = [
 ];
 const ownConfigs = ['eslint.config.ts', 'tsconfig.json', '.prettierrc.json'];
 const vagueName = /(^|[/._-])(data|items?|temp|tmp|helpers?|managers?|utils?|foo|bar|baz)([/._-]|$)/i;
-const domainFolder = /^src\/[a-z][a-z0-9-]*(\/(domain|application|infrastructure|http))?$/;
+const domainFolder = /^src\/[a-z][a-z0-9-]*(\/(domain|application|infrastructure|interfaces))?$/;
 // The name of a role may follow that of the model: user.service.ts.
 const domainFile = /^[a-z][a-z0-9-]*(\.(routes|controller|params|response|service|module))?\.ts$/;
 // The jobs of a domain in layers are an adapter: they call a use case.
 const jobFile = /^src\/[a-z][a-z0-9-]*\/(infrastructure\/)?([a-z][a-z0-9-]*\.)?jobs?\.ts$/;
 const besideLayers = /^([^.]+\.)?(module|service)\.ts$/;
-const layerFile = /^(src\/[^/]+\/)(domain|application|infrastructure|http)\//;
+const layerFile = /^(src\/[^/]+\/)(domain|application|infrastructure|interfaces)\//;
 const sourceFile = /^(src|bootstrap)\/.*\.ts$/;
 const seedFile = /^database\/seeds\/.*\.ts$/;
 
@@ -93,7 +93,7 @@ function isInPlace(path: string): boolean {
 }
 
 const layout: Rule = ({ paths }) => ({
-  message: 'A domain is a folder of src/: a file per role, or the layers domain, application, infrastructure and http.',
+  message: 'A domain is a folder of src/: a file per role, or domain, application, infrastructure and interfaces.',
   found: paths.filter((path) => /^src\/.+\//.test(path) && !isInPlace(path)),
 });
 

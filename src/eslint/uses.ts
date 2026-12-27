@@ -7,11 +7,11 @@ import { fileOf, type Store, Stores } from './stores.ts';
 import { isAccess, isRead, isStartOf, sourcesOf, valuesIn } from './syntax.ts';
 
 /**
- * What a file may do with the storage: `http` holds nothing that leads to it, `rules` knows the ports of the domain,
- * `entry` hands it over, `beside` does it for a domain in layers and calls its adapters, `service` keeps it for itself,
- * and `storage` only leaves that of another domain alone.
+ * What a file may do with the storage: `interfaces` holds nothing that leads to it, `rules` knows the ports of the
+ * domain, `entry` hands it over, `beside` does it for a domain in layers and calls its adapters, `service` keeps it for
+ * itself, and `storage` only leaves that of another domain alone.
  */
-export type Place = 'beside' | 'entry' | 'http' | 'rules' | 'service' | 'storage';
+export type Place = 'beside' | 'entry' | 'interfaces' | 'rules' | 'service' | 'storage';
 
 type Permit = 'calls' | 'hands';
 
@@ -20,7 +20,7 @@ const ports = { port: 'calls' } as const;
 const permits: Readonly<Record<Place, Readonly<Partial<Record<Store, Permit>>>>> = {
   beside: { ...ports, handle: 'hands', adapter: 'calls' },
   entry: { handle: 'hands', adapter: 'hands', port: 'hands' },
-  http: {},
+  interfaces: {},
   rules: ports,
   service: {},
   storage: {},

@@ -35,8 +35,8 @@ test('a file of a role has its name alone, or after that of the model', () => {
     'src/users/user.routes.ts': "import { users } from './user.service.ts';\nimport { show } from './routes.ts';",
     'src/users/user.service.ts': '',
     'src/orders/order.module.ts':
-      "import { orders } from './http/order.routes.ts';\nimport { old } from './module.ts';",
-    'src/orders/http/order.routes.ts': '',
+      "import { orders } from './interfaces/order.routes.ts';\nimport { old } from './module.ts';",
+    'src/orders/interfaces/order.routes.ts': '',
   };
 
   expect(guard(projectWith(named))).toEqual({ code: 0, output: '' });
@@ -89,7 +89,8 @@ test.each([
   ['tests/tsconfig.json', 'One configuration of each tool'],
   ['.prettierignore', 'One configuration of each tool'],
   ['database/helpers.sql', 'A file or folder has a vague name'],
-  ['src/users/http/v1/routes.ts', 'A domain is a folder of src/'],
+  ['src/users/interfaces/v1/routes.ts', 'A domain is a folder of src/'],
+  ['src/orders/http/order.routes.ts', 'A domain is a folder of src/'],
   ['src/users/user.handler.ts', 'A domain is a folder of src/'],
   ['src/orders/application/receipt.job.ts', 'A domain is a folder of src/'],
   ['src/users/UserService.ts', 'A domain is a folder of src/'],

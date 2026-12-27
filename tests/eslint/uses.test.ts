@@ -28,7 +28,7 @@ export class SqlOrders {
 });
 
 test.each<[Place, readonly string[]]>([
-  ['http', ['handle', 'query', 'adapter', 'port', 'other']],
+  ['interfaces', ['handle', 'query', 'adapter', 'port', 'other']],
   ['rules', ['handle', 'query', 'adapter', 'other']],
   ['entry', ['query', 'adapter', 'port', 'other']],
   ['beside', ['query', 'other']],

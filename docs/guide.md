@@ -172,7 +172,7 @@ src/orders/
   domain/          Order, its errors, and the port Orders: pure TypeScript
   application/     PlaceOrder, PayOrder: a class for each use case
   infrastructure/  SqlOrders, the adapter of the port, and the jobs, if any: they call a use case
-  http/            the routes, the controller, the params and the response
+  interfaces/      the routes, the controller, the params and the response
   order.module.ts  binds the port to its adapter, and gives the errors a status
 ```
 
@@ -325,7 +325,7 @@ of the `context` of the query, which they share.
   as `user.table.ts`, or in the model when the mapping only declares. In layers, import it in `infrastructure/`
   alone, not even in the service of the domain.
 - `orbel check` refuses an ORM everywhere else but in `tests/`. A domain is in layers as soon as it has a folder `domain/`,
-  `application/`, `infrastructure/` or `http/`.
+  `application/`, `infrastructure/` or `interfaces/`.
 
 ### Reading a replica
 

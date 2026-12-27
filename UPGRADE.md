@@ -2,6 +2,16 @@
 
 Each version that requires a change in your code has a section here, newest first. `CHANGELOG.md` lists everything else.
 
+## From 1 to 2
+
+A project whose domains are flat changes nothing here. For each domain in layers, such as `src/orders/`:
+
+1. Rename the folder: `git mv src/orders/http src/orders/interfaces`.
+2. Change `./http/` to `./interfaces/` in the imports of `order.module.ts`, and the paths of the tests that import this folder.
+3. Run `npx orbel check`: it names each folder and import that keeps the old name.
+
+The paths of the API and its answers stay the same.
+
 ## From 1.9 to 1.10
 
 Nothing to change in most projects. Look at these:
