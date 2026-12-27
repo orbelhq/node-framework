@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { type LogFields, writableFields } from '../../src/log/fields.ts';
+import { leftOut, type LogFields, writableFields } from '../../src/log/fields.ts';
 
 test('simple values are written under names in snake_case', () => {
   const fields = { order_id: 42, waited_ms: 1.5, state: 'waiting', paid: true, coupon: null, step2: '' };
@@ -42,4 +42,18 @@ test('a line holds the first 20 fields that it may hold', () => {
   const written = Object.keys(writableFields({ email: 'redacted', ...many }) ?? {});
 
   expect([written.length, written.at(0), written.at(-1)]).toEqual([20, 'field_0', 'field_19']);
+});
+
+test('a developer knows which fields a line leaves out, and why', () => {
+  const many = Object.fromEntries(Array.from({ length: 20 }, (_, rank) => [`field_${String(rank)}`, rank]));
+  const given = { orderId: 1, email: 'redacted', customer: [42], phone_of: '0612345678', ...many, last: 1 };
+
+  expect(leftOut(given as unknown as LogFields)).toEqual([
+    { name: 'orderId', reason: 'its name is not in snake_case' },
+    { name: 'email', reason: 'its name announces a secret or a personal value' },
+    { name: 'customer', reason: 'its value is not a text, a number, a boolean or null' },
+    { name: 'phone_of', reason: 'its text is too long or looks like a personal value' },
+    { name: 'last', reason: 'a line holds 20 fields' },
+  ]);
+  expect(leftOut(many)).toEqual([]);
 });

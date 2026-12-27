@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+import { displayOf } from './display.ts';
 import type { LogFields } from './fields.ts';
 import { type LogEvent, logLine, type Origin, type Service } from './line.ts';
 import { type Caught, originOf } from './origin.ts';
@@ -37,8 +38,10 @@ export interface LogSettings {
   readonly logLevel: Level;
   /** The level of the line that each request writes. */
   readonly accessLevel: Level;
-  /** Receives each line, whole and ended by a line feed. */
-  readonly writeLog: (line: string) => unknown;
+  /** Whether the standard error shows each event to a developer, with the text of the errors, in place of its line. */
+  readonly debug: boolean;
+  /** Receives each line, whole and ended by a line feed: the standard error, when there is none. */
+  readonly writeLog?: ((line: string) => unknown) | undefined;
 }
 
 /** What the core adds to a message, besides its level. */
@@ -49,6 +52,11 @@ interface Details {
   /** The status of the answer, once it is known. */
   readonly status?: number;
   readonly fields?: LogFields;
+  readonly shown?: string;
+}
+
+function print(text: string): void {
+  process.stderr.write(text);
 }
 
 /** The log of an API. Its lines have the format that every Orbel version shares. */
@@ -102,7 +110,7 @@ export class Log implements Logger {
   /** Writes a line of the core. */
   write(level: Level, message: string, details: Details = {}): void {
     if (levels.indexOf(level) >= this.#lowest) {
-      this.#send(logLine(this.#service, this.#eventOf(level, message, details)));
+      this.#send(this.#eventOf(level, message, details));
     }
   }
 
@@ -120,11 +128,21 @@ export class Log implements Logger {
   }
 
   // What collects the lines may fail: the line is then where it is by default, and the request goes on.
-  #send(line: string): void {
+  #send(event: LogEvent): void {
+    const { debug, writeLog = print } = this.#settings;
+
+    if (debug && writeLog === print) {
+      print(displayOf(event, this.#service.root));
+
+      return;
+    }
+
+    const line = logLine(this.#service, event);
+
     try {
-      this.#settings.writeLog(line);
+      writeLog(line);
     } catch {
-      process.stderr.write(line);
+      print(line);
     }
   }
 }

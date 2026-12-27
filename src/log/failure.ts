@@ -37,8 +37,8 @@ export function chainOf(error: unknown): readonly unknown[] {
   return chain;
 }
 
-// `class CardMissing extends Error {}` inherits the name `Error`: its class says more.
-function typeOf(error: Error): string {
+/** The type of an error. `class CardMissing extends Error {}` inherits the name `Error`: its class says more. */
+export function typeOf(error: Error): string {
   const names: readonly unknown[] = [error.name, error.constructor.name];
   const isNamed = [error, Object.getPrototypeOf(error) as object].some((owner) => Object.hasOwn(owner, 'name'));
 

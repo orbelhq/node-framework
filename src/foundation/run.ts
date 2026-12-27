@@ -3,7 +3,7 @@ import { createServer, type Server, type ServerOptions } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import type { Timeouts } from '../config/index.ts';
-import type { App } from '../http/index.ts';
+import { type App, logOf } from '../http/index.ts';
 import { createListener, isLoopback } from './listener.ts';
 import { Stop } from './stop.ts';
 
@@ -22,6 +22,16 @@ function serverOptions({ readHeader, read, idle }: Timeouts): ServerOptions {
   };
 }
 
+/** Where a server that listens on this address answers. */
+export function urlOf({ address, family, port }: AddressInfo): string {
+  return `http://${family === 'IPv6' ? `[${address}]` : address}:${String(port)}`;
+}
+
+// The log holds no address: only the display of a developer says where to go.
+function logServing(app: App, address: AddressInfo): void {
+  logOf(app).write('info', 'serving', { fields: { port: address.port }, shown: urlOf(address) });
+}
+
 /** Listens on the host and the port of the configuration; the port 0 takes a free one. */
 export async function listen(app: App): Promise<Server> {
   const { logger } = app;
@@ -32,7 +42,7 @@ export async function listen(app: App): Promise<Server> {
   const server = createServer(serverOptions(timeouts), createListener(app)).listen(port, host);
 
   await once(server, 'listening');
-  logger.info('serving', { port: (server.address() as AddressInfo).port });
+  logServing(app, server.address() as AddressInfo);
 
   if (debug && !isLoopback(host)) {
     logger.warn('APP_DEBUG shows /docs, /openapi.json and the internal errors to every network: turn it off.');

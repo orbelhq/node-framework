@@ -678,10 +678,19 @@ app.logger.error('the receipt was not sent', { error, order_id: order.id });
   `/v1/orders/{id}`: `unmatched` for an address that no route has.
 - `origin` says where to look first when a line is an error: `product`, your code; `orbel`, the framework; `unknown`, when the
   database, the network or a wrong argument may be the cause.
+- `APP_DEBUG=true`, on your own computer, shows each event in another form on the standard error, in place of its line. The
+  text of the errors is there, with the reason for which a field is left out:
+
+  ```text
+  14:55:32 ERROR internal error  GET /v1/customers/{id} 500 3.1 ms
+    CardMissing: No card for ada@example.com
+      src/customers/customer.service.ts:48:13
+  ```
+
 - `LOG_LEVEL` is the lowest level written: `debug`, `info`, `warning` or `error`. `ACCESS_LOG_LEVEL=info` shows a line for
   each request when `LOG_LEVEL` is `info`.
 - Another destination takes each line, whole, in `src/main.ts`:
-  `run(api({ ...loadConfig(), writeLog: (line) => collector.push(line) }))`. When it throws, the line goes to the standard error.
+  `run(api({ ...loadConfig(), writeLog: (line) => collector.push(line) }))`. It gets the lines in debug too. When it throws, the line goes to the standard error.
 - An `X-Request-Id` that the client sends is kept when it is a UUID or 32 hexadecimal characters: another one is replaced.
 
 A service imports nothing of Orbel: it asks for what it needs, and `app.logger` fits.

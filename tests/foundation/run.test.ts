@@ -1,4 +1,5 @@
 import { once } from 'node:events';
+import type { AddressInfo } from 'node:net';
 import { setImmediate, setTimeout } from 'node:timers/promises';
 import { afterEach, expect, mock, spyOn, test } from 'bun:test';
 
@@ -7,7 +8,7 @@ import { type Connection, Database } from '../../src/database/index.ts';
 import { App } from '../../src/http/index.ts';
 import { route, type RouteList } from '../../src/routing/index.ts';
 import { testConfig } from '../../src/testing/index.ts';
-import { listen, prune, run, shutdown } from '../../src/foundation/run.ts';
+import { listen, prune, run, shutdown, urlOf } from '../../src/foundation/run.ts';
 import { readLine } from '../log/lines.ts';
 
 const { driver: sqlite } = new Database('sqlite::memory:');
@@ -137,6 +138,23 @@ test('a port already taken is an error of the start', async () => {
 
   await expect(listen(newApp([], { port: Number(new URL(urlIn(lines)).port) }))).rejects.toThrow();
   await shutdown(server, 10_000);
+});
+
+test('in debug, the first thing that a developer reads is where to go', async () => {
+  const written = spyOn(process.stderr, 'write').mockReturnValue(true);
+  const server = await listen(newApp([], { debug: true, writeLog: undefined }));
+  const { port } = server.address() as AddressInfo;
+
+  await shutdown(server, 10_000);
+
+  expect(String(written.mock.calls[0]?.[0])).toContain(` INFO serving  http://127.0.0.1:${String(port)}\n`);
+});
+
+test.each<readonly [Pick<AddressInfo, 'address' | 'family'>, string]>([
+  [{ address: '127.0.0.1', family: 'IPv4' }, 'http://127.0.0.1:8000'],
+  [{ address: '::1', family: 'IPv6' }, 'http://[::1]:8000'],
+])('the server is at the URL of %p', (address, url) => {
+  expect(urlOf({ ...address, port: 8000 })).toBe(url);
 });
 
 test('debug on every network is a warning', async () => {

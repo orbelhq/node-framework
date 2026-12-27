@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from 'bun:test';
+import { expect, test } from 'bun:test';
 
 import { createConfig, loadConfig } from '../../src/config/config.ts';
 
@@ -129,15 +129,6 @@ test.each(['APP_NAME', 'APP_VERSION', 'APP_ENV'])('%s fits in each line of the l
   expect(() => loadConfig({ [name]: 'a'.repeat(100) })).not.toThrow();
   expect(() => loadConfig({ [name]: 'a'.repeat(101) })).toThrow(`The ${name} field`);
   expect(() => loadConfig({ [name]: 'a\nb' })).toThrow(`The ${name} field`);
-});
-
-test('the log goes to the standard error unless the project says otherwise', () => {
-  const written = spyOn(process.stderr, 'write').mockReturnValue(true);
-
-  createConfig().writeLog('a line\n');
-
-  expect(written).toHaveBeenCalledWith('a line\n');
-  written.mockRestore();
 });
 
 test('a program gives the settings it needs', () => {
