@@ -131,8 +131,9 @@ says where each one keeps each concept.
   | `console`           | The command `orbel` of a project: it describes, checks, serves and writes the API              |
 
 - Projects import `@orbel/framework`, `/data`, `/database`, `/postgres`, `/mysql`, `/jobs`, `/testing`, `/eslint` and
-  `/console` (`exports` of `package.json`). The package
-  holds JavaScript, as Node.js does not strip the types of a dependency.
+  `/console` (`exports` of `package.json`). `src/index.ts`, and the `exports.ts` of `database`, `jobs` and `eslint`, say
+  what a project gets of modules whose façade serves the others too: a name there is a promise until the next major
+  version. The package holds JavaScript, as Node.js does not strip the types of a dependency.
 - `src/docs/client.js` is the only JavaScript of `src`, as a browser runs it unchanged. It has the same checks as the
   rest: TypeScript reads its JSDoc types.
 - No global mutable state: everything hangs off the application object. `testing` alone keeps one, the last API that a
