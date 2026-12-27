@@ -46,7 +46,7 @@ test.each([
   expect(call).toThrow('is no name of a model');
 });
 
-test.each(['Page', 'Storage', 'Param', 'Service', 'Item', 'OrderItem', 'DataSource'])(
+test.each(['Page', 'Storage', 'Database', 'Param', 'Service', 'Item', 'OrderItem', 'DataSource'])(
   '%s is taken or vague',
   (model) => {
     const call = (): unknown => namesOf(model);

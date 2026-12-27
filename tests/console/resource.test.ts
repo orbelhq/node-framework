@@ -32,7 +32,7 @@ test('the params and the model hold the fields', () => {
     '  name: z.string().min(1).max(255),\n  price: z.number(),\n  code: z.string().min(1).max(255),\n',
   );
   expect(files.get(`${folder}/product-line.ts`)).toContain(
-    'const ProductLine = z.object({\n  id: z.int(),\n  name: z.string(),\n  price: z.number(),',
+    'interface ProductLine {\n  readonly id: number;\n  readonly name: string;\n  readonly price: number;',
   );
 });
 

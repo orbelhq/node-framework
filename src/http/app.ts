@@ -45,7 +45,10 @@ export let logOf: (app: App) => Log;
 /** An API: its settings, its tables, its cache, its uploads and its routes. Everything hangs off it. */
 export class App {
   readonly config: Config;
-  /** The database of `DATABASE_URL`, for its migrations and the queries of the project. */
+  /**
+   * The database of `DATABASE_URL`: the routes hand it to a service, which writes its queries with Kysely:
+   * `new UserService(app.database)`.
+   */
   readonly database: Database;
   /** The tables of the models: `app.storage.table('users', User)`. */
   readonly storage: Storage;
@@ -154,7 +157,7 @@ export class App {
   }
 
   /**
-   * Gives a service what enqueues its jobs: `new OrderService(app.storage, app.queue(receiptJob))`. The API does not
+   * Gives a service what enqueues its jobs: `new OrderService(app.database, app.queue(receiptJob))`. The API does not
    * start when `jobs` has no handler for one of them.
    */
   queue<J extends readonly Job[]>(...jobs: J): Jobs<J[number]> {
@@ -202,7 +205,7 @@ export class App {
    * received. When a row is refused, none is stored.
    */
   async seed(folder = seedsFolder): Promise<Readonly<Record<string, number>>> {
-    return Seeder.run(this.storage, this.#seeds.length > 0 ? this.#seeds : await readSeeds(folder));
+    return Seeder.run(this.database, this.#seeds.length > 0 ? this.#seeds : await readSeeds(folder));
   }
 
   /**

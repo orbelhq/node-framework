@@ -1,7 +1,7 @@
 import type { JsonSchema } from '../validation/index.ts';
 import { type Field, hasField } from './fields.ts';
 import { modelAt, type Names, namesOf } from './names.ts';
-import { propertiesOf } from './schema.ts';
+import { fieldsOf } from './schema.ts';
 
 /** A resource to write: its names, its fields and the version that serves it. */
 export interface Resource {
@@ -99,7 +99,7 @@ interface Served {
 }
 
 function resourceAt(document: ApiDocument, { version, path, post }: Served): Resource {
-  const fields = propertiesOf(bodyOf(document, post)).filter(({ name }) => name !== 'id');
+  const fields = fieldsOf(bodyOf(document, post)).filter(({ name }) => name !== 'id');
 
   if (!hasField(fields)) {
     throw new TypeError('the body of its POST has no field');

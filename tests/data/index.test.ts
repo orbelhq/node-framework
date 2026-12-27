@@ -12,5 +12,7 @@ test('the module store exports these names and no other', () => {
     'Storage',
     'TakenError',
     'Uploads',
+    'found',
+    'sorted',
   ]);
 });

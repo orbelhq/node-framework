@@ -1,33 +1,36 @@
 import { expect, test } from 'bun:test';
 
 import type { JsonSchema } from '../../src/validation/index.ts';
-import { propertiesOf } from '../../src/console/schema.ts';
+import { fieldsOf } from '../../src/console/schema.ts';
 
 /** The code of a required field with this schema. */
 function fieldWith(schema: JsonSchema): unknown {
-  const [field] = propertiesOf({ properties: { price: schema }, required: ['price'] });
+  const [field] = fieldsOf({ properties: { price: schema }, required: ['price'] });
 
-  return field && [field.input, field.output, ...field.samples];
+  return field && [field.input, field.output, field.type, ...field.samples];
 }
 
 const when = 'z.iso.datetime({ offset: true }).nullable()';
 const free = 'z.record(z.string(), z.unknown())';
 
 test.each<[JsonSchema, readonly string[]]>([
-  [{ type: 'string', maxLength: 9 }, ['z.string().max(9)', 'z.string()', "'aaa'", "'bbb'"]],
-  [{ type: 'integer', minimum: 1 }, ['z.int().min(1)', 'z.int()', '1', '2']],
-  [{ type: 'number' }, ['z.number()', 'z.number()', '1.5', '2.5']],
-  [{ type: 'boolean' }, ['z.boolean()', 'z.boolean()', 'true', 'false']],
+  [{ type: 'string', maxLength: 9 }, ['z.string().max(9)', 'z.string()', 'string', "'aaa'", "'bbb'"]],
+  [{ type: 'integer', minimum: 1 }, ['z.int().min(1)', 'z.int()', 'number', '1', '2']],
+  [{ type: 'number' }, ['z.number()', 'z.number()', 'number', '1.5', '2.5']],
+  [{ type: 'boolean' }, ['z.boolean()', 'z.boolean()', 'boolean', 'true', 'false']],
   [
     { type: ['string', 'null'], format: 'date-time' },
-    [when, when, "'2026-01-01T00:00:00.000Z'", "'2026-01-02T00:00:00.000Z'"],
+    [when, when, 'string | null', "'2026-01-01T00:00:00.000Z'", "'2026-01-02T00:00:00.000Z'"],
   ],
   [
     { anyOf: [{ type: 'boolean' }, { type: 'null' }] },
-    ['z.boolean().nullable()', 'z.boolean().nullable()', 'true', 'false'],
+    ['z.boolean().nullable()', 'z.boolean().nullable()', 'boolean | null', 'true', 'false'],
   ],
-  [{ type: 'boolean', nullable: true }, ['z.boolean().nullable()', 'z.boolean().nullable()', 'true', 'false']],
-  [{ type: 'object' }, [free, free, '{ first: 1 }', '{ second: 2 }']],
+  [
+    { type: 'boolean', nullable: true },
+    ['z.boolean().nullable()', 'z.boolean().nullable()', 'boolean | null', 'true', 'false'],
+  ],
+  [{ type: 'object' }, [free, free, 'Record<string, unknown>', '{ first: 1 }', '{ second: 2 }']],
 ])('the schema %j has its code and two values', (schema, code) => {
   expect(fieldWith(schema)).toEqual(code);
 });
@@ -36,6 +39,7 @@ test('a list repeats its value as often as it must', () => {
   expect(fieldWith({ type: 'array', items: { type: 'integer' }, minItems: 2 })).toEqual([
     'z.array(z.int()).min(2)',
     'z.array(z.int())',
+    '(number)[]',
     '[1, 1]',
     '[2, 2]',
   ]);
@@ -45,26 +49,34 @@ test('an object holds its own fields, with their id', () => {
   const schema = { type: 'object', required: ['id'], properties: { id: { type: 'integer' }, on: { type: 'boolean' } } };
   const code = 'z.object({ id: z.int(), on: z.boolean().optional() })';
 
-  expect(fieldWith(schema)).toEqual([code, code, '{ id: 1, on: true }', '{ id: 2, on: false }']);
+  expect(fieldWith(schema)).toEqual([
+    code,
+    code,
+    '{ id: number; on?: boolean | undefined }',
+    '{ id: 1, on: true }',
+    '{ id: 2, on: false }',
+  ]);
 });
 
 test('an enum is made of texts, or of numbers', () => {
   const texts = "z.enum(['a', 'b'])";
   const numbers = 'z.literal([1]).nullable()';
 
-  expect(fieldWith({ enum: ['a', 'b'] })).toEqual([texts, texts, "'a' as const", "'b' as const"]);
-  expect(fieldWith({ enum: [1, null] })).toEqual([numbers, numbers, '1 as const', '1 as const']);
+  expect(fieldWith({ enum: ['a', 'b'] })).toEqual([texts, texts, "'a' | 'b'", "'a' as const", "'b' as const"]);
+  expect(fieldWith({ enum: [1, null] })).toEqual([numbers, numbers, '1 | null', '1 as const', '1 as const']);
 });
 
-test('a field that is not required may be left out', () => {
-  expect(propertiesOf({ properties: { on: { type: 'boolean' } } })).toEqual([
+test('a field that is not required may be left out, and is then stored and shown as null', () => {
+  expect(fieldsOf({ properties: { on: { type: 'boolean' } } })).toEqual([
     {
       name: 'on',
-      input: 'z.boolean().optional()',
-      output: 'z.boolean().optional()',
+      input: 'z.boolean().exactOptional()',
+      output: 'z.boolean().nullable()',
+      type: 'boolean | null',
       samples: ['true', 'false'],
       column: 'BOOLEAN',
       isNullable: true,
+      isOptional: true,
     },
   ]);
 });
@@ -94,16 +106,16 @@ test.each<[JsonSchema, string]>([
   [{ type: 'object' }, 'JSON'],
   [{ type: 'object', properties: { on: { type: 'boolean' } } }, 'JSON'],
 ])('the schema %j is kept in a column %s', (schema, column) => {
-  expect(propertiesOf({ properties: { price: schema }, required: ['price'] })).toMatchObject([
+  expect(fieldsOf({ properties: { price: schema }, required: ['price'] })).toMatchObject([
     { column, isNullable: false },
   ]);
-  expect(propertiesOf({ properties: { price: { ...schema, nullable: true } }, required: ['price'] })).toMatchObject([
+  expect(fieldsOf({ properties: { price: { ...schema, nullable: true } }, required: ['price'] })).toMatchObject([
     { column, isNullable: true },
   ]);
 });
 
 test('a name that the code cannot carry is refused', () => {
-  expect(() => propertiesOf({ properties: { 'in-stock': { type: 'boolean' } } })).toThrow(
+  expect(() => fieldsOf({ properties: { 'in-stock': { type: 'boolean' } } })).toThrow(
     '"in-stock" is no name of a field',
   );
 });

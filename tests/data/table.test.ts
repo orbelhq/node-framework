@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import { Database } from '../../src/database/index.ts';
 import { RefusedError } from '../../src/domain/index.ts';
-import type { Page } from '../../src/data/page.ts';
+import type { Page } from '../../src/database/page.ts';
 import { Rows } from '../../src/data/rows.ts';
 import { Storage } from '../../src/data/storage.ts';
 import type { Table } from '../../src/data/table.ts';

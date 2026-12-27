@@ -9,7 +9,7 @@ import { {{model}}Service } from './{{file}}.service.ts';
 
 /** The routes of the {{many}}: \`bootstrap/routes.ts\` lists them in a version. */
 export function {{variable}}Routes(app: App): RouteList {
-  const {{variable}} = new {{model}}Controller(new {{model}}Service(app.storage));
+  const {{variable}} = new {{model}}Controller(new {{model}}Service(app.database));
 
   return [
     route
@@ -93,7 +93,7 @@ export const Create{{model}}Params = z.object({
 });
 
 /** What a change of {{one}} may give: only the fields sent change. */
-export const Update{{model}}Params = Create{{model}}Params.partial();
+export const Update{{model}}Params = Create{{model}}Params.exactPartial();
 
 /** How a list of {{many}} is sorted: \`?sort=-id\`. */
 export const List{{models}}Params = z.object({
@@ -112,63 +112,99 @@ export const {{model}}Response = z.object({
 {{outputs}}
 });
 `,
-  'src/{{path}}/{{file}}.service.ts': `import type {
-  Check,
-  Page,
-  PageRequest,
-  Storage,
-  Table,
+  'src/{{path}}/{{file}}.service.ts': `import {
+  type Check,
+  found,
+  type Page,
+  type PageRequest,
+  sorted,
 } from '@orbel/framework/data';
+import type { Database } from '@orbel/framework/database';
+import type { {{kysely}} } from 'kysely';
 
 import type { Create{{model}}Params, List{{models}}Params, Update{{model}}Params } from './{{file}}.params.ts';
-import { {{model}} } from './{{file}}.ts';
+import type { {{model}} } from './{{file}}.ts';
+
+/** The table of the {{many}}: what a query reads in each column, and what it writes there. */
+interface {{model}}Table {
+  readonly id: Generated<number>;
+{{types}}
+}
+
+{{absent}}/** The columns of a row, each by its name: a field that is not listed here is never stored. */
+{{writers}}
 
 /**
  * Reads and changes the {{many}}. Every other domain goes through it.
- * An unknown id is a \`MissingRowError\`, which the API answers with 404.
+ * An unknown id is a \`NotFoundError\`, which the API answers with 404.
  */
 export class {{model}}Service {
-  readonly #table: Table<{{model}}>;
+  readonly #database: Database;
 
-  constructor(storage: Storage) {
-    this.#table = storage.table('{{table}}', {{model}});
+  constructor(database: Database) {
+    this.#database = database;
+  }
+
+  /** The queries of the table. Inside a transaction, they are part of it. */
+  get #tables() {
+    return this.#database.queries.$extendTables<{ {{table}}: {{model}}Table }>();
   }
 
   list(page: PageRequest, { sort }: List{{models}}Params): Promise<Page<{{model}}>> {
-    return this.#table.paginate(page, { sort });
+    const rows = this.#tables.selectFrom('{{table}}').selectAll();
+
+    return this.#database.page(rows.orderBy(...sorted(sort)).orderBy('id'), page);
   }
 
-  find(id: number): Promise<{{model}}> {
-    return this.#table.find(id);
+  async find(id: number): Promise<{{model}}> {
+    return found(await this.#tables.selectFrom('{{table}}').selectAll().where('id', '=', id).executeTakeFirst());
   }
 
   create(params: Create{{model}}Params): Promise<{{model}}> {
-    return this.#table.create(params);
+    return this.#database.transaction(async () => {
+      const row = columnsOf({{created}});
+
+      return this.find(await this.#database.insertedId(this.#tables.insertInto('{{table}}').values(row)));
+    });
   }
 
   /** Changes the fields given, once \`check\` accepts what is stored. */
   update(id: number, params: Update{{model}}Params, check?: Check<{{model}}>): Promise<{{model}}> {
-    return this.#table.update(id, params, check);
+    return this.#database.transaction(async () => {
+      const row = columnsOf({ ...(await this.#hold(id, check)), ...params });
+
+      await this.#tables.updateTable('{{table}}').set(row).where('id', '=', id).execute();
+
+      return this.find(id);
+    });
   }
 
   /** Deletes the row, once \`check\` accepts what is stored. */
   delete(id: number, check?: Check<{{model}}>): Promise<void> {
-    return this.#table.delete(id, check);
+    return this.#database.transaction(async () => {
+      await this.#hold(id, check);
+      await this.#tables.deleteFrom('{{table}}').where('id', '=', id).execute();
+    });
+  }
+
+  /** The row as it is stored, that no other request changes until the end of the transaction. */
+  async #hold(id: number, check?: Check<{{model}}>): Promise<{{model}}> {
+    const stored = found(await this.#database.hold(this.#tables, '{{table}}', id));
+
+    check?.(stored);
+
+    return stored;
   }
 }
 `,
-  'src/{{path}}/{{file}}.ts': `import { z } from 'zod';
-
-/**
- * What is stored of {{one}}.
+  'src/{{path}}/{{file}}.ts': `/**
+ * What is stored of {{one}}, and the rules of the domain: functions that throw a \`RefusedError\`.
  * The API shows it as a \`{{model}}Response\`, its public contract.
  */
-export const {{model}} = z.object({
-  id: z.int(),
-{{outputs}}
-});
-
-export type {{model}} = z.infer<typeof {{model}}>;
+export interface {{model}} {
+  readonly id: number;
+{{stored}}
+}
 `,
   'tests/feature/{{path}}.test.ts': `import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -211,6 +247,12 @@ test('a change keeps the fields that were not sent', async () => {
   assert.deepEqual(await response.json(), { data: { id: 1, ...first, {{change}} } });
 });
 
+test('a change without a field leaves it as it was', async () => {
+  const response = await (await apiWithOne()).patch(\`\${path}/1\`, {});
+
+  assert.deepEqual([response.status, await response.json()], [200, { data: { id: 1, ...first } }]);
+});
+
 test('a write on a version that the client did not read is refused', async () => {
   const calls = await apiWithOne();
   const tag = String((await calls.get(\`\${path}/1\`)).headers.get('ETag'));
@@ -248,7 +290,8 @@ export const seedTemplate = `import type { Seeder } from '@orbel/framework/data'
 
 /**
  * Adds rows of {{name}}.
- * Give their number, and create each one with the service of its domain, which checks it.
+ * Give their number, and create each one with the service of its domain, which checks it. Build the service with
+ * \`seeder.database\`.
  */
 export default async function seed{{model}}(seeder: Seeder): Promise<void> {
   await seeder.add('{{name}}', 0, (fake, number) => Promise.resolve([fake.name(), number]));

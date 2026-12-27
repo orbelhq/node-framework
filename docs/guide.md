@@ -56,13 +56,13 @@ import { z } from 'zod';
 
 import { type App, created, route, type RouteList } from '@orbel/framework';
 
-import { ProductService } from './product.service.ts'; // it opens the table, with app.storage
+import { ProductService } from './product.service.ts'; // it writes the queries, with app.database
 
 const Product = z.object({ id: z.int(), name: z.string(), price: z.number() });
 const CreateProductParams = Product.omit({ id: true });
 
 export function productsRoutes(app: App): RouteList {
-  const products = new ProductService(app.storage);
+  const products = new ProductService(app.database);
 
   return [
     route
@@ -186,7 +186,7 @@ test('a closed order changes no more', () => {
 ```
 
 Only `infrastructure/` reads and writes the database. When another domain calls this one, `order.service.ts`, beside the
-layers, gets the `Storage`, hands it to the adapters and gives the use cases: it opens no table and writes no query.
+layers, gets the `Database`, hands it to the adapters and gives the use cases: it opens no table and writes no query.
 
 In both forms, `app.storage` and `app.database` go from the routes or the module to the constructor of a service or of an
 adapter. `orbel check` refuses `app.storage.table(...)`, a query or a transaction written there, in a controller or in
@@ -197,8 +197,86 @@ Start flat. Move to the layers when the rules ask for it, and never mix both in 
 
 ## The database
 
-`storage.table('users', User, { unique: ['email'] })` reads and writes the rows of a model: `find`, `paginate`, `create`,
-`update`, `change` and `delete`. The tables come from the `.sql` files of `database/migrations/`.
+The service of a domain writes its queries with [Kysely](https://kysely.dev), on the `Database` that the routes hand it.
+`$extendTables` types them with the columns of the domain:
+
+```ts
+import { found, type Page, type PageRequest, sorted, TakenError } from '@orbel/framework/data';
+import type { Database } from '@orbel/framework/database';
+import type { Generated } from 'kysely';
+
+interface UserTable {
+  readonly id: Generated<number>;
+  readonly email: string;
+  readonly active: boolean;
+}
+
+export class UserService {
+  readonly #database: Database;
+
+  constructor(database: Database) {
+    this.#database = database;
+  }
+
+  get #tables() {
+    return this.#database.queries.$extendTables<{ users: UserTable }>();
+  }
+
+  list(page: PageRequest, { sort }: ListUsersParams): Promise<Page<User>> {
+    const users = this.#tables.selectFrom('users').selectAll();
+
+    return this.#database.page(users.orderBy(...sorted(sort)).orderBy('id'), page);
+  }
+
+  async find(id: number): Promise<User> {
+    return found(await this.#tables.selectFrom('users').selectAll().where('id', '=', id).executeTakeFirst());
+  }
+
+  create({ email }: CreateUserParams): Promise<User> {
+    return this.#database.transaction(async () => {
+      if (await this.#tables.selectFrom('users').select('id').where('email', '=', email).executeTakeFirst()) {
+        throw new TakenError('email');
+      }
+
+      return this.find(
+        await this.#database.insertedId(this.#tables.insertInto('users').values({ email, active: true })),
+      );
+    });
+  }
+
+  deactivate(id: number): Promise<User> {
+    return this.#database.transaction(async () => {
+      const { active } = deactivated(found(await this.#database.hold(this.#tables, 'users', id)));
+
+      await this.#tables.updateTable('users').set({ active }).where('id', '=', id).execute();
+
+      return this.find(id);
+    });
+  }
+}
+```
+
+Orbel adds five functions to Kysely:
+
+| Function                             | What it does                                                                                |
+| ------------------------------------ | ------------------------------------------------------------------------------------------- |
+| `found(row)`                         | Gives the row, or throws a `NotFoundError`, which answers `404`; a second argument says why |
+| `sorted('-name')`                    | Gives the column and the direction of a sort, for `orderBy`                                 |
+| `database.page(rows, page)`          | Reads one page of a query, and counts all its rows                                          |
+| `database.insertedId(insertion)`     | Stores a row and gives the id that its table numbered, on MySQL too, without `RETURNING`    |
+| `database.hold(tables, 'users', id)` | Holds a row until the end of the transaction, and gives it as it is stored                  |
+
+- Keep `#tables` a getter: inside `database.transaction`, it gives the queries of this transaction.
+- A rule of the model, such as `deactivated`, is a function that takes a row and gives the new one, or throws a
+  `RefusedError`. Of two requests at once, `hold` makes the second read what the first one stored.
+- Name each column in `values` and in `set`: a field that you did not expect is then never stored. `set` needs one column at
+  least, so a `PATCH` writes the stored row with the fields sent: `orbel make resource` writes this code.
+- A `TakenError` answers `422` with the field. Two requests may still take a value at once: the database refuses the second,
+  which answers `409`. Give the column a `UNIQUE` index.
+- End each sort with the id, so that two pages never overlap.
+- Write the list of the tables in `$extendTables` itself: an `interface` that lists them does not compile there.
+
+The tables come from the `.sql` files of `database/migrations/`.
 
 The files are applied in the order of their names, each in a transaction, by one process at a time: the others wait for
 a minute at most, then fail. PostgreSQL refuses a transaction to some statements, such as the one that adds an index
@@ -216,15 +294,14 @@ for the transactions that started before them, for as long as these last: the AP
 migrate again. SQLite ignores this line. A `statement_timeout` given to the role stops the migrations too: apply them with
 another role.
 
-`paginate` counts the rows of its list for each page, then the database reads every row that comes before the page. On a large table,
+`page` counts the rows of its list for each page, then the database reads every row that comes before the page. On a large table,
 filter and sort by columns that have an index, put a `throttle` on the route, or read the list on
 [the replica](#reading-a-replica), whose connections are its own.
 
-For a query that a table does not write, `storage.queries` is [Kysely](https://kysely.dev). `$extendTables` types it with
-your models:
+A query may read several tables, and choose its columns:
 
 ```ts
-const waiting = await storage.queries
+const waiting = await this.#database.queries
   .$extendTables<{ orders: StoredOrder; customers: Customer }>()
   .selectFrom('orders')
   .innerJoin('customers', 'customers.id', 'orders.customer_id')
@@ -249,8 +326,11 @@ A query of Kysely reads and writes the same values on every database:
 SQLite knows a boolean and a JSON by the type of the column, `BOOLEAN` or `JSON`, and throws for an integer that JavaScript
 would round. A write that a constraint refuses throws a `ConflictError`, which answers `409`.
 
-`storage.transaction(async () => { ... })` keeps several writes, or none. The queries and the tables awaited inside are
-part of it, without a parameter to pass along.
+`database.transaction(async () => { ... })` keeps several writes, or none. The queries awaited inside are part of it, those of
+another service too, without a parameter to pass along.
+
+`app.storage.table('users', User, { unique: ['email'] })` still reads and writes the rows of a model without a query. It goes
+before the 2.0.0: write what is new with Kysely.
 
 | `DATABASE_URL`                                | For                                                              |
 | --------------------------------------------- | ---------------------------------------------------------------- |
@@ -347,16 +427,18 @@ of the `context` of the query, which they share.
 
 ### Reading a replica
 
-`DATABASE_READ_URL`, optional, names a replica of the database, on a server of the same kind. `app.storage.replica` has
-the tables and the queries of `app.storage`, and reads them there:
+`DATABASE_READ_URL`, optional, names a replica of the database, on a server of the same kind. `database.replica` has
+the `queries` and the `page` of the database, and reads there:
 
 ```ts
-const page = await this.#storage.replica.table('orders', Order).paginate({ number: 1, size: 20 });
+const { replica } = this.#database;
+const orders = replica.queries.$extendTables<{ orders: OrderTable }>().selectFrom('orders').selectAll();
+const page = await replica.page(orders.orderBy('id'), { number: 1, size: 20 });
 ```
 
 - Nothing else reads the replica: neither the other queries, nor the sessions, the counters and the idempotent routes.
   It is late by a moment, so choose what may be a little old, such as a report, never what a client has just written.
-- Without the setting, `app.storage.replica` reads the database itself: the code stays the same on your computer.
+- Without the setting, `database.replica` reads the database itself: the code stays the same on your computer.
 - Inside a transaction, that of an idempotent route included, it reads in the transaction.
 - It refuses to write, by its tables and by the queries of Kysely. It cannot see a write inside a statement of `sql`, nor
   in a query that `compile()` or `withoutPlugins()` gave: the server of the replica refuses that one, but nobody does
@@ -418,14 +500,14 @@ import { job } from '@orbel/framework/jobs';
 export const receiptJob = job('orders.send_receipt', z.object({ number: z.int() }));
 ```
 
-The service gets what enqueues it, a `Jobs<typeof receiptJob>`, as it gets the storage:
-`new OrderService(app.storage, app.queue(receiptJob))`. It enqueues in its transaction:
+The service gets what enqueues it, a `Jobs<typeof receiptJob>`, as it gets the database:
+`new OrderService(app.database, app.queue(receiptJob))`. It enqueues in its transaction:
 
 ```ts
-await this.#storage.transaction(async () => {
-  const order = await this.#orders.create(params);
+await this.#database.transaction(async () => {
+  const number = await this.#database.insertedId(this.#tables.insertInto('orders').values({ email: params.email }));
 
-  await this.#jobs.enqueue('orders.send_receipt', { number: order.id }, { key: `order:${String(order.id)}` });
+  await this.#jobs.enqueue('orders.send_receipt', { number }, { key: `order:${String(number)}` });
 });
 ```
 
@@ -434,7 +516,7 @@ What does the job is a handler. Those of a domain are in one file, that `bootstr
 ```ts
 // src/orders/order.jobs.ts
 export function orderJobs(app: App): JobList {
-  const orders = new OrderService(app.storage, app.queue(receiptJob));
+  const orders = new OrderService(app.database, app.queue(receiptJob));
 
   return [receiptJob.handle(({ number }, { id }) => orders.sendReceipt(number, id))];
 }
@@ -452,7 +534,7 @@ npx orbel jobs work
 A worker runs one job at a time, beside the server and never inside it: start several to go faster. Without one, the jobs
 wait in their table.
 
-A handler calls the service, and never the storage. **A job may run twice**, when a process stops right after the work:
+A handler calls the service, and never the database. **A job may run twice**, when a process stops right after the work:
 give its `id`, the same each time, to the API that you call, or store it under a unique constraint.
 
 A handler whose effect is in the database may end its job in the same transaction, with `job.complete`. That effect is then
@@ -533,7 +615,7 @@ alone.
   end again.
 - `JOB_POLL_INTERVAL`, 250 by default, is how many milliseconds a worker without a job sleeps at most.
 - On SQLite, the workers and the API run on the same machine.
-- Use `storage.transaction`: Orbel does not see a transaction that Kysely or an ORM opened by itself.
+- Use `database.transaction`: Orbel does not see a transaction that Kysely or an ORM opened by itself.
 - The time is the one of the database, so that several servers agree.
 
 ### A job that changes
@@ -567,7 +649,7 @@ export const cancelUnpaidJob = job('orders.cancel_unpaid', ScheduledRun);
 
 // src/orders/order.jobs.ts
 export function orderJobs(app: App): JobList {
-  const orders = new OrderService(app.storage);
+  const orders = new OrderService(app.database);
 
   return [
     cancelUnpaidJob.handle(({ scheduled_at: time }) => orders.cancelUnpaid(new Date(time))),

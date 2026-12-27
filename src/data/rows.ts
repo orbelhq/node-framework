@@ -1,8 +1,7 @@
 import { type RawBuilder, sql, type SqlBool } from 'kysely';
 
-import type { Queries, RowId, Source } from '../database/index.ts';
+import { insertedId, type PageRequest, type RowId, type Source } from '../database/index.ts';
 import type { Columns } from './columns.ts';
-import type { PageRequest } from './page.ts';
 
 /** The values of a row by field: its id with the others. */
 export type Fields = Readonly<Record<string, unknown>>;
@@ -22,8 +21,6 @@ export interface Mapping {
   readonly name: string;
   readonly columns: Columns;
 }
-
-type Insertion = ReturnType<ReturnType<Queries['insertInto']>['values']>;
 
 /** The rows of a table of the database, that a migration created with a key `id`, an integer or a text. */
 export class Rows {
@@ -110,16 +107,7 @@ export class Rows {
       return id;
     }
 
-    return this.#numbered(insertion);
-  }
-
-  // MySQL gives the last id, and the others the row.
-  async #numbered(insertion: Insertion): Promise<number> {
-    if (!this.#database.queries.getExecutor().adapter.supportsReturning) {
-      return Number((await insertion.executeTakeFirstOrThrow()).insertId);
-    }
-
-    return Number((await insertion.returning('id').executeTakeFirstOrThrow()).id);
+    return insertedId(this.#database.queries, insertion);
   }
 
   /** Changes the fields given of a row that exists, and gives it whole. */

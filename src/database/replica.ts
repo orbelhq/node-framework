@@ -1,8 +1,16 @@
-import { Kysely, type KyselyPlugin, type OperationNode, RawNode, SelectQueryNode } from 'kysely';
+import {
+  Kysely,
+  type KyselyPlugin,
+  type OperationNode,
+  RawNode,
+  type SelectQueryBuilder,
+  SelectQueryNode,
+} from 'kysely';
 
 import type { Database, DatabaseOptions, Source } from './database.ts';
 import { confirmedDialect, type Listener } from './confirmation.ts';
 import type { Connection, DatabaseDriver, Queries } from './driver.ts';
+import { type Page, type PageRequest, readPage } from './page.ts';
 
 function refusal(): Error {
   return new TypeError('The replica only reads: write with the storage itself, not with its replica.');
@@ -79,6 +87,11 @@ export class Replica implements Source {
 
   get replica(): this {
     return this;
+  }
+
+  /** Reads one page of the rows of a query of the replica, and counts them there: `Database.page` says more. */
+  page<DB, TB extends keyof DB, O>(rows: SelectQueryBuilder<DB, TB, O>, request: PageRequest): Promise<Page<O>> {
+    return readPage(this.queries, rows, request);
   }
 
   /** Refuses: a transaction is for writes. */

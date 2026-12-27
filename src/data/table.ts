@@ -1,10 +1,9 @@
 import type { z } from 'zod';
 
-import type { RowId } from '../database/index.ts';
+import { Page, pageMeta, type PageRequest, type RowId } from '../database/index.ts';
 import { check, type JsonSchema, messageOf } from '../validation/index.ts';
 import { BrokenRule } from '../problem/index.ts';
 import { ConflictError, MissingRowError, TakenError } from './errors.ts';
-import { Page, pageMeta, type PageRequest } from './page.ts';
 import type { Fields, Query, Rows } from './rows.ts';
 
 /** What every model has: the number that its table gives it, or the text that its domain does, such as a UUID. */
