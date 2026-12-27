@@ -2,9 +2,17 @@
 
 ## Start
 
-`bootstrap/routes.ts` of a project exports `api(config)`, which builds the `App`: its middlewares (`use`), its versions
-(`version`), its routes without a version (`routes`) and its deprecated versions (`deprecate`). Each
-route is checked and compiled when it is added: its path into the tree, its middlewares into one handler, its schemas into
+`bootstrap/app.ts` of a project exports `api(config)`, which builds the `App` with what the project adds: its middlewares
+(`use`), its open versions (`versions`), its routes without a version (`routes`) and its deprecated versions
+(`deprecate`). `run`, `orbel` and `testClient` then serve the domains of a folder, that nothing lists:
+
+1. `http/domains.ts` reads each folder of `src/`, in the order of their names, by `import()` (`http/files.ts`). It keeps the
+   functions that `module`, `routes` and `jobs` export (`http/entries.ts`), and refuses a domain that would answer nobody.
+2. `http/opened.ts` calls each entry once. In each open version, a domain answers with its last entry until this version;
+   the entry of a version that is not open goes to `app.pending`.
+3. `App` adds the routes after those of `bootstrap/app.ts`, then the jobs.
+
+Each route is checked and compiled when it is added: its path into the tree, its middlewares into one handler, its schemas into
 the reader of its input. A wrong declaration throws at once, so that it stops the start and never answers a request.
 
 A route is a value that a chain builds: `route.get('/users/{id:int}').returns(User).handle(users.show)`. The path, the

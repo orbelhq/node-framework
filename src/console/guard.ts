@@ -33,12 +33,14 @@ const ownConfigs = ['eslint.config.ts', 'tsconfig.json', '.prettierrc.json'];
 const vagueName = /(^|[/._-])(data|items?|temp|tmp|helpers?|managers?|utils?|foo|bar|baz)([/._-]|$)/i;
 const domainFolder = /^src\/[a-z][a-z0-9-]*(\/(domain|application|infrastructure|interfaces))?$/;
 // The name of a role may follow that of the model: user.service.ts.
-const domainFile = /^[a-z][a-z0-9-]*(\.(routes|controller|params|response|service|module))?\.ts$/;
+const domainFile = /^[a-z][a-z0-9-]*(\.(routes|controller|params|response|service|module|webhooks))?\.ts$/;
 // The jobs of a domain in layers are an adapter: they call a use case.
 const jobFile = /^src\/[a-z][a-z0-9-]*\/(infrastructure\/)?([a-z][a-z0-9-]*\.)?jobs?\.ts$/;
-const besideLayers = /^([^.]+\.)?(module|service)\.ts$/;
+const besideLayers = /^([^.]+\.)?(module|service|webhooks)\.ts$/;
 const layerFile = /^(src\/[^/]+\/)(domain|application|infrastructure|interfaces)\//;
 const sourceFile = /^(src|bootstrap)\/.*\.ts$/;
+// Orbel finds these, right in the folder of a domain, and bootstrap/app.ts is what starts it.
+const entryFile = /^(bootstrap\/app|src\/[^/]+\/([^/]+\.)?(routes|module|jobs)|src\/main)\.ts$/;
 const seedFile = /^database\/seeds\/.*\.ts$/;
 
 function matches(patterns: readonly RegExp[], text: string): boolean {
@@ -119,22 +121,21 @@ function importsOf(path: string, { read }: Sources): readonly string[] {
   );
 }
 
-/** The files that the code of the project imports, and the one that starts it. */
+/** The files that the code of the project imports. */
 function importedIn(sources: Sources): ReadonlySet<string> {
   const code = sources.paths.filter((path) => codeFile.test(path));
 
-  return new Set(['src/main.ts', ...code.flatMap((path) => importsOf(path, sources))]);
+  return new Set(code.flatMap((path) => importsOf(path, sources)));
 }
 
-// Coverage only sees the files that a test loads: bootstrap/routes.ts loads the domains, app.seed() the seeds, and a
-// test starts src/main.ts as a process.
+// Coverage only sees the files that a test loads: testClient() loads the entries of the domains, app.seed() the seeds,
+// and a test starts src/main.ts as a process.
 const unimported: Rule = (sources) => {
   const imported = importedIn(sources);
 
   return {
-    message:
-      'Nothing imports these files: list them in bootstrap/routes.ts, import them in their domain, or remove them.',
-    found: sources.paths.filter((path) => sourceFile.test(path) && !imported.has(path)),
+    message: 'Nothing imports these files: import them in their domain, in bootstrap/app.ts, or remove them.',
+    found: sources.paths.filter((path) => sourceFile.test(path) && !entryFile.test(path) && !imported.has(path)),
   };
 };
 

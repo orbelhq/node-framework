@@ -31,7 +31,15 @@ function build(): App {
 }
 
 function callIn(root: string): Call {
-  return { root, input: process.stdin, build, words: [], options: {}, print: () => undefined };
+  return {
+    root,
+    source: import.meta.dirname,
+    input: process.stdin,
+    build,
+    words: [],
+    options: {},
+    print: () => undefined,
+  };
 }
 
 function runIn(root: string, name: string): unknown {

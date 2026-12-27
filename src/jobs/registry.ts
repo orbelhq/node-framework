@@ -87,7 +87,9 @@ export class JobRegistry {
   /** What does the jobs. Throws when none has a handler. */
   worker(): JobWorker {
     if (this.#handlers.size === 0) {
-      throw new Error('No job has a handler: give those of a domain to app.jobs() in bootstrap/routes.ts.');
+      throw new Error(
+        'No job has a handler: write those of a domain in its order.jobs.ts, right in the folder of the domain.',
+      );
     }
 
     const { jobPollInterval: pollInterval, logger } = this.#settings;
@@ -123,7 +125,9 @@ export class JobRegistry {
     const orphan = names.find((name) => !this.#handlers.has(name));
 
     if (orphan !== undefined) {
-      throw new Error(`The job ${orphan} has no handler: give it to app.jobs() in bootstrap/routes.ts.`);
+      throw new Error(
+        `The job ${orphan} has no handler: write it in the jobs of its domain, such as src/orders/order.jobs.ts.`,
+      );
     }
 
     if (names[0] !== undefined) {

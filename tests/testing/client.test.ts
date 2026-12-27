@@ -64,7 +64,11 @@ test('an answer is checked and typed by its schema', async () => {
 });
 
 test('an API under test has its own settings and database', async () => {
-  const calls = await testClient((config) => new App({ ...config, debug: true }), { name: 'Shop' });
+  const calls = await testClient(
+    (config) => new App({ ...config, debug: true }),
+    { name: 'Shop' },
+    import.meta.dirname,
+  );
 
   expect((await calls.get('/ready')).status).toBe(200);
   expect(await (await calls.get('/openapi.json')).json()).toMatchObject({ info: { title: 'Shop' } });

@@ -12,10 +12,8 @@ import { resourceTemplates } from '../../src/console/templates.ts';
 
 const api = `import { App, type Config } from '@orbel/framework';
 
-import { productLinesRoutes } from '../src/product-lines/product-line.routes.ts';
-
 export function api(config: Config): App {
-  return new App(config).version(1, productLinesRoutes);
+  return new App(config);
 }
 `;
 
@@ -42,7 +40,7 @@ import { test } from 'node:test';
 
 import { testClient } from '@orbel/framework/testing';
 
-import { api } from '../../bootstrap/routes.ts';
+import { api } from '../../bootstrap/app.ts';
 
 test('a field that is left out is stored and shown as null', async () => {
   const product = { name: 'a', order: 1, tags: ['b'], made_at: '2026-12-27T12:00:00+02:00' };
@@ -79,7 +77,7 @@ function written(): Readonly<Record<string, string>> {
   return {
     ...settings,
     ...Object.fromEntries(resourceFiles(resource)),
-    'bootstrap/routes.ts': api,
+    'bootstrap/app.ts': api,
     'database/migrations/0001_create_product_lines.sql': migration,
   };
 }

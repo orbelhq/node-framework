@@ -9,9 +9,7 @@ const rulesOf = rulesWith(linter);
 
 /** The path of a role with the name of its model, as a new project writes it: `src/users/user.service.ts`. */
 function named(path: string): string {
-  return path === 'bootstrap/routes.ts'
-    ? path
-    : path.replace(/\/(controller|jobs|module|params|response|routes|service)\.ts$/, '/user.$1.ts');
+  return path.replace(/\/(controller|jobs|module|params|response|routes|service|webhooks)\.ts$/, '/user.$1.ts');
 }
 
 test.each([
@@ -54,11 +52,11 @@ test.each([
   ['bootstrap/app.ts', '../src/users/user.ts', 'UserDeactivated'],
   ['bootstrap/middleware/audit.ts', '@orbel/framework', 'Response'],
   ['src/orders/module.ts', '@orbel/framework/database', 'Database'],
-  ['bootstrap/routes.ts', './app.ts', 'createApp'],
-  ['bootstrap/routes.ts', '../src/users/routes.ts', 'usersRoutes'],
-  ['bootstrap/routes.ts', '../src/orders/module.ts', 'ordersModule'],
-  ['bootstrap/routes.ts', '../src/users/user.jobs.ts', 'userJobs'],
-  ['bootstrap/routes.ts', '../database/seeds/users.ts', 'seedUsers'],
+  ['bootstrap/app.ts', '../src/payments/webhooks.ts', 'paymentsWebhooks'],
+  ['bootstrap/app.ts', '../database/seeds/users.ts', 'seedUsers'],
+  ['src/payments/webhooks.ts', './service.ts', 'PaymentService'],
+  ['src/payments/webhooks.ts', '@orbel/framework', 'route'],
+  ['src/orders/webhooks.ts', './infrastructure/sql-orders.ts', 'SqlOrders'],
   ['database/seeds/users.ts', '../../src/users/service.ts', 'UserService'],
   ['tests/feature/users.test.ts', '../../src/users/service.ts', 'UserService'],
 ])('%s may use %s', async (file, path, name) => {
@@ -99,7 +97,7 @@ test.each([
   ['src/orders/infrastructure/receipt.job.ts', '@orbel/framework', 'Problem'],
   ['src/orders/infrastructure/jobs.ts', '../interfaces/params.ts', 'PlaceOrderParams'],
   ['src/orders/service.ts', '../users/user.jobs.ts', 'userJobs'],
-  ['bootstrap/routes.ts', '../src/users/receipt.job.ts', 'receiptJob'],
+  ['bootstrap/app.ts', '../src/users/receipt.job.ts', 'receiptJob'],
   ['src/orders/application/place-order.ts', '@orbel/framework', 'Problem'],
   ['src/orders/application/place-order.ts', 'node:fs/promises', 'readFile'],
   ['src/orders/application/place-order.ts', 'node:os', 'hostname'],
@@ -117,9 +115,16 @@ test.each([
   ['bootstrap/app.ts', '../src/users/controller.ts', 'UserController'],
   ['bootstrap/middleware/audit.ts', '@orbel/framework/database', 'Database'],
   ['bootstrap/middleware/audit.ts', '../../src/users/service.ts', 'UserService'],
-  ['bootstrap/routes.ts', '../src/users/service.ts', 'UserService'],
-  ['bootstrap/routes.ts', '../src/orders/interfaces/routes.ts', 'ordersRoutes'],
-  ['bootstrap/routes.ts', '@orbel/framework/database', 'Database'],
+  ['bootstrap/app.ts', '../src/users/routes.ts', 'usersRoutes'],
+  ['bootstrap/app.ts', '../src/orders/module.ts', 'ordersModule'],
+  ['bootstrap/app.ts', '../src/users/jobs.ts', 'usersJobs'],
+  ['bootstrap/orm.ts', '../src/users/routes.ts', 'usersRoutes'],
+  ['src/users/controller.ts', './webhooks.ts', 'usersWebhooks'],
+  ['src/users/service.ts', '../payments/webhooks.ts', 'paymentsWebhooks'],
+  ['src/payments/webhooks.ts', '@orbel/framework/database', 'Database'],
+  ['src/orders/application/place-order.ts', '../webhooks.ts', 'ordersWebhooks'],
+  ['bootstrap/app.ts', '../src/orders/interfaces/routes.ts', 'ordersRoutes'],
+  ['bootstrap/app.ts', '@orbel/framework/database', 'Database'],
   ['database/seeds/users.ts', '../../src/users/controller.ts', 'UserController'],
   ['src/main.ts', 'bun', 'serve'],
 ])('%s never uses %s', async (file, path, name) => {
@@ -137,9 +142,9 @@ test.each([
   ['src/orders/interfaces/controller.ts', '../interfaces/../infrastructure/sql-orders.ts'],
   ['src/users/service.ts', './../users/response.ts'],
   ['src/users/service.ts', '././response.ts'],
-  ['bootstrap/routes.ts', './../src/users/service.ts'],
+  ['bootstrap/app.ts', './../src/users/service.ts'],
   ['src/orders/application/place-order.ts', '../../../../shop/src/orders/interfaces/response.ts'],
-  ['bootstrap/routes.ts', '/srv/shop/src/users/service.ts'],
+  ['bootstrap/app.ts', '/srv/shop/src/users/service.ts'],
 ])('%s never hides where %s goes', async (file, path) => {
   expect(await rulesOf(importing(path, 'hidden'), file)).toContain('no-restricted-imports');
 });

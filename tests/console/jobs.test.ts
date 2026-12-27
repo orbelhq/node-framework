@@ -23,7 +23,15 @@ const sendJob = job('orders.send', z.object({})).handle(() => undefined);
 
 async function run(name: string, ...words: readonly string[]): Promise<Output | undefined> {
   const build = (): App => new App(testConfig({ databaseUrl })).jobs(() => [sendJob]);
-  const call = { root: '.', input: process.stdin, build, options: {}, words, print: () => undefined };
+  const call = {
+    root: '.',
+    source: import.meta.dirname,
+    input: process.stdin,
+    build,
+    options: {},
+    words,
+    print: () => undefined,
+  };
 
   return await jobsCommands.find((command) => command.name === name)?.run(call);
 }

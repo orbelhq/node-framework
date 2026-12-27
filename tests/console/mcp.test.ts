@@ -14,7 +14,9 @@ async function answersTo(...lines: readonly string[]): Promise<readonly unknown[
   const print = (text: string): unknown => printed.push(text);
   const input = Readable.from(lines.map((line) => `${line}\n`));
 
-  expect(await runLine({ root: '.', build, input }, ['mcp'], { print, printError: print })).toBe(0);
+  expect(
+    await runLine({ root: '.', source: import.meta.dirname, build, input }, ['mcp'], { print, printError: print }),
+  ).toBe(0);
 
   return printed.map((line): unknown => JSON.parse(line));
 }

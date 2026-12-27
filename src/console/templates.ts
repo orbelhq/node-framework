@@ -7,8 +7,8 @@ import { Create{{model}}Params, List{{models}}Params, Update{{model}}Params } fr
 import { {{model}}Response } from './{{file}}.response.ts';
 import { {{model}}Service } from './{{file}}.service.ts';
 
-/** The routes of the {{many}}: \`bootstrap/routes.ts\` lists them in a version. */
-export function {{variable}}Routes(app: App): RouteList {
+/** The routes of the {{many}}, that Orbel serves from version {{version}} on. */
+export function {{entry}}(app: App): RouteList {
   const {{variable}} = new {{model}}Controller(new {{model}}Service(app.database));
 
   return [
@@ -211,7 +211,7 @@ import { test } from 'node:test';
 
 import { type Client, testClient } from '@orbel/framework/testing';
 
-import { api } from '../../bootstrap/routes.ts';
+import { api } from '../../bootstrap/app.ts';
 
 const path = '/v{{version}}/{{path}}';
 const first = { {{samples}} };

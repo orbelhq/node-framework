@@ -11,9 +11,9 @@ import { projectWith } from './sources.ts';
 const written = (...parts: readonly string[]): string => parts.join('');
 
 const clean = {
-  'src/main.ts': "import { api } from '../bootstrap/routes.ts';",
-  'bootstrap/routes.ts':
-    "import { usersRoutes } from '../src/users/routes.ts';\nimport { orders } from '../src/orders/module.ts';",
+  'src/main.ts': "import { api } from '../bootstrap/app.ts';",
+  'bootstrap/app.ts': "import { paymentsWebhooks } from '../src/payments/webhooks.ts';",
+  'src/payments/webhooks.ts': '',
   'src/users/routes.ts': "import { users } from './service.ts';",
   'src/users/service.ts': '',
   'src/orders/module.ts': "import { Order } from './domain/order.ts';",
@@ -30,12 +30,11 @@ test('a project in order passes', () => {
 test('a file of a role has its name alone, or after that of the model', () => {
   const named = {
     ...clean,
-    'bootstrap/routes.ts':
-      "import { users } from '../src/users/user.routes.ts';\nimport { orders } from '../src/orders/order.module.ts';",
-    'src/users/user.routes.ts': "import { users } from './user.service.ts';\nimport { show } from './routes.ts';",
+    'src/users/user.routes.ts': "import { users } from './user.service.ts';",
     'src/users/user.service.ts': '',
-    'src/orders/order.module.ts':
-      "import { orders } from './interfaces/order.routes.ts';\nimport { old } from './module.ts';",
+    'src/orders/order.module.ts': "import { orders } from './interfaces/order.routes.ts';",
+    'src/orders/order.webhooks.ts': '',
+    'bootstrap/app.ts': `${clean['bootstrap/app.ts']}\nimport { sent } from '../src/orders/order.webhooks.ts';`,
     'src/orders/interfaces/order.routes.ts': '',
   };
 
@@ -98,6 +97,8 @@ test.each([
   ['src/orders/params.ts', 'A domain is flat or in layers'],
   ['src/orders/receipt.job.ts', 'A domain is flat or in layers'],
   ['src/orders/order.controller.ts', 'A domain is flat or in layers'],
+  ['bootstrap/routes.ts', 'Nothing imports these files'],
+  ['src/users/webhooks.ts', 'Nothing imports these files'],
   ['bootstrap/routes.test.ts', 'Every test is in tests/'],
   ['src/users/response.ts', 'Nothing imports these files'],
   ['database/seeds/users.ts', 'No test runs these seeds'],
@@ -112,12 +113,10 @@ test.each([
 test('the seeds of the folder need a test that runs them, and no list', () => {
   const test = { 'tests/feature/seeds.test.ts': 'await app.seed();' };
   const seeded = { ...clean, 'database/seeds/0001_users.ts': '', ...test };
-  const routes = `${clean['bootstrap/routes.ts']}\napp.seeds(...seeds);`;
+  const routes = `${clean['bootstrap/app.ts']}\napp.seeds(...seeds);`;
 
   expect(guard(projectWith(seeded))).toEqual({ code: 0, output: '' });
-  expect(guard(projectWith({ ...seeded, 'bootstrap/routes.ts': routes })).output).toStartWith(
-    'No test runs these seeds',
-  );
+  expect(guard(projectWith({ ...seeded, 'bootstrap/app.ts': routes })).output).toStartWith('No test runs these seeds');
 });
 
 test('a setting that checks less is refused', () => {

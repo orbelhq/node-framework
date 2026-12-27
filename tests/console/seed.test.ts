@@ -12,6 +12,7 @@ import { seedCommands } from '../../src/console/seed.ts';
 function run(app: App): unknown {
   return seedCommands[0]?.run({
     root: '.',
+    source: import.meta.dirname,
     input: process.stdin,
     build: () => app,
     options: {},
@@ -59,7 +60,7 @@ test('make seed writes the next file, which db seed runs once its number is give
   const file = 'database/seeds/0001_order_lines.ts';
   const said: string[] = [];
   const say = (text: string): unknown => said.push(text);
-  const project = { root, input: process.stdin, build: (): App => new App(testConfig()) };
+  const project = { root, source: import.meta.dirname, input: process.stdin, build: (): App => new App(testConfig()) };
 
   symlinkSync(resolve('node_modules'), join(root, 'node_modules'));
   await runLine(project, ['make', 'seed', 'order_lines'], { print: say, printError: say });

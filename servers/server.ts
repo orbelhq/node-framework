@@ -46,7 +46,7 @@ app.version(1, () => [
     .handle(async ({ body }) => ({ path: await app.uploads.store(body.photo, 'photos') })),
 ]);
 
-const running = run(app);
+const running = run(app, 'servers/consumer');
 const root = `http://127.0.0.1:${String(config.port)}`;
 
 async function ready(attempts = 100): Promise<Response> {

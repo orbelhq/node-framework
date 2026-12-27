@@ -6,24 +6,26 @@ import { Database, type DatabaseDriver } from '../database/index.ts';
 import { Uploads } from '../filesystem/index.ts';
 import { IdempotencyKeys } from '../idempotency/index.ts';
 import { type Job, type JobBoard, type JobList, JobRegistry, type Jobs, type JobWorker } from '../jobs/index.ts';
-import { Log, type Logger, type TrackedRequest } from '../log/index.ts';
+import { Log, type Logger } from '../log/index.ts';
 import { flatten, type Middleware, openApiDocument, type Route, type RouteList } from '../routing/index.ts';
 import type { Sessions } from '../session/index.ts';
 import { type Seed, Seeder } from '../data/index.ts';
 import type { JsonSchema } from '../validation/index.ts';
+import { type Domain, readDomains } from './domains.ts';
 import { entryPointsOf } from './entry.ts';
 import { Failures, logAccess } from './failure.ts';
 import { Gate } from './gate.ts';
-import { track } from './headers.ts';
+import { trackRequest } from './headers.ts';
+import { OpenedDomains } from './opened.ts';
 import { type ProblemRule, Problems } from './problems.ts';
 import { readSeeds, seedsFolder } from './seeds.ts';
 import { SessionOpener } from './sessions.ts';
-import { type Deprecation, Versions } from './version.ts';
+import { type Deprecation, type Version, Versions } from './version.ts';
 
-/** Gives the routes of a module, for the versions that list it: `export function usersRoutes(app: App): RouteList`. */
+/** Gives the routes of a domain, that Orbel finds by its name: `export function usersRoutes(app: App): RouteList`. */
 export type Routes = (app: App) => RouteList;
 
-/** Gives the handlers and the schedules of a domain, for `app.jobs`: `export function orderJobs(app: App): JobList`. */
+/** Gives the handlers and the schedules of a domain: `export function ordersJobs(app: App): JobList`. */
 export type JobHandlers = (app: App) => JobList;
 
 function openDatabase(config: Config, drivers: readonly DatabaseDriver[], logger: Log): Database {
@@ -35,12 +37,11 @@ function openDatabase(config: Config, drivers: readonly DatabaseDriver[], logger
   });
 }
 
-function trackRequest({ method, headers }: Request): TrackedRequest {
-  return track(method, (name) => headers.get(name) ?? undefined);
-}
-
 /** The whole log of an API, for its server: a project has `app.logger`. */
 export let logOf: (app: App) => Log;
+
+/** Serves the domains of a project, the folders of its `src/`. Throws for a domain that would answer nobody. */
+export let serveDomains: (app: App, source: string) => Promise<void>;
 
 /** An API: its settings, its tables, its cache, its uploads and its routes. Everything hangs off it. */
 export class App {
@@ -64,9 +65,13 @@ export class App {
   readonly #keys: IdempotencyKeys;
   readonly #jobs: JobRegistry;
   readonly #sessions: SessionOpener;
+  #pending: readonly string[] = [];
 
   static {
     logOf = (app) => app.#log;
+    serveDomains = async (app, source) => {
+      app.#serve(await readDomains(source));
+    };
   }
 
   /** Builds an API with its settings, and the drivers of the databases it uses besides SQLite. */
@@ -98,8 +103,7 @@ export class App {
 
   /**
    * Keeps the sessions in a store that several machines share, instead of the cache:
-   * `app.sessionStore(new DatabaseSessions(app.database))`. Call it before the versions, whose routes open sessions:
-   * it throws once `sessions` was called, as those would stay in the cache.
+   * `app.sessionStore(new DatabaseSessions(app.database))`. It throws once `sessions` was called.
    */
   sessionStore(store: SessionStore): this {
     this.#sessions.keepIn(store);
@@ -124,20 +128,34 @@ export class App {
     return this;
   }
 
-  /**
-   * Serves the routes of a version under its prefix, `/v1`, with a function for each module:
-   * `app.version(1, usersRoutes, productsRoutes)`.
-   */
-  version(number: number, ...modules: readonly Routes[]): this {
-    const { announce } = this.#versions.add(number);
-    const routes = modules.map((routesOf) => routesOf(this));
+  /** The entries of the domains that are not served, as their version is not open: `users.usersRoutesV2`. */
+  get pending(): readonly string[] {
+    return this.#pending;
+  }
 
-    flatten(routes, `/v${String(number)}`, [announce]).forEach(this.#add.bind(this));
+  /**
+   * Opens the versions 1 to `last` to the domains: `app.versions(2)`. In each one, a domain answers with its last entry
+   * until this version. Without this line, there is version 1.
+   */
+  versions(last: number): this {
+    this.#versions.openTo(last);
 
     return this;
   }
 
-  /** Serves routes without a version, such as `/webhooks/stripe`: `app.routes(webhooksRoutes)`. */
+  /**
+   * Serves routes under the prefix of a version, `/v1`, for an API without domains, as a test has one:
+   * `app.version(1, usersRoutes)`.
+   */
+  version(number: number, ...modules: readonly Routes[]): this {
+    const routes = modules.map((routesOf) => routesOf(this));
+
+    this.#mount(number, this.#versions.name(number), routes);
+
+    return this;
+  }
+
+  /** Serves routes without a version, such as `/webhooks/stripe`: `app.routes(paymentsWebhooks)`. */
   routes(...modules: readonly Routes[]): this {
     const routes = modules.map((routesOf) => routesOf(this));
 
@@ -161,7 +179,7 @@ export class App {
     return this.#jobs.queue(jobs);
   }
 
-  /** Declares the handlers and the schedules of the jobs, with a function for each domain: `app.jobs(orderJobs)`. */
+  /** Declares handlers and schedules of jobs, beside those of the domains: `app.jobs(cleaningJobs)`. */
   jobs(...domains: readonly JobHandlers[]): this {
     this.#jobs.handle(domains.flatMap((handlersOf) => handlersOf(this)));
 
@@ -213,6 +231,21 @@ export class App {
     this.#checks.push(...checks);
 
     return this;
+  }
+
+  #serve(domains: readonly Domain[]): void {
+    const opened = new OpenedDomains(this, domains, this.#versions);
+
+    for (const [number, version] of this.#versions.opened) {
+      this.#mount(number, version, opened.routesOf(number));
+    }
+
+    this.#pending = opened.pending;
+    this.jobs(...opened.jobs);
+  }
+
+  #mount(number: number, { announce }: Version, routes: RouteList): void {
+    flatten(routes, `/v${String(number)}`, [announce]).forEach(this.#add.bind(this));
   }
 
   #add(route: Route): void {

@@ -34,10 +34,9 @@ export async function runInProject(root: string, words: readonly string[]): Prom
   }
 
   if (words[0] === 'check') {
-    return {
-      code: await runLine({ root, input: process.stdin, build: withoutApi }, words, terminalOfProcess),
-      output: '',
-    };
+    const project = { root, source: join(root, 'src'), input: process.stdin, build: withoutApi };
+
+    return { code: await runLine(project, words, terminalOfProcess), output: '' };
   }
 
   return runEntry(root, words);

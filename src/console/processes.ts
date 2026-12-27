@@ -26,14 +26,14 @@ function compose(...words: readonly string[]): Command['run'] {
   };
 }
 
-async function serve({ build }: Call): Promise<Output> {
-  await run(build());
+async function serve({ build, source }: Call): Promise<Output> {
+  await run(build(), source);
 
   return { value: { stopped: true }, text: '' };
 }
 
-async function runJobs({ build }: Call): Promise<Output> {
-  await work(build());
+async function runJobs({ build, source }: Call): Promise<Output> {
+  await work(build(), source);
 
   return { value: { stopped: true }, text: '' };
 }

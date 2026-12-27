@@ -10,7 +10,15 @@ const build = (): never => {
 };
 
 function install(root: string): unknown {
-  return aiCommands[0]?.run({ root, build, input: process.stdin, options: {}, words: [], print: () => undefined });
+  return aiCommands[0]?.run({
+    root,
+    build,
+    source: import.meta.dirname,
+    input: process.stdin,
+    options: {},
+    words: [],
+    print: () => undefined,
+  });
 }
 
 test('the skills are copied for each agent, over the older ones', () => {

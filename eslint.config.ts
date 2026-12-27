@@ -25,9 +25,9 @@ export default defineConfig(
       'no-restricted-imports': ['error', { paths: runtimeImports, patterns: [...moduleImports, enterModule] }],
     },
   },
-  // The only exception (AGENTS.md, Limits): the seeds of a project are known when it runs, by the files of a folder.
+  // The only exception (AGENTS.md, Limits): the domains and the seeds of a project are known when it runs.
   {
-    files: ['src/http/seeds.ts'],
+    files: ['src/http/files.ts'],
     rules: { 'no-restricted-syntax': ['error', ...strictSyntax.filter((refused) => refused !== dynamicImport)] },
   },
 );

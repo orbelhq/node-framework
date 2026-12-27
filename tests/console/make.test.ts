@@ -9,16 +9,16 @@ import { runLine } from '../../src/console/console.ts';
 import { makeCommands } from '../../src/console/make.ts';
 
 const words = ['make', 'resource', 'Product', 'name:string'];
-const version = "import { a } from 'a';\nconst v1 = [a];\nnew App(config).version(1, ...v1);\n";
+const version = 'export const api = (config: Config): App => new App(config).use(throttle());\n';
 
 const build = (): App => new App(testConfig());
 
-/** A project with this `bootstrap/routes.ts`, and with the tools of this repository when it was installed. */
+/** A project with this `bootstrap/app.ts`, and with the tools of this repository when it was installed. */
 function projectWith(source: string, isInstalled = true): string {
   const root = mkdtempSync(join(tmpdir(), 'orbel-'));
 
   mkdirSync(join(root, 'bootstrap'), { recursive: true });
-  writeFileSync(join(root, 'bootstrap/routes.ts'), source);
+  writeFileSync(join(root, 'bootstrap/app.ts'), source);
 
   if (isInstalled) {
     symlinkSync(resolve('node_modules'), join(root, 'node_modules'));
@@ -30,7 +30,10 @@ function projectWith(source: string, isInstalled = true): string {
 async function runIn(root: string, given: readonly string[]): Promise<readonly [code: number, said: string]> {
   const said: string[] = [];
   const say = (text: string): unknown => said.push(text);
-  const code = await runLine({ root, input: process.stdin, build }, given, { print: say, printError: say });
+  const code = await runLine({ root, source: import.meta.dirname, input: process.stdin, build }, given, {
+    print: say,
+    printError: say,
+  });
 
   return [code, said.join('\n')];
 }
@@ -39,21 +42,13 @@ test('a resource is written, formatted and served by version 1', async () => {
   const root = projectWith(version);
   const [code, said] = await runIn(root, words);
 
-  expect([code, said.split('\n').length]).toEqual([0, 10]);
+  expect([code, said.split('\n').length]).toEqual([0, 9]);
   expect(said).toEndWith('npx orbel migrate');
-  expect(readFileSync(join(root, 'bootstrap/routes.ts'), 'utf8')).toContain('const v1 = [a, productsRoutes];');
+  expect(readFileSync(join(root, 'bootstrap/app.ts'), 'utf8')).toBe(version);
   expect(readFileSync(join(root, 'src/products/product.routes.ts'), 'utf8')).toContain('.get("/products")');
   expect(readFileSync(join(root, 'database/migrations/0001_create_products.sql'), 'utf8')).toContain(
     'CREATE TABLE products (',
   );
-});
-
-test('a resource goes in the last version', async () => {
-  const root = projectWith('const v1 = [a];\nconst v2 = [a];\nnew App(config).version(1, ...v1).version(2, ...v2);\n');
-
-  await runIn(root, words);
-
-  expect(readFileSync(join(root, 'bootstrap/routes.ts'), 'utf8')).toMatch(/v1 = \[a\];[^]*v2 = \[a, productsRoutes\];/);
 });
 
 test('a domain that exists is never written again', async () => {
@@ -64,13 +59,6 @@ test('a domain that exists is never written again', async () => {
 
   expect(await runIn(root, words)).toEqual([1, 'src/products exists already: nothing was written.']);
   expect(readFileSync(join(root, 'src/products/product.routes.ts'), 'utf8')).toBe('mine');
-});
-
-test('nothing is written for an API whose versions are written in another way', async () => {
-  const root = projectWith('export const mine = 1;\n');
-
-  expect(await runIn(root, words)).toEqual([1, expect.stringContaining('has no such version')]);
-  expect(existsSync(join(root, 'src/products'))).toBe(false);
 });
 
 test('a project without Prettier is told to format the files', async () => {
@@ -105,7 +93,7 @@ test('make api writes a domain for each POST of the document, and leaves those t
 
   expect(code).toBe(0);
   expect(said).toMatch(/Created: src\/orders\/[^]*\nAlready there: products$/);
-  expect(readFileSync(join(root, 'bootstrap/routes.ts'), 'utf8')).toContain('[a, productsRoutes, ordersRoutes]');
+  expect(said).not.toContain('bootstrap/app.ts');
 });
 
 test('make api says what it could not write, and fails', async () => {
@@ -113,18 +101,28 @@ test('make api says what it could not write, and fails', async () => {
 
   expect(await runIn(root, ['make', 'api', 'openapi.json'])).toEqual([
     1,
-    expect.stringMatching(/^Created: src\/products\/[^]*\nNot written: \/v1\/data2: /),
+    expect.stringMatching(
+      /^Created: src\/products\/[^]*\nUpdated: bootstrap\/app.ts\n[^]*\nNot written: \/v1\/data2: /,
+    ),
   ]);
-  expect(readFileSync(join(root, 'bootstrap/routes.ts'), 'utf8')).toContain('const v2 = [productsRoutes];');
+  expect(readFileSync(join(root, 'bootstrap/app.ts'), 'utf8')).toContain('new App(config).versions(2).use(');
+  expect(readFileSync(join(root, 'src/products/product.routes.ts'), 'utf8')).toContain('function productsRoutesV2(');
 });
 
-test('make api says when the file of the routes is written in another way', async () => {
-  const root = projectOf('/v1/products');
+test('make api says when bootstrap/app.ts is written in another way', async () => {
+  const root = projectOf('/v2/products');
 
-  writeFileSync(join(root, 'bootstrap/routes.ts'), 'export const mine = 1;\n');
+  writeFileSync(join(root, 'bootstrap/app.ts'), 'export const mine = 1;\n');
 
-  expect(await runIn(root, ['make', 'api'])).toEqual([1, expect.stringMatching(/Not written: \/v1\/products: /)]);
+  expect(await runIn(root, ['make', 'api'])).toEqual([1, expect.stringMatching(/Not written: \/v2\/products: /)]);
   expect(existsSync(join(root, 'src/products'))).toBe(false);
+});
+
+test('make api refuses a version before the first', async () => {
+  expect(await runIn(projectOf('/v0/orders'), ['make', 'api'])).toEqual([
+    1,
+    'Not written: /v0/orders: the versions start at 1',
+  ]);
 });
 
 test('make api needs a document with a resource', async () => {

@@ -95,8 +95,11 @@ app.version(1, () => [
     .handle(async ({ body }) => created(await users.create(body))),
 ]);
 
-await run(app);
+await run(app, import.meta.dirname);
 ```
+
+This file is a whole API. In a project, each domain is a folder of `src/`, and Orbel serves the routes that it finds there:
+nothing lists them.
 
 The table `users` comes from a migration, `database/migrations/0001_create_users.sql`, that `npx orbel migrate` applies.
 The queries are those of [Kysely](https://kysely.dev), and in a project the service has a file of its own.

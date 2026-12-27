@@ -1,8 +1,10 @@
+import { resolve } from 'node:path';
+
 import { z } from 'zod';
 
 import type { Config } from '../config/index.ts';
 import type { HeaderValues } from '../headers/index.ts';
-import type { App } from '../http/index.ts';
+import { type App, serveDomains } from '../http/index.ts';
 import { testConfig } from './config.ts';
 import { renewDatabase } from './database.ts';
 
@@ -89,13 +91,18 @@ let last: App | undefined;
 /**
  * A client of an API of its own, whose tables the migrations of the project just created:
  * `const calls = await testClient(api)`. On a server, each one erases the database of the tests, and closes the API of
- * the one before.
+ * the one before. The domains are those of `src/`, in the folder where the tests run, or of another one.
  */
-export async function testClient(build: (config: Config) => App, settings: Partial<Config> = {}): Promise<Client> {
+export async function testClient(
+  build: (config: Config) => App,
+  settings: Partial<Config> = {},
+  source = resolve('src'),
+): Promise<Client> {
   const app = build(testConfig(settings));
 
   await last?.close();
   last = app;
+  await serveDomains(app, source);
   await renewDatabase(app.database.driver, app.config.databaseUrl);
   await app.database.migrate();
 

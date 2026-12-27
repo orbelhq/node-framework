@@ -99,6 +99,10 @@ interface Served {
 }
 
 function resourceAt(document: ApiDocument, { version, path, post }: Served): Resource {
+  if (version < 1) {
+    throw new TypeError('the versions start at 1');
+  }
+
   const fields = fieldsOf(bodyOf(document, post)).filter(({ name }) => name !== 'id');
 
   if (!hasField(fields)) {

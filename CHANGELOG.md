@@ -15,12 +15,20 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - The transaction of an ORM, on the connection that `app.database.connection` lends, is a savepoint of the one of Orbel. It
   was refused.
 - A request that is refused before the application, such as a wrong `Host`, has an `X-Request-Id` and a line of the log.
+- `app.versions(2)` opens the versions 1 and 2. In each one, a domain answers with its last entry, so that one that does not
+  change is written once. `app.pending` and `orbel routes` name an entry whose version is not open.
+- The role `webhooks`, `payment.webhooks.ts`, for the routes without a version, that `bootstrap/app.ts` gives to `app.routes`.
 - `found`, `sorted`, `database.page`, `database.insertedId` and `database.hold`: what a service needs beside Kysely to answer
   `404`, to sort and page a list, to read the id of a new row, and to hold a row while a rule decides.
 - `seeder.database`, for the seeds whose services take the database.
 
 ### Changed
 
+- **Breaking:** Orbel finds the domains of `src/`, and `bootstrap/routes.ts` goes. `run` and `orbel` take the folder of the
+  domains, `import.meta.dirname`, and `testClient` reads `src/`. The API does not start when a domain would answer nobody.
+  `UPGRADE.md` says how to move.
+- **Breaking:** `orbel make resource` writes no list and serves the domain from version 1 on, `orbel make api` opens the
+  version of a path such as `/v2/products`, and `orbel version new` and `version deprecate` write in `bootstrap/app.ts`.
 - **Breaking:** in a domain in layers, the folder `http/` becomes `interfaces/`, for the layer that faces the client as DDD
   names it. `orbel check` refuses a folder `http/` beside the layers: `UPGRADE.md` says how to rename it.
 - **Breaking:** the lines of the log follow the format that every Orbel version shares. They hold the route in place of the

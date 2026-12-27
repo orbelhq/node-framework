@@ -26,7 +26,7 @@ function roles(...names: readonly string[]): object {
 
 /** The layers of a rich domain that another one never imports. None knows the module that starts the domain. */
 function layers(...names: readonly string[]): object {
-  return { regex: `^(\\.\\./)+((${names.join('|')})/|([^/]+\\.)?module\\.ts$)`, message: roleMessage };
+  return { regex: `^(\\.\\./)+((${names.join('|')})/|([^/]+\\.)?(module|webhooks)\\.ts$)`, message: roleMessage };
 }
 
 const framework = { regex: '^@orbel/framework$', message: httpMessage };
@@ -58,14 +58,13 @@ const queries = {
 const sql = [queries, { ...queries, regex: '^@orbel/framework/(postgres|mysql)$' }];
 // Another domain is reached through its use cases, with the params that they take, and its model.
 const anotherDomain = '^(\\.\\./)+(src/)?(?!(domain|application|infrastructure|interfaces)/)[^./][^/]*';
-const inside = {
-  regex: `${anotherDomain}/(([^/]+\\.)?(routes|controller|response|jobs?|module)\\.ts$|(interfaces|infrastructure)/)`,
-  message: 'Another domain is reached through its service, or its model.',
-};
-const endpoints = {
-  regex: '^\\.\\./src/(?![^/]+/([^/]+\\.)?(routes|jobs|module)\\.ts$)',
-  message: 'This file lists the routes and the jobs, or the module, of each domain, and uses nothing else of it.',
-};
+const beyond = (roles: string): object => ({
+  regex: `${anotherDomain}/(([^/]+\\.)?(${roles})\\.ts$|(interfaces|infrastructure)/)`,
+  message: 'A domain is reached through its service, or its model. Orbel serves its routes and runs its jobs.',
+});
+const inside = beyond('routes|webhooks|controller|response|jobs?|module');
+// The webhooks have no version: `bootstrap/app.ts` gives them to `app.routes`.
+const besideWebhooks = beyond('routes|controller|response|jobs?|module');
 const anyDomain = { regex: '^(\\.\\./)+src/', message: 'A middleware uses HTTP and the core, and no domain.' };
 const pure = { regex: '^(?!\\./)', message: pureMessage };
 // A file in a folder of the domain also reaches the one above.
@@ -136,13 +135,13 @@ interface Refused {
 
 /** What the model of a domain, its service and the files that it adds may use. */
 function inner(domain: string, refused: Refused): readonly Linter.Config[] {
-  const others = roles('routes', 'controller', 'params', 'response', 'service');
+  const others = roles('routes', 'webhooks', 'controller', 'params', 'response', 'service');
 
   return [
     refuse(`src/${domain}/*.ts`, [...withoutHttp, ...refused.others, others], httpGlobals),
     refuse(
       filesOf('service', domain),
-      [...withoutHttp, ...refused.service, roles('routes', 'controller', 'response')],
+      [...withoutHttp, ...refused.service, roles('routes', 'webhooks', 'controller', 'response')],
       httpGlobals,
     ),
   ];
@@ -153,11 +152,19 @@ function outer(domain: string): readonly Linter.Config[] {
   const stored = [...withoutHttp, storage, ...sql, orm];
 
   return [
-    refuse(filesOf('params', domain), [...stored, roles('routes', 'controller', 'response', 'service')], httpGlobals),
-    refuse(filesOf('response', domain), [...stored, roles('routes', 'controller', 'service')], httpGlobals),
-    refuse(`src/${domain}/${jobFiles}`, [...laterWork, roles('routes', 'controller', 'response')], httpGlobals),
-    refuse(filesOf('controller', domain), [server, database, ...sql, orm, inside, roles('routes')]),
-    refuse(filesOf('routes', domain), [server, database, ...sql, orm, inside]),
+    refuse(
+      filesOf('params', domain),
+      [...stored, roles('routes', 'webhooks', 'controller', 'response', 'service')],
+      httpGlobals,
+    ),
+    refuse(filesOf('response', domain), [...stored, roles('routes', 'webhooks', 'controller', 'service')], httpGlobals),
+    refuse(
+      `src/${domain}/${jobFiles}`,
+      [...laterWork, roles('routes', 'webhooks', 'controller', 'response')],
+      httpGlobals,
+    ),
+    refuse(filesOf('controller', domain), [server, database, ...sql, orm, inside, roles('routes', 'webhooks')]),
+    refuse(filesOf('{routes,webhooks}', domain), [server, database, ...sql, orm, inside]),
   ];
 }
 
@@ -182,10 +189,10 @@ const layered = [
 ];
 
 const bootstrap = [
-  refuse('bootstrap/app.ts', [server, database, queries, orm, inside]),
+  refuse('bootstrap/*.ts', [server, database, ...sql, orm, besideWebhooks]),
+  refuse('bootstrap/app.ts', [server, database, queries, orm, besideWebhooks]),
   // A middleware holds for every domain: it knows none of them.
   refuse('bootstrap/middleware/**/*.ts', [server, storage, ...sql, orm, anyDomain]),
-  refuse('bootstrap/routes.ts', [server, database, ...sql, orm, endpoints]),
   refuse('database/seeds/*.ts', [server, orm, inside]),
 ];
 
@@ -239,7 +246,7 @@ function places(root: string, domains: readonly string[]): readonly Linter.Confi
     files,
     rules: { 'orbel/storage': ['error', { root, place: name }] },
   });
-  const entries = [filesOf('routes'), filesOf('module'), `src/*/{,infrastructure/}${jobFiles}`];
+  const entries = [filesOf('{routes,module,webhooks}'), `src/*/{,infrastructure/}${jobFiles}`];
 
   // The last one that names a file holds.
   return [

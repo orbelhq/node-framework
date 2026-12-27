@@ -200,7 +200,7 @@ test('a version is declared once, before it is deprecated', () => {
   };
 
   expect(declareAgain).toThrow('The version 1 is declared twice.');
-  expect(deprecateUnknown).toThrow('The version 2 is deprecated before it is declared.');
+  expect(deprecateUnknown).toThrow('The version 2 is not open: call app.versions(2) before.');
 });
 
 test('each request is logged in debug level, by its route and without its address', async () => {

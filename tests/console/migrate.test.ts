@@ -17,7 +17,15 @@ async function textOf(root: string, name: string, ...words: readonly string[]): 
 async function textIn(environment: string, root: string, [name, ...words]: string[]): Promise<string | undefined> {
   const build = (): App => new App(testConfig({ databaseUrl: `sqlite:${root}/database.sqlite`, environment }));
   const command = migrateCommands.find((known) => known.name === name);
-  const output = await command?.run({ root, input: process.stdin, build, options: {}, words, print: () => undefined });
+  const output = await command?.run({
+    root,
+    source: import.meta.dirname,
+    input: process.stdin,
+    build,
+    options: {},
+    words,
+    print: () => undefined,
+  });
 
   return output?.text;
 }

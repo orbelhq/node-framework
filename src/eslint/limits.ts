@@ -75,7 +75,7 @@ const skippedOptions = [
   `${nodeTest} > :not(ImportSpecifier, Literal)[local.name!=${testNames}]`,
 ];
 
-/** The refusal of `import()`: only the file of the framework that loads the seeds of a project goes without it. */
+/** The refusal of `import()`: only the file of the framework that loads those of a project goes without it. */
 export const dynamicImport = {
   selector: ':matches(ImportExpression, TSImportType)',
   message: 'Import statically, at the top of the file: the imports show what a module depends on.',

@@ -39,7 +39,7 @@ test('the process runs the jobs until a signal, lets the last one end, then clos
     await setTimeout(20);
   });
 
-  await work(app);
+  await work(app, import.meta.dirname);
   expect(messages()).toEqual(['working', 'shutting down', 'job done']);
   await expect(app.database.ping()).rejects.toThrow();
   expect(process.listenerCount('SIGTERM')).toBe(0);
@@ -57,7 +57,7 @@ test('a job that lasts longer than the time to stop is cut, with the code 1', as
     { timeouts: { ...timeouts, shutdown: 0.01 } },
   );
 
-  await work(app);
+  await work(app, import.meta.dirname);
   expect(exit.mock.calls).toEqual([[1]]);
   expect(messages().at(-1)).toBe('the job in progress is cut: it runs again at the end of its lease');
 });
@@ -67,6 +67,7 @@ test('an error that nobody caught lets the job end, then exits with the code 1',
 
   await work(
     await appWith(() => process.emit('unhandledRejection', new Error('nobody waits'), Promise.resolve() as never)),
+    import.meta.dirname,
   );
   expect(exit.mock.calls).toEqual([[1]]);
   expect(messages()).toContain('job done');
@@ -75,7 +76,7 @@ test('an error that nobody caught lets the job end, then exits with the code 1',
 test('an application without a job does not work, and is closed', async () => {
   const app = new App(testConfig());
 
-  await expect(work(app)).rejects.toThrow('No job has a handler');
+  await expect(work(app, import.meta.dirname)).rejects.toThrow('No job has a handler');
   await expect(app.database.ping()).rejects.toThrow();
   expect(process.listenerCount('SIGTERM')).toBe(0);
 });

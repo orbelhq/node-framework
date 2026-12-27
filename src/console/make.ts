@@ -7,15 +7,23 @@ import { parseDocument, type Resource, resourcesOf, type Refused } from './docum
 import { parseFields } from './fields.ts';
 import { writeSources } from './files.ts';
 import { namesOf } from './names.ts';
-import { migrationName, migrationOf, register, resourceFiles } from './resource.ts';
-import { routesFile, lastVersion, readRoutes } from './versions.ts';
+import { migrationName, migrationOf, resourceFiles } from './resource.ts';
+import { appFile, lastVersion, openVersions, readApp } from './versions.ts';
 
 /** What the project has already of a resource. */
 function presentIn(root: string, { names: { path } }: Resource): string | undefined {
   return [`src/${path}`, `tests/feature/${path}.test.ts`].find((written) => existsSync(join(root, written)));
 }
 
+/** `bootstrap/app.ts`, when it does not open the version of a resource yet. */
+function openedFor(root: string, version: number): ReadonlyMap<string, string> {
+  const source = readApp(root);
+
+  return new Map(version > lastVersion(source) ? [[appFile, openVersions(source, version)]] : []);
+}
+
 function writeResource({ root, build }: Call, resource: Resource): Change {
+  const updated = openedFor(root, resource.version);
   const present = presentIn(root, resource);
 
   if (present !== undefined) {
@@ -28,17 +36,15 @@ function writeResource({ root, build }: Call, resource: Resource): Change {
     [`${migrationsFolder}/${migration}`, migrationOf(resource, build().database.driver)],
   ]);
 
-  writeSources(root, new Map([...files, [routesFile, register(readRoutes(root), resource)]]));
+  writeSources(root, new Map([...files, ...updated]));
 
-  return { created: [...files.keys()], updated: [routesFile], next: migrateNext };
+  return { created: [...files.keys()], updated: [...updated.keys()], next: migrateNext };
 }
 
 function makeResource(call: Call): Output {
   const [model = '', ...fields] = call.words;
-  const resource = { names: namesOf(model), fields: parseFields(fields) };
-  const version = Math.max(1, lastVersion(readRoutes(call.root)));
 
-  return changed(writeResource(call, { ...resource, version }));
+  return changed(writeResource(call, { names: namesOf(model), fields: parseFields(fields), version: 1 }));
 }
 
 /** What `make api` did of a `POST`: a change, a module that was there already, or why it did nothing. */
@@ -106,7 +112,7 @@ export const makeCommands: readonly Command[] = [
   {
     name: 'make resource',
     description:
-      'Create a domain and its table, routed by the last version: make resource Product name:string price:number',
+      'Create a domain and its table, served from version 1 on: make resource Product name:string price:number',
     run: makeResource,
   },
 ];

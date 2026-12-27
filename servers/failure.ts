@@ -20,7 +20,7 @@ app.routes(() => [
   }),
 ]);
 setInterval(() => undefined, 60_000);
-await run(app);
+await run(app, 'servers/consumer');
 `;
 
 interface Line {

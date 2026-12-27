@@ -15,7 +15,10 @@ const build = (): App => new App(testConfig());
 async function run(...words: readonly string[]): Promise<readonly [code: number, said: string]> {
   const said: string[] = [];
   const say = (text: string): unknown => said.push(text);
-  const code = await runLine({ root: '.', input: process.stdin, build }, words, { print: say, printError: say });
+  const code = await runLine({ root: '.', source: import.meta.dirname, input: process.stdin, build }, words, {
+    print: say,
+    printError: say,
+  });
 
   return [code, said.join('\n')];
 }
@@ -62,7 +65,7 @@ test('a command that fails ends with the code 1, and says why to a program too',
 async function runProcessWith(word: string): Promise<number> {
   process.argv = ['node', 'orbel.ts', word];
 
-  return orbel(build);
+  return orbel(build, import.meta.dirname);
 }
 
 test('the command of a project reads the arguments of the process', async () => {

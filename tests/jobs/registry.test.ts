@@ -69,7 +69,7 @@ test('a job that no handler does stops the start', async () => {
   registry.handle([archive.handle(done)]);
   registry.queue([archive, send]);
   await expect(registry.check()).rejects.toThrow(
-    'The job orders.send has no handler: give it to app.jobs() in bootstrap/routes.ts.',
+    'The job orders.send has no handler: write it in the jobs of its domain, such as src/orders/order.jobs.ts.',
   );
   registry.handle([send.handle(done)]);
   await expect(registry.check()).resolves.toBeUndefined();
@@ -103,7 +103,7 @@ test('a job has one schedule, that is well written, and one schema', () => {
 test('a worker needs a handler', async () => {
   const registry = registryOf(await databaseWithJobs());
 
-  expect(() => registry.worker()).toThrow('No job has a handler: give those of a domain to app.jobs()');
+  expect(() => registry.worker()).toThrow('No job has a handler: write those of a domain in its order.jobs.ts');
   registry.handle([send.handle(done)]);
   await registry.queue([send]).enqueue('orders.send', { number: 1 });
   expect(await registry.worker().runDue()).toBe(1);

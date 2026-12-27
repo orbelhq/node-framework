@@ -4,12 +4,16 @@ import type { Resource } from './document.ts';
 import type { Field } from './fields.ts';
 import type { Names } from './names.ts';
 import { migrationTemplate, resourceTemplates, seedTemplate } from './templates.ts';
-import { addDomain, addVersion, domainsOf } from './versions.ts';
 
 type Words = Readonly<Record<string, string>>;
 
 function lines(fields: readonly Field[], line: (field: Field) => string): string {
   return fields.map((field) => `  ${line(field)}`).join('\n');
+}
+
+// The entry of version 1 has no suffix.
+function versionWords({ variable }: Names, version: number): Words {
+  return { version: String(version), entry: `${variable}Routes${version === 1 ? '' : `V${String(version)}`}` };
 }
 
 function wordsOf({ names, fields, version }: Resource): Words {
@@ -19,7 +23,7 @@ function wordsOf({ names, fields, version }: Resource): Words {
   return {
     ...names,
     ...tableWords(names.model, fields),
-    version: String(version),
+    ...versionWords(names, version),
     changed: changed.name,
     wrong: before.startsWith('{') ? '[]' : '{}',
     change: `${changed.name}: ${after}`,
@@ -71,21 +75,4 @@ export function seedOf(name: string): string {
   const words = name.split('_').map((word) => word.charAt(0).toUpperCase() + word.slice(1));
 
   return render(seedTemplate, { name, model: words.join('') });
-}
-
-/** The function of the routes of a resource, which a version lists. */
-function routesOf({ variable }: Names): string {
-  return `${variable}Routes`;
-}
-
-/** `bootstrap/routes.ts` with the resource in its version, which is added when the API does not have it yet. */
-export function register(source: string, { names, version }: Resource): string {
-  const routes = routesOf(names);
-  const listed =
-    domainsOf(source, version) === undefined ? addVersion(source, version, routes) : addDomain(source, version, routes);
-
-  return listed.replace(
-    /^(?:.*^import [^;]*;\n)?/ms,
-    (imports) => `${imports}import { ${routes} } from '../src/${names.path}/${names.file}.routes.ts';\n`,
-  );
 }

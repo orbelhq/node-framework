@@ -111,11 +111,12 @@ export async function runLine(project: Project, words: readonly string[], termin
 }
 
 /**
- * The command of a project: `process.exitCode = await orbel(api)` in `src/orbel.ts`. Each command prints its result, as
- * one JSON value with `--json`. The exit code is 0, 1 for a failure and 2 for a command line that says too little.
+ * The command of a project: `process.exitCode = await orbel(api, import.meta.dirname)` in `src/orbel.ts`, whose folder
+ * holds the domains. Each command prints its result, as one JSON value with `--json`. The exit code is 0, 1 for a
+ * failure and 2 for a command line that says too little.
  */
-export function orbel(build: (config: Config) => App): Promise<number> {
-  const project: Project = { root: process.cwd(), build: () => build(loadConfig()), input: process.stdin };
+export function orbel(build: (config: Config) => App, source: string): Promise<number> {
+  const project = { root: process.cwd(), source, build: () => build(loadConfig()), input: process.stdin };
 
   return runLine(project, process.argv.slice(2), terminalOfProcess);
 }

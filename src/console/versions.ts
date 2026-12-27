@@ -4,90 +4,75 @@ import { join } from 'node:path';
 import { type Call, changed, type Command, type Output, UsageError } from './command.ts';
 import { writeSources } from './files.ts';
 
-/** The list of the domains of a project, that each version serves. */
-export const routesFile = 'bootstrap/routes.ts';
+/** What the project adds to Orbel, with the last version that it opens. */
+export const appFile = 'bootstrap/app.ts';
 
-/** The code of `bootstrap/routes.ts`. Throws out of a project. */
-export function readRoutes(root: string): string {
-  const path = join(root, routesFile);
+const openedVersions = /\.versions\(\s*(\d+)\s*\)/;
+// Up to two pairs of parentheses in a call: `new App(config, [postgres()])`.
+const inCall = '(?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*';
+const newApp = new RegExp(`new App\\(${inCall}\\)`);
+// The strings come first: `'https://example.com'` holds no comment.
+const comments = /'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`|\/\/.*|\/\*[^]*?\*\//g;
+
+/** The code of `bootstrap/app.ts`. Throws out of a project. */
+export function readApp(root: string): string {
+  const path = join(root, appFile);
 
   if (!existsSync(path)) {
-    throw new Error(`There is no ${routesFile} here: run the command at the root of the project.`);
+    throw new Error(`There is no ${appFile} here: run the command at the root of the project.`);
   }
 
   return readFileSync(path, 'utf8');
 }
 
-/** The last version that `bootstrap/routes.ts` serves, 0 when it has none. */
+/** Finds in the code, never in its comments, that become spaces: each character keeps its place. */
+function find(source: string, pattern: RegExp): RegExpExecArray | null {
+  return pattern.exec(source.replace(comments, (text) => (text.startsWith('/') ? ' '.repeat(text.length) : text)));
+}
+
+/** The last version that the project opens, 1 when it says none. */
 export function lastVersion(source: string): number {
-  return Math.max(0, ...Array.from(source.matchAll(/\.version\(\s*(\d+)/g), ([, number]) => Number(number)));
+  return Number(find(source, openedVersions)?.[1] ?? 1);
 }
 
-// The list of the domains of a version: `const v1 = [usersRoutes];`, on one line or more, with its type if it has one.
-function listPattern(version: number): RegExp {
-  return new RegExp(`^(?:export )?const v${String(version)}\\b[^=]*= \\[([^\\]]*)\\];`, 'm');
+interface Place {
+  /** The call that is written again. */
+  readonly old: RegExp;
+  /** What the call follows when there is none: the first of these that the code has. */
+  readonly after: readonly RegExp[];
 }
 
-// The call that serves a version, `.version(1, ...v1)`, and the one that deprecates it, if any, whose dates are calls.
-function callPattern(version: number): RegExp {
-  const number = String(version);
-  const dates = '(?:[^()]|\\([^()]*\\))*';
+/** Writes a call at its place in the code. */
+function write(source: string, call: string, { old: pattern, after }: Place): string {
+  const old = find(source, pattern);
+  const place = old ?? after.map((one) => find(source, one)).find((found) => found !== null);
 
-  return new RegExp(`\\.version\\(\\s*${number}\\b[^()]*\\)(\\s*\\.deprecate\\(\\s*${number}\\b${dates}\\))?`);
-}
-
-function replaceCode(source: string, pattern: RegExp, replace: (...found: readonly string[]) => string): string {
-  if (!pattern.test(source)) {
-    throw new Error(
-      `${routesFile} has no such version, as const v1 = [...] and .version(1, ...v1) declare it: nothing was written.`,
-    );
+  if (place === undefined) {
+    throw new Error(`${appFile} has no new App(...): write ${call} after yours. Nothing was written.`);
   }
 
-  return source.replace(pattern, replace);
+  const end = place.index + place[0].length;
+
+  return old === null
+    ? `${source.slice(0, end)}\n    ${call}${source.slice(end)}`
+    : `${source.slice(0, old.index)}${call}${source.slice(end)}`;
 }
 
-/** What a version lists: the functions of the routes of its domains. Undefined without its list. */
-export function domainsOf(source: string, version: number): string | undefined {
-  return listPattern(version).exec(source)?.[1];
-}
-
-// A comma for the last domain of a list that has none after it. It goes on a line of its own, out of a comment.
-function separatorOf(listed: string): string {
-  const code = listed.replace(/\/\/.*|\/\*.*?\*\//g, '').trimEnd();
-
-  return code === '' || code.endsWith(',') ? '\n' : '\n, ';
-}
-
-/** Adds a domain at the end of the list of a version. */
-export function addDomain(source: string, version: number, routes: string): string {
-  const separator = separatorOf(domainsOf(source, version) ?? '');
-
-  return replaceCode(source, listPattern(version), (list) => `${list.replace(/\s*\];$/, '')}${separator}${routes}];`);
-}
-
-/** Adds a version after the last one, with these domains. */
-export function addVersion(source: string, version: number, domains: string): string {
-  const last = lastVersion(source);
-  const next = String(version);
-  const words = `/** Version ${next} of the API, served under /v${next}: the routes of each domain. */`;
-  const listed = replaceCode(
-    source,
-    listPattern(last),
-    (code) => `${code}\n\n${words}\nconst v${next} = [${domains}];`,
-  );
-
-  return replaceCode(listed, callPattern(last), (code) => `${code}\n    .version(${next}, ...v${next})`);
+/** Opens the versions up to this one, before the lines that name a version. */
+export function openVersions(source: string, last: number): string {
+  return write(source, `.versions(${String(last)})`, { old: openedVersions, after: [newApp] });
 }
 
 function newVersion({ root }: Call): Output {
-  const source = readRoutes(root);
+  const source = readApp(root);
   const last = lastVersion(source);
-  const [list, kept] = [`v${String(last + 1)}`, `v${String(last)}`];
-  const next = `In the list ${list}, replace only the routes of the domains that break clients; ${kept} keeps working.`;
+  const added = String(last + 1);
+  const entries = `usersRoutesV${added} in user.routes.ts, or ordersModuleV${added} in order.module.ts`;
+  const next = `v${added} answers as v${String(last)}. For a domain that breaks its clients, export ${entries}.`;
 
-  writeSources(root, new Map([[routesFile, addVersion(source, last + 1, domainsOf(source, last) ?? '')]]));
+  writeSources(root, new Map([[appFile, openVersions(source, last + 1)]]));
 
-  return changed({ created: [], updated: [routesFile], next });
+  return changed({ created: [], updated: [appFile], next });
 }
 
 function readDate(text: string): string {
@@ -106,34 +91,50 @@ function readDate(text: string): string {
 
 // The clients have read the first date: a version that was already deprecated keeps it.
 function sinceOf(earlier: string): string {
-  const [, date = new Date().toISOString().slice(0, 10)] = /since: new Date\('([\d-]+)'\)/.exec(earlier) ?? [];
+  const [, since] = new RegExp(`since: (new Date\\(${inCall}\\))`).exec(earlier) ?? [];
 
-  return date;
+  return since ?? `new Date('${new Date().toISOString().slice(0, 10)}')`;
 }
 
-function deprecateVersion({ root, words: [version = ''], options }: Call): Output {
+/** The code that deprecates a version, in place of the line that did. */
+function deprecated(source: string, version: string, sunset: string | undefined): string {
+  const earlier = new RegExp(`\\.deprecate\\(\\s*${version}\\b${inCall}\\)`);
+  const stop = sunset === undefined ? '' : `, sunset: new Date('${readDate(sunset)}')`;
+  const call = `.deprecate(${version}, { since: ${sinceOf(find(source, earlier)?.[0] ?? '')}${stop} })`;
+
+  return write(source, call, { old: earlier, after: [openedVersions, newApp] });
+}
+
+function readVersion(version: string, last: number): string {
   if (!/^[1-9]\d*$/.test(version)) {
     throw new UsageError('Give the version to deprecate: orbel version deprecate --sunset=2027-07-01 1');
   }
 
-  const { sunset } = options;
-  const stop = sunset === undefined ? '' : `, sunset: new Date('${readDate(sunset)}')`;
-  const written = replaceCode(readRoutes(root), callPattern(Number(version)), (code, earlier = '') => {
-    const kept = code.slice(0, code.length - earlier.length);
+  if (Number(version) > last) {
+    throw new UsageError(`The version ${version} is not open: the last one is ${String(last)}.`);
+  }
 
-    return `${kept}\n    .deprecate(${version}, { since: new Date('${sinceOf(earlier)}')${stop} })`;
-  });
+  return version;
+}
 
-  writeSources(root, new Map([[routesFile, written]]));
+function deprecateVersion({ root, words: [given = ''], options: { sunset } }: Call): Output {
+  const source = readApp(root);
+  const version = readVersion(given, lastVersion(source));
+
+  writeSources(root, new Map([[appFile, deprecated(source, version, sunset)]]));
 
   const headers = `the Deprecation header${sunset === undefined ? '' : ` and Sunset ${sunset}`}`;
 
-  return changed({ created: [], updated: [routesFile], next: `Every v${version} response now carries ${headers}.` });
+  return changed({ created: [], updated: [appFile], next: `Every v${version} response now carries ${headers}.` });
 }
 
 /** The commands that start and end a version of the API. */
 export const versionCommands: readonly Command[] = [
-  { name: 'version new', description: 'Start the next API version from the last one', run: newVersion },
+  {
+    name: 'version new',
+    description: 'Open the next API version, where each domain answers as in the last one',
+    run: newVersion,
+  },
   {
     name: 'version deprecate',
     description: 'Deprecate an API version: version deprecate --sunset=2027-07-01 1',

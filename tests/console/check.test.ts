@@ -35,7 +35,15 @@ function projectFailingOn(text: string): string {
 function check(root: string, ...words: readonly string[]): unknown {
   const print = (line: string): unknown => lines.push(line);
 
-  return checkCommands[0]?.run({ root, input: process.stdin, build: withoutApi, words, options: {}, print });
+  return checkCommands[0]?.run({
+    root,
+    source: import.meta.dirname,
+    input: process.stdin,
+    build: withoutApi,
+    words,
+    options: {},
+    print,
+  });
 }
 
 const testLine = [

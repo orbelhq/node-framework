@@ -9,6 +9,7 @@ const app = new App(testConfig());
 function run(name: string): unknown {
   const call = {
     root: '.',
+    source: import.meta.dirname,
     input: process.stdin,
     build: () => new App(app.config),
     options: {},

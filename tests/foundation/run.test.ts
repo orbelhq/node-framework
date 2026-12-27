@@ -51,7 +51,7 @@ async function started(running: Promise<void>): Promise<() => Promise<void>> {
 test('the process serves until a signal, then closes the application', async () => {
   const lines: string[] = [];
   const app = newApp(lines);
-  const stopped = await started(run(app));
+  const stopped = await started(run(app, import.meta.dirname));
 
   expect((await fetch(`${urlIn(lines)}/health`)).status).toBe(200);
   process.emit('SIGTERM');
@@ -92,7 +92,7 @@ test('an error that nobody caught lets a request in flight finish, then the proc
   const held = Promise.withResolvers<Response>();
   const app = newApp(lines).version(2, () => [route.get('/held').handle(() => held.promise)]);
   const exit = spyOn(process, 'exit').mockReturnValue(undefined as never);
-  const stopped = await started(run(app));
+  const stopped = await started(run(app, import.meta.dirname));
   const answer = fetch(`${urlIn(lines)}/v2/held`);
 
   await setTimeout(50);
@@ -121,7 +121,7 @@ test('a database that does not close its connections does not hold the process',
   const app = new App(config, [{ ...sqlite, schemes: ['stuck'], open: openStuck }]);
 
   spyOn(process, 'exit').mockImplementation(stopped.resolve as typeof process.exit);
-  await started(run(app));
+  await started(run(app, import.meta.dirname));
   process.emit('SIGTERM');
 
   expect(await stopped.promise).toBe(1);

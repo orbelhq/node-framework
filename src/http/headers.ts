@@ -38,6 +38,11 @@ export function track(method: string, readHeader: (name: string) => string | und
   });
 }
 
+/** What the lines of the log say of a request that has no message of `node:http`. */
+export function trackRequest({ method, headers }: Request): TrackedRequest {
+  return track(method, (name) => headers.get(name) ?? undefined);
+}
+
 function givesSecret({ status, headers }: Response): boolean {
   return status === 401 || headers.has('Set-Cookie');
 }

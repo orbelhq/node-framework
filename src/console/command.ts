@@ -1,6 +1,6 @@
 import type { Readable } from 'node:stream';
 
-import type { App } from '../http/index.ts';
+import { type App, serveDomains } from '../http/index.ts';
 
 /** What a command gives back: one JSON value with `--json`, and its text otherwise. */
 export interface Output {
@@ -13,7 +13,9 @@ export interface Output {
 /** The project that a command runs in. */
 export interface Project {
   readonly root: string;
-  /** Builds the API with the settings of the environment. Only the commands that need it call it. */
+  /** The folder of its domains: `src`, or the one of its JavaScript. */
+  readonly source: string;
+  /** Builds what `bootstrap/` says of the API, without its domains, with the settings of the environment. */
   readonly build: () => App;
   /** What the command reads: the standard input of the process. */
   readonly input: Readable;
@@ -45,6 +47,8 @@ async function ask(read: (app: App, call: Call) => Output | Promise<Output>, cal
   const app = call.build();
 
   try {
+    await serveDomains(app, call.source);
+
     return await read(app, call);
   } finally {
     await app.close();

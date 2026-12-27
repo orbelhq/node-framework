@@ -3,7 +3,7 @@ import { createServer, type Server, type ServerOptions } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import type { Timeouts } from '../config/index.ts';
-import { type App, logOf } from '../http/index.ts';
+import { type App, logOf, serveDomains } from '../http/index.ts';
 import { createListener, isLoopback } from './listener.ts';
 import { Stop } from './stop.ts';
 
@@ -88,12 +88,14 @@ export async function close(app: App): Promise<void> {
 }
 
 /**
- * Serves the application until the process gets a SIGINT or a SIGTERM, then lets the requests in flight finish, for up
- * to `SHUTDOWN_TIMEOUT` seconds, and closes the application, for up to 2 seconds more. An error that nobody caught is
- * logged and stops the server the same way, and the process then exits with the code 1: what the error left behind is
- * not known.
+ * Serves the application, with the domains of the folder of `src/main.ts`: `run(api(config), import.meta.dirname)`.
+ * At a SIGINT or a SIGTERM, it lets the requests in flight finish, for up to `SHUTDOWN_TIMEOUT` seconds, and closes it,
+ * for up to 2 seconds more. An error that nobody caught is logged and stops the server the same way, and the process
+ * then exits with the code 1: what the error left behind is not known.
  */
-export async function run(app: App): Promise<void> {
+export async function run(app: App, source: string): Promise<void> {
+  await serveDomains(app, source);
+
   const server = await listen(app);
   const stop = new Stop(app.logger);
   const pruning = setInterval(prune, pruneInterval, app);

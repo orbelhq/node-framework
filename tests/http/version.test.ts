@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { hasVersion, Version, versionedPath } from '../../src/http/version.ts';
+import { hasVersion, Version, versionedPath, Versions } from '../../src/http/version.ts';
 
 const request = new Request('http://localhost/v1/users');
 const exchange = { request, url: new URL(request.url), id: 'a', address: '' };
@@ -76,4 +76,24 @@ test.each(['example.com', 'https://a b', 'https://a>'])('%s is no link', (link) 
   expect(() => {
     new Version().deprecate({ since: new Date(), link });
   }).toThrow('is not a link: write it https://...');
+});
+
+test('the versions are open one after the other, and each announces its own end', async () => {
+  const versions = new Versions();
+
+  versions.openTo(2);
+  versions.deprecate(1, { since: new Date(0) });
+
+  expect(
+    await Promise.all(versions.opened.map(async ([number, version]) => [number, await announcedBy(version)])),
+  ).toEqual([
+    [1, ['@0', null]],
+    [2, [null, null]],
+  ]);
+});
+
+test.each([0, -1, 1.5, Number.NaN])('the version %p is never open', (number) => {
+  expect(() => {
+    new Versions().openTo(number);
+  }).toThrow('is not a whole number from 1');
 });

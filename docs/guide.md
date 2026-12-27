@@ -101,8 +101,42 @@ readonly show = ({ params }: Context<{ params: ById }>): Promise<Product> => thi
 | `.cache(3600)`                                             | The seconds that a client keeps the answer without asking again              |
 | `.use(middleware)`, `.mcp()`, `.summary(text)`             | A middleware, a tool for the AI agents, and the text of the OpenAPI document |
 
-`route.group('/admin').requireSession(sessions).routes((admin) => [...])` shares them. `bootstrap/routes.ts` lists the
-domains of each version, and `/v1/users` is also `/users` with `Accept-Version: 1`.
+`route.group('/admin').requireSession(sessions).routes((admin) => [...])` shares them.
+
+## The domains and the versions
+
+Each folder of `src/` is a domain, and Orbel serves it without a line that lists it. When the API starts, it opens the
+domains in the order of their names, and calls the functions that these files export, right in the folder of the domain:
+
+| File              | Exports                                                                           |
+| ----------------- | --------------------------------------------------------------------------------- |
+| `user.routes.ts`  | `usersRoutes(app)`, the routes                                                    |
+| `order.module.ts` | `ordersModule(app)`, the routes of a domain in layers, in place of the file above |
+| `user.jobs.ts`    | `usersJobs(app)`, what does the jobs. A module exports `ordersJobs(app)` itself   |
+
+`bootstrap/app.ts` holds only what the project adds, such as its middlewares:
+
+```ts
+export function api(config: Config): App {
+  return new App(config).use(throttle({ requests: 60, seconds: 60 }));
+}
+```
+
+The routes are under `/v1`, and `/v1/users` is also `/users` with `Accept-Version: 1`. To break the clients of one domain:
+
+1. `npx orbel version new` writes `.versions(2)` in `bootstrap/app.ts`: `/v2` is open, and every domain answers there as in
+   `/v1`.
+2. Export `usersRoutesV2`, or `ordersModuleV2`, beside the first one. It answers in `/v2`, and in the next versions until
+   another one does. Without a route, the domain leaves `/v2`.
+3. `npx orbel version deprecate --sunset=2027-07-01 1` tells the clients of `/v1` when it ends.
+
+An entry of a version that is not open yet is never public: `npx orbel routes` names it.
+
+The API does not start, and says why, when a domain would answer nobody or in two ways: a name such as `usersRoute` or
+`usersRoutesV1`, two functions for one version, a controller without routes, layers without a module.
+
+Routes without a version, such as those of a webhook, are in `payment.webhooks.ts`, right in the folder of the
+domain, even when it has layers. `bootstrap/app.ts` serves them: `app.routes(paymentsWebhooks)`.
 
 ## Answers
 
@@ -132,7 +166,7 @@ until the version changes.
 ## Errors
 
 Every error is a problem of RFC 9457, `application/problem+json`, whose `instance` is the id of the request in the log. A
-domain names no status: it throws, and `order.module.ts` or `bootstrap/routes.ts` says what the client gets.
+domain names no status: it throws, and `order.module.ts` or `bootstrap/app.ts` says what the client gets.
 
 ```ts
 app.problems(
@@ -510,20 +544,15 @@ await this.#database.transaction(async () => {
 });
 ```
 
-What does the job is a handler. Those of a domain are in one file, that `bootstrap/routes.ts` lists beside the routes:
+What does the job is a handler. Those of a domain are in one file, that Orbel finds beside the routes:
 
 ```ts
 // src/orders/order.jobs.ts
-export function orderJobs(app: App): JobList {
+export function ordersJobs(app: App): JobList {
   const orders = new OrderService(app.database, app.queue(receiptJob));
 
   return [receiptJob.handle(({ number }, { id }) => orders.sendReceipt(number, id))];
 }
-
-// bootstrap/routes.ts
-return createApp(config)
-  .jobs(orderJobs)
-  .version(1, ...v1);
 ```
 
 ```bash
@@ -551,8 +580,8 @@ attempt, and out of any transaction, since it opens its own. When the lease ende
 place. When the effect fails, both are undone and the attempt has failed.
 
 In a domain in layers, both files are in `infrastructure/`. The use case knows a port of `domain/`, such as `Receipts`,
-whose adapter gets the `Jobs` and enqueues; the handler calls a use case. `order.module.ts` binds them, and exports the
-function that `bootstrap/routes.ts` gives to `app.jobs`.
+whose adapter gets the `Jobs` and enqueues; the handler calls a use case. `order.module.ts` binds them, and exports
+`ordersJobs`.
 
 Three commands show the jobs, and what to do with those that failed for good:
 
@@ -647,7 +676,7 @@ import { job, ScheduledRun } from '@orbel/framework/jobs';
 export const cancelUnpaidJob = job('orders.cancel_unpaid', ScheduledRun);
 
 // src/orders/order.jobs.ts
-export function orderJobs(app: App): JobList {
+export function ordersJobs(app: App): JobList {
   const orders = new OrderService(app.database);
 
   return [
@@ -657,7 +686,7 @@ export function orderJobs(app: App): JobList {
 }
 ```
 
-`bootstrap/routes.ts` does not change, and the tables are those of the other jobs. `npx orbel jobs work` records each run,
+The tables are those of the other jobs. `npx orbel jobs work` records each run,
 once whatever the number of workers, then does it as any job: it may be tried again, and **may run twice**. Without a worker,
 nothing is recorded.
 
@@ -751,7 +780,7 @@ test('a product is created', async () => {
 });
 ```
 
-`testClient` gives each test an API of its own, without a server: a database in memory with its migrations, an empty cache
+`testClient(api)`, with the `api` of `bootstrap/app.ts`, gives each test an API of its own with the domains of `src/`, without a server: a database in memory with its migrations, an empty cache
 and empty uploads. With `DATABASE_URL` on PostgreSQL or MySQL, create once a second database, such as `shop_test` beside `shop`: each test erases its tables and applies the migrations again. A name without `_test` at its end is refused. `calls.request('OPTIONS', '/v1/products')` sends any method.
 
 ## The log
@@ -788,7 +817,7 @@ app.logger.error('the receipt was not sent', { error, order_id: order.id });
 - `LOG_LEVEL` is the lowest level written: `debug`, `info`, `warning` or `error`. `ACCESS_LOG_LEVEL=info` shows a line for
   each request when `LOG_LEVEL` is `info`.
 - Another destination takes each line, whole, in `src/main.ts`:
-  `run(api({ ...loadConfig(), writeLog: (line) => collector.push(line) }))`. It gets the lines in debug too. When it throws, the line goes to the standard error.
+  `run(api({ ...loadConfig(), writeLog: (line) => collector.push(line) }), import.meta.dirname)`. It gets the lines in debug too. When it throws, the line goes to the standard error.
 - An `X-Request-Id` that the client sends is kept when it is a UUID or 32 hexadecimal characters: another one is replaced.
 
 A service imports nothing of Orbel: it asks for what it needs, and `app.logger` fits.

@@ -31,10 +31,10 @@ const tracked = execFileSync('git', ['ls-files', '--cached', '--others', '--excl
 const paths = [...new Set([...tracked, 'src/main.ts', 'src/routing/tree.ts', 'tests/routing/tree.test.ts'])];
 const canonical = await resolve('src/routing/tree.ts');
 
-// The only file with an exception: it loads the seeds of a project, whose names it reads in a folder.
-const loader = 'src/http/seeds.ts';
+// The only file with an exception: it loads the files that Orbel finds in the folders of a project.
+const loader = 'src/http/files.ts';
 
-test('the file that loads the seeds may import dynamically, and has every other rule', async () => {
+test('the file that loads those of a project may import dynamically, and has every other rule', async () => {
   const { rules } = await resolve(loader);
   const syntax = canonical.rules['no-restricted-syntax'] as readonly unknown[];
   const strict = syntax.filter((refused) => !isDeepStrictEqual(refused, dynamicImport));

@@ -14,6 +14,41 @@ A project whose domains are flat changes nothing here. For each domain in layers
 
 The paths of the API and its answers stay the same.
 
+### The domains found by Orbel
+
+`bootstrap/routes.ts` goes: Orbel serves each folder of `src/`. The paths of the API stay the same, and the routes are now in
+the order of the names of the domains, in the OpenAPI document too.
+
+1. In `bootstrap/app.ts`, rename `createApp` to `api`. Move there the lines of `bootstrap/routes.ts` that list no domain,
+   such as `.deprecate(1, ...)`, then delete this file. With a version 2, write `.versions(2)` right after `new App(...)`.
+2. In `src/main.ts` and `src/orbel.ts`, import `api` from `../bootstrap/app.ts`, and give the folder of the domains:
+
+   ```ts
+   await run(api(loadConfig()), import.meta.dirname);
+   ```
+
+   ```ts
+   export const code = await orbel(api, import.meta.dirname);
+   ```
+
+3. In the tests, import `api` from `bootstrap/app.ts`. A test of the routes reads them from the client:
+   `(await testClient(api)).app.endpoints`.
+4. Right in the folder of each domain, `user.routes.ts` exports `usersRoutes`, or `order.module.ts` exports `ordersModule`: the
+   first word is yours, the end is `Routes` or `Module`, with `V2` after it for version 2. Its jobs end with `Jobs`. These
+   files export no other function.
+   - A domain that only version 2 listed: `booksRoutes` becomes `booksRoutesV2`, or `/v1` serves it too.
+   - A domain that version 2 did not list answers there as in version 1: export a `usersRoutesV2` that returns `[]`.
+   - A folder that no version listed, such as a domain half written, is now public: move it out of `src/`.
+   - Two functions or two folders for one domain: return one list, and put version 2 in the first folder.
+5. Routes without a version, such as a webhook, go in `payment.webhooks.ts`, that `bootstrap/app.ts` imports for
+   `app.routes(paymentsWebhooks)`.
+6. An entry takes `app` alone. In place of `ordersRoutes(app, sessions)`, the domain calls `app.sessions(Account)` with the
+   same schema, and gets the same sessions. A second version calls `app.problems` no more: the first one did.
+7. In `package.json`, the script `dev` watches the folders, to serve a domain that you add:
+   `node --watch --watch-path=src --watch-path=bootstrap --env-file-if-exists=.env src/main.ts`.
+
+The API says at the start which file or name to change.
+
 ### The log
 
 Each line has the members of the format that every Orbel version shares, and holds nothing that a client sent. Change what

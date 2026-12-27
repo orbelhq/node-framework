@@ -1,4 +1,4 @@
-import type { App } from '../http/index.ts';
+import { type App, serveDomains } from '../http/index.ts';
 import { close } from './run.ts';
 import { Stop } from './stop.ts';
 
@@ -32,13 +32,16 @@ async function workUntil(asked: Promise<void>, app: App): Promise<boolean> {
 }
 
 /**
- * Runs the background jobs, one at a time, until the process gets a SIGINT or a SIGTERM. The job in progress then has
- * `SHUTDOWN_TIMEOUT` seconds to end. One that is cut there, as an error that nobody caught, exits with the code 1.
+ * Runs the background jobs, with those of the domains of a folder, one at a time, until the process gets a SIGINT or a
+ * SIGTERM. The job in progress then has `SHUTDOWN_TIMEOUT` seconds to end. One that is cut there, as an error that
+ * nobody caught, exits with the code 1.
  */
-export async function work(app: App): Promise<void> {
+export async function work(app: App, source: string): Promise<void> {
   const stop = new Stop(app.logger);
 
   try {
+    await serveDomains(app, source);
+
     const hasEnded = await workUntil(stop.asked(), app);
 
     if (!hasEnded) {

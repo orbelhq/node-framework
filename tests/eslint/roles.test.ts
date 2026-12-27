@@ -5,11 +5,12 @@ import { Files, type Role } from '../../src/eslint/roles.ts';
 const files = new Files('/api');
 
 test.each<[string, Role]>([
-  ['bootstrap/routes.ts', 'entry'],
+  ['bootstrap/app.ts', 'entry'],
   ['bootstrap/middleware/audit.ts', 'entry'],
   ['src/users/routes.ts', 'entry'],
   ['src/users/user.routes.ts', 'entry'],
   ['src/users/user.module.ts', 'entry'],
+  ['src/users/user.webhooks.ts', 'entry'],
   ['src/users/jobs.ts', 'entry'],
   ['src/users/receipt.job.ts', 'entry'],
   ['src/orders/infrastructure/order.jobs.ts', 'entry'],

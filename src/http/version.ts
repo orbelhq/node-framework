@@ -64,35 +64,72 @@ export class Version {
     appendHeaders(setHeaders(await next(), this.#headers), this.#link);
 }
 
+function wholeFrom1(number: number): number {
+  if (!/^[1-9]\d*$/.test(String(number))) {
+    throw new TypeError(`The version ${String(number)} is not a whole number from 1.`);
+  }
+
+  return number;
+}
+
 /** The versions of an API, by their number. */
 export class Versions {
   readonly #byNumber = new Map<number, Version>();
+  /** Those that a line of the project gives routes to. */
+  readonly #named = new Set<number>();
+  #last = 1;
 
-  /** Adds a version. Refuses a number that no path can hold, or that a version has already. */
-  add(number: number): Version {
-    if (!/^[1-9]\d*$/.test(String(number))) {
-      throw new TypeError(`The version ${String(number)} is not a whole number from 1.`);
-    }
+  /** The last version that the domains answer in. */
+  get last(): number {
+    return this.#last;
+  }
 
-    if (this.#byNumber.has(number)) {
+  /** Opens the versions up to this one to the domains. */
+  openTo(last: number): void {
+    this.#last = wholeFrom1(last);
+  }
+
+  /** Names a version in a line of the project. Refuses a number that no path can hold, or that was named already. */
+  name(number: number): Version {
+    if (this.#named.has(wholeFrom1(number))) {
       throw new TypeError(`The version ${String(number)} is declared twice.`);
     }
 
-    const version = new Version();
+    this.#named.add(number);
+
+    return this.#at(number);
+  }
+
+  /** The versions that the domains answer in. */
+  get opened(): readonly (readonly [number: number, version: Version])[] {
+    return Array.from({ length: this.#last }, (_none, index) => [index + 1, this.#at(index + 1)]);
+  }
+
+  /** Refuses a line of the project for a version that is not open: the domains would be missing there. */
+  refuseClosed(): void {
+    const closed = [...this.#named].find((number) => number > this.#last);
+
+    if (closed !== undefined) {
+      const number = String(closed);
+
+      throw new TypeError(`The domains do not answer in the version ${number}: open it with app.versions(${number}).`);
+    }
+  }
+
+  /** Announces the end of a version that is open, or named. */
+  deprecate(number: number, deprecation: Deprecation): void {
+    if (wholeFrom1(number) > this.#last && !this.#named.has(number)) {
+      throw new TypeError(`The version ${String(number)} is not open: call app.versions(${String(number)}) before.`);
+    }
+
+    this.#at(number).deprecate(deprecation);
+  }
+
+  #at(number: number): Version {
+    const version = this.#byNumber.get(number) ?? new Version();
 
     this.#byNumber.set(number, version);
 
     return version;
-  }
-
-  /** Announces the end of a version that was added. */
-  deprecate(number: number, deprecation: Deprecation): void {
-    const version = this.#byNumber.get(number);
-
-    if (version === undefined) {
-      throw new TypeError(`The version ${String(number)} is deprecated before it is declared.`);
-    }
-
-    version.deprecate(deprecation);
   }
 }

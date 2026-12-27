@@ -48,8 +48,8 @@ in `src/`.
 - A vague word counts as a whole name or a word of one, wherever the name is declared: `userData`, `$data`,
   `RAW_DATA`, `#helper`, `progressBar`; not `database` nor `TEMPLATE`. Object keys and type members are not
   checked: they spell the wire contract (`data`, `meta`). `src/data/` has the name of the module in the reference schema. Destructure under a name of role: `const { data: user }`.
-- One exception, decided by the maintainer: `src/http/seeds.ts` may call `import()`, since the seeds of a project are the
-  files of a folder. `eslint.config.ts` holds it, a test pins it, and no other file gets one.
+- One exception, decided by the maintainer: `src/http/files.ts` may call `import()`, since the domains and the seeds of a
+  project are the files of its folders. `eslint.config.ts` holds it, a test pins it, and no other file gets one.
 - The tests at the root of `tests/` lint every other TypeScript file with the same rules, keep every rule of the presets
   an error, pin the limits above and the settings of `tsconfig.json`, `bunfig.toml`, `.prettierrc.json` and
   `package.json`, and show each limit refusing code. Loosening one fails `bun test`.

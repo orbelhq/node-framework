@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { App } from '../../src/http/index.ts';
 import { route, type RouteList } from '../../src/routing/index.ts';
 import { testConfig } from '../../src/testing/index.ts';
+import { entry, sourceWith } from '../http/sources.ts';
 import type { Call, Output } from '../../src/console/command.ts';
 import { frameworkVersion, inspectCommands } from '../../src/console/inspect.ts';
 
@@ -42,6 +43,7 @@ async function run(name: string, given: Partial<Call> = {}): Promise<Partial<Out
   return {
     ...(await command?.run({
       root: '.',
+      source: import.meta.dirname,
       input: process.stdin,
       build,
       options: {},
@@ -85,6 +87,16 @@ test('routes shows each route, with its input for a program', async () => {
       { method: 'POST', summary: '', input: { type: 'object' } },
     ],
   });
+});
+
+test('routes names the entries whose version is not open', async () => {
+  const source = sourceWith({
+    'users/user.routes.ts': `${entry('usersRoutes', '/users')}export const usersRoutesV2 = giving([]);`,
+  });
+  const { value, text } = await run('routes', { source, build: () => new App(testConfig()) });
+
+  expect(value).toMatchObject({ routes: [{ path: '/v1/users' }], pending: ['users.usersRoutesV2'] });
+  expect(text).toEndWith('\nNot served, as its version is not open: users.usersRoutesV2');
 });
 
 test('openapi prints the document', async () => {

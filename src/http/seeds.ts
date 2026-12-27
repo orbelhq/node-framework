@@ -1,8 +1,8 @@
-import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { join } from 'node:path';
 
 import type { Seed } from '../data/index.ts';
 import { NumberedFiles } from '../filesystem/index.ts';
+import { exportsOf } from './files.ts';
 
 /** Where a project keeps its seeds, one `.ts` file each. */
 export const seedsFolder = 'database/seeds';
@@ -14,7 +14,7 @@ function isSeed(exported: unknown): exported is Seed {
 }
 
 async function readSeed(path: string): Promise<Seed> {
-  const { default: seed } = (await import(pathToFileURL(resolve(path)).href)) as { readonly default?: unknown };
+  const { default: seed } = await exportsOf(path);
 
   if (!isSeed(seed)) {
     throw new TypeError(

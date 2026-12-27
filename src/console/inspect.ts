@@ -66,11 +66,16 @@ function rowOf(route: Described): readonly string[] {
   return columns.map((column) => String(route[column] ?? ''));
 }
 
-function showRoutes({ endpoints }: App): Output {
+function showRoutes({ endpoints, pending }: App): Output {
   const described = endpoints.map(describe);
   const head = columns.map((column) => column.toUpperCase());
 
-  return { value: { routes: described }, text: table([head, ...described.map(rowOf)]) };
+  const waiting = pending.map((entry) => `Not served, as its version is not open: ${entry}`);
+
+  return {
+    value: { routes: described, pending },
+    text: [table([head, ...described.map(rowOf)]), ...waiting].join('\n'),
+  };
 }
 
 function writeDocument({ root }: Call, file: string, text: string): Output {
