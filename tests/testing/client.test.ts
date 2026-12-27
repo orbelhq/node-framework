@@ -4,11 +4,10 @@ import { z } from 'zod';
 
 import { createConfig } from '../../src/config/index.ts';
 import { App } from '../../src/http/index.ts';
-import { Logger } from '../../src/log/index.ts';
 import { answerOf, client, testClient } from '../../src/testing/client.ts';
 
 function echo(): App {
-  const app = new App(createConfig({ logger: new Logger('error') }));
+  const app = new App(createConfig({ logLevel: 'error' }));
 
   app.use(async ({ request, url }) => {
     const { method, headers } = request;

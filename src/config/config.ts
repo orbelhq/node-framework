@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { type Level, levels, Logger } from '../log/index.ts';
+import { type Level, levels } from '../log/index.ts';
 import { check, FieldsReader, messageOf, objectSchemaOf } from '../validation/index.ts';
 import { TrustedProxies } from './proxies.ts';
 
@@ -40,9 +40,9 @@ export const databaseTimeouts: DatabaseTimeouts = { acquire: 5, query: 30 };
 
 /** The settings of an API. A test writes the ones it needs; `loadConfig` reads them from the environment. */
 export interface Config {
-  /** The title of the OpenAPI document. */
+  /** The title of the OpenAPI document, and the `service` of the log, `APP_NAME`: 100 characters at most. */
   readonly name: string;
-  /** The version of the OpenAPI document. */
+  /** The version of the OpenAPI document, and the one of the log, `APP_VERSION`: 100 characters at most. */
   readonly version: string;
   /** Where the API runs: `production` unless `APP_ENV` says otherwise. */
   readonly environment: string;
@@ -86,10 +86,12 @@ export interface Config {
   /** Lets a browser send its session in a cookie: a request that changes something then needs `X-CSRF-Token`. */
   readonly sessionCookie: boolean;
   readonly timeouts: Timeouts;
-  /** Where the API writes its log. One of the project has its own level: `LOG_LEVEL` is the one of `Logger`. */
-  readonly logger: Logger;
+  /** The lowest level of the lines of the log, `LOG_LEVEL`. */
+  readonly logLevel: Level;
   /** The level of the line that each request writes, `ACCESS_LOG_LEVEL`: `debug`, so that production has none. */
   readonly accessLevel: Level;
+  /** Receives each line of the log, whole and ended by a line feed: the standard error by default. */
+  readonly writeLog: (line: string) => unknown;
   readonly trustedProxies: TrustedProxies;
   /**
    * The variables that `loadConfig` read, without the empty ones, where a project finds its own settings, such as the
@@ -121,10 +123,16 @@ const DatabaseSeconds = z.int().min(1).max(86_400);
 /** The most that a column INTEGER holds. */
 export const largestInteger = 2_147_483_647;
 
+// Each line of the log holds them.
+const Label = z
+  .string()
+  .max(100)
+  .regex(/^\P{Cc}+$/u);
+
 const Environment = z.object({
-  APP_NAME: z.string().default('Orbel API'),
-  APP_VERSION: z.string().default('1.0.0'),
-  APP_ENV: z.string().default('production'),
+  APP_NAME: Label.default('Orbel API'),
+  APP_VERSION: Label.default('1.0.0'),
+  APP_ENV: Label.default('production'),
   APP_DEBUG: z.boolean().default(false),
   HOST: z.string().default('127.0.0.1'),
   PORT: z.int().min(0).max(65_535).default(8000),
@@ -211,6 +219,14 @@ function databaseSettings(
   };
 }
 
+function logSettings(values: Values): Pick<Config, 'logLevel' | 'accessLevel' | 'writeLog'> {
+  return {
+    logLevel: values.LOG_LEVEL,
+    accessLevel: values.ACCESS_LOG_LEVEL,
+    writeLog: (line) => process.stderr.write(line),
+  };
+}
+
 function toConfig(values: Values): Omit<Config, 'variables'> {
   return {
     name: values.APP_NAME,
@@ -227,8 +243,7 @@ function toConfig(values: Values): Omit<Config, 'variables'> {
     jobLease: values.JOB_LEASE,
     jobPollInterval: values.JOB_POLL_INTERVAL,
     sessionCookie: values.SESSION_COOKIE,
-    logger: new Logger(values.LOG_LEVEL),
-    accessLevel: values.ACCESS_LOG_LEVEL,
+    ...logSettings(values),
   };
 }
 

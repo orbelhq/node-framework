@@ -1,5 +1,3 @@
-import { withoutValues } from '../log/index.ts';
-
 const longestWait = 3_600_000;
 const longestMessage = 2000;
 
@@ -23,11 +21,32 @@ function cut(text: string, length = longestMessage): string {
   return text.replaceAll('\0', '').slice(0, length).toWellFormed();
 }
 
+type Refusal = Error & Readonly<Partial<Record<'severity' | 'code' | 'sqlState', unknown>>>;
+
+// The SQLSTATE of an error that a server sent: `pg` calls it a code, as Node.js does those of the network.
+function stateOf({ severity, code, sqlState }: Refusal): string {
+  const state = severity === undefined ? sqlState : code;
+
+  return typeof state === 'string' ? state : '';
+}
+
+// The class 42 is a query that is wrong, whose message names a table or a column. MySQL says 42000 for a syntax, and
+// quotes the query.
+function mayHoldValue(state: string): boolean {
+  return state !== '' && !/^42(?!000)/.test(state);
+}
+
+function safeMessage(error: Refusal): string {
+  const state = stateOf(error);
+
+  return mayHoldValue(state)
+    ? `The database refused the query with ${state}. Its message is left out, as it may hold a value.`
+    : error.message || error.name;
+}
+
 /** The message of what a handler threw, as a row keeps it: never the value that a database refused. */
 export function messageOfError(thrown: unknown): string {
-  const error = withoutValues(thrown);
-
-  return cut(error instanceof Error ? error.message || error.name : String(error));
+  return cut(thrown instanceof Error ? safeMessage(thrown) : String(thrown));
 }
 
 const expired = 'the job expired';

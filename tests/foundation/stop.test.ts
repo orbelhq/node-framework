@@ -1,12 +1,13 @@
 import { afterEach, expect, test } from 'bun:test';
 
 import { Stop } from '../../src/foundation/stop.ts';
-import { Logger } from '../../src/log/index.ts';
+import { createConfig } from '../../src/config/index.ts';
+import { Log } from '../../src/log/index.ts';
 
 let stop: Stop | undefined;
 
 function newStop(lines: string[]): Stop {
-  stop = new Stop(new Logger('info', (line) => lines.push(line)));
+  stop = new Stop(new Log(createConfig({ writeLog: (line) => lines.push(line) })));
 
   return stop;
 }
@@ -38,7 +39,7 @@ test.each(['uncaughtException', 'unhandledRejection'] as const)(
     await watched.asked();
     expect(watched.hasFailed).toBe(true);
     expect(lines).toHaveLength(2);
-    expect(JSON.parse(String(lines[0]))).toMatchObject({ level: 'error', error: { message: 'nobody waits' } });
+    expect(JSON.parse(String(lines[0]))).toMatchObject({ level: 'error', origin: 'unknown', error: { type: 'Error' } });
   },
 );
 

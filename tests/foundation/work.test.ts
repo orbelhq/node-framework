@@ -6,7 +6,6 @@ import type { Config } from '../../src/config/index.ts';
 import { work } from '../../src/foundation/work.ts';
 import { App } from '../../src/http/index.ts';
 import { job } from '../../src/jobs/index.ts';
-import { Logger } from '../../src/log/index.ts';
 import { testConfig } from '../../src/testing/index.ts';
 import { createJobsTables } from '../jobs/tables.ts';
 
@@ -21,8 +20,8 @@ afterEach(() => {
 
 /** An application with a job that waits, and what does it. */
 async function appWith(run: () => unknown, settings: Partial<Config> = {}): Promise<App> {
-  const logger = new Logger('info', (line) => lines.push(line));
-  const app = new App(testConfig({ logger, jobPollInterval: 10, ...settings })).jobs(() => [send.handle(run)]);
+  const log = { logLevel: 'info', writeLog: (line: string) => lines.push(line) } as const;
+  const app = new App(testConfig({ ...log, jobPollInterval: 10, ...settings })).jobs(() => [send.handle(run)]);
 
   await createJobsTables(app.database);
   await app.queue(send).enqueue('orders.send', { number: 7 });

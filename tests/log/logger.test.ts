@@ -1,97 +1,100 @@
-import { inspect } from 'node:util';
-import { expect, spyOn, test } from 'bun:test';
+import { afterEach, expect, mock, spyOn, test } from 'bun:test';
 
-import { type Level, levels, type LogFields, Logger, safeLogger } from '../../src/log/logger.ts';
+import { type Level, levels, Log, type LogSettings } from '../../src/log/logger.ts';
+import { TrackedRequest } from '../../src/log/request.ts';
+import { type Line, readLine } from './lines.ts';
 
-function logAll(level: Level): readonly string[] {
+const service = { name: 'Shop API', environment: 'production', version: '1.4.0' };
+const id = '0b8f6a52-6c1e-4f0e-9d53-3f1c2a7be904';
+
+/** The lines that a work writes. */
+function linesOf(work: (log: Log) => void, settings: Partial<LogSettings> = {}): readonly Line[] {
   const lines: string[] = [];
-  const logger = new Logger(level, (line) => lines.push(line));
+  const writeLog = (line: string): number => lines.push(line);
 
-  levels.forEach((name) => {
-    logger[name](`a ${name}`, { rank: 1 });
-  });
+  work(new Log({ ...service, logLevel: 'debug', accessLevel: 'debug', writeLog, ...settings }));
 
-  return lines.map((line) => (JSON.parse(line) as { level: string }).level);
+  return lines.map(readLine);
 }
 
-test('a logger writes its level and those above', () => {
-  expect(levels.map(logAll)).toEqual([
-    ['debug', 'info', 'warn', 'error'],
-    ['info', 'warn', 'error'],
-    ['warn', 'error'],
+function logAll(log: Log): void {
+  log.debug('a detail');
+  log.info('a fact');
+  log.warn('a warning');
+  log.error('a failure');
+}
+
+afterEach(() => {
+  mock.restore();
+});
+
+test('the log writes its level and those above', () => {
+  const written = (logLevel: Level): readonly string[] => linesOf(logAll, { logLevel }).map(({ level }) => level);
+
+  expect(levels.map(written)).toEqual([
+    ['debug', 'info', 'warning', 'error'],
+    ['info', 'warning', 'error'],
+    ['warning', 'error'],
     ['error'],
   ]);
 });
 
-test('a record is one line of JSON, with its time and its fields', () => {
-  const lines: string[] = [];
+test('a line says which API writes it, and holds the fields of the project', () => {
+  const [line] = linesOf((log) => {
+    log.info('order paid', { order_id: 42, is_first: true, coupon: null });
+  });
 
-  new Logger('info', (line) => lines.push(line)).info('order\ncreated', { order: 3 });
-
-  expect(lines).toHaveLength(1);
-  expect(lines[0]).toMatch(/^\{"time":"\d{4}-[^"]+Z","level":"info","message":"order\\ncreated","order":3\}\n$/);
+  expect(line).toMatchObject({
+    ...{ service: 'Shop API', environment: 'production', version: '1.4.0', message: 'order paid' },
+    ...{ request_id: null, origin: null, error: null },
+    fields: { order_id: 42, is_first: true, coupon: null },
+  });
 });
 
-test('an error is written with its message and its stack', () => {
-  const lines: string[] = [];
+test('an error that the project logs has no text, and its origin is unknown', () => {
+  const [line] = linesOf((log) => {
+    log.error('payment refused', { error: new TypeError('No card for ada@example.com'), provider: 'payments_api' });
+  });
 
-  new Logger('info', (line) => lines.push(line)).error('failed', { error: new TypeError('no') });
-
-  expect(JSON.parse(String(lines[0]))).toMatchObject({ error: { name: 'TypeError', message: 'no' } });
-  expect(lines[0]).toContain('logger.test.ts');
+  expect(line).toMatchObject({ origin: 'unknown', error: { type: 'TypeError' }, fields: { provider: 'payments_api' } });
+  expect(line?.error?.places[0]).toStartWith('tests/log/logger.test.ts:');
+  expect(JSON.stringify(line)).not.toContain('ada');
 });
 
-test('a logger writes on the standard error by default', () => {
+test('the lines of a request hold its id and its route, those after a wait included', async () => {
+  const lines: string[] = [];
+  const settings = { ...service, logLevel: 'info', accessLevel: 'info' } as const;
+  const log = new Log({ ...settings, writeLog: (line) => lines.push(line) });
+  const request = new TrackedRequest({ id, method: 'GET' });
+
+  request.matched('/v1/orders/{id}');
+  await log.during(request, async () => {
+    await Promise.resolve();
+    log.info('order read');
+    log.served(200);
+  });
+  log.info('serving');
+
+  expect(lines.map(readLine)).toMatchObject([
+    { message: 'order read', request_id: id, route: '/v1/orders/{id}', status: null },
+    { message: 'request served', request_id: id, route: '/v1/orders/{id}', status: 200 },
+    { message: 'serving', request_id: null, route: null },
+  ]);
+});
+
+test('a line that nothing collects goes to the standard error, and the work goes on', () => {
   const written = spyOn(process.stderr, 'write').mockReturnValue(true);
-
-  new Logger('info').info('ready');
-
-  expect(written).toHaveBeenCalledWith(expect.stringContaining('"message":"ready"'));
-  written.mockRestore();
-});
-
-type Entry = readonly [string, LogFields?];
-
-/** What the logger of a project gets of each record that `write` sends to the safe one. */
-function sentBy(write: (logger: Logger) => void): readonly Entry[] {
-  const entries: Entry[] = [];
-  const say = (...entry: Entry): void => {
-    entries.push(entry);
+  const writeLog = (): never => {
+    throw new Error('the disk is full');
   };
 
-  write(safeLogger({ debug: say, info: say, warn: say, error: say }));
+  new Log({ ...service, logLevel: 'info', accessLevel: 'info', writeLog }).info('ready');
 
-  return entries;
-}
-
-test('a logger of the project gets each record as it is', () => {
-  const error = new TypeError('no such method');
-  const entries = sentBy((logger) => {
-    levels.forEach((level) => {
-      logger[level](level);
-    });
-    logger.error('failed', { error, order: 3 });
-  });
-
-  expect(entries).toEqual([['debug'], ['info'], ['warn'], ['error'], ['failed', { error, order: 3 }]]);
-  expect(entries[4]?.[1]?.['error']).toBe(error);
+  expect(readLine(String(written.mock.calls[0]?.[0])).message).toBe('ready');
 });
 
-test('a logger of the project never gets the value that a database refused', () => {
-  const refused = Object.assign(new Error("Duplicate entry 'ada@example.com'"), { errno: 1062, sqlState: '23000' });
-  const entries = sentBy((logger) => {
-    logger.error('refused', { error: refused });
-  });
+test('the log says where an error that the core caught comes from', () => {
+  const log = new Log({ ...service, logLevel: 'info', accessLevel: 'info', writeLog: () => undefined });
 
-  expect(entries).toMatchObject([['refused', { error: { errno: 1062, sqlState: '23000' } }]]);
-  expect(inspect(entries, { depth: 9 })).not.toContain('ada@example.com');
-});
-
-test('a line never holds the value that a database refused, wherever its error is', () => {
-  const refused = Object.assign(new Error("Duplicate entry 'ada@example.com'"), { errno: 1062, sqlState: '23000' });
-  const lines: string[] = [];
-
-  new Logger('info', (line) => lines.push(line)).error('refused', { error: refused, others: [refused] });
-  expect(lines.join('').match(/"sqlState":"23000"/g)).toHaveLength(2);
-  expect(lines.join('')).not.toContain('ada@example.com');
+  expect(log.originOf({ error: new Error('no'), isCalled: true })).toBe('product');
 });

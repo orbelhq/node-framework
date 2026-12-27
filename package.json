@@ -80,6 +80,7 @@
     "@types/bun": "1.5.0",
     "@types/node": "26.6.12",
     "@types/pg": "8.23.1",
+    "ajv": "8.21.0",
     "drizzle-orm": "0.45.2",
     "eslint": "10.17.0",
     "expect": "30.5.2",

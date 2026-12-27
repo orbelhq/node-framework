@@ -10,7 +10,7 @@ import { App } from '../../src/http/index.ts';
 import { Problem } from '../../src/problem/index.ts';
 import { created, type Exchange, route, type RouteList } from '../../src/routing/index.ts';
 import { createListener, isLoopback } from '../../src/foundation/listener.ts';
-import { Logger } from '../../src/log/index.ts';
+import { readLine } from '../log/lines.ts';
 
 const waiting = Promise.withResolvers<AbortSignal>();
 const lines: string[] = [];
@@ -54,8 +54,8 @@ function noteRoutes(): RouteList {
 }
 
 function newApp(settings: Partial<Config>): App {
-  const logger = new Logger('info', (line) => lines.push(line));
-  const built = new App(createConfig({ databaseUrl: 'sqlite::memory:', logger, ...settings }));
+  const log = { logLevel: 'info', writeLog: (line: string) => lines.push(line) } as const;
+  const built = new App(createConfig({ databaseUrl: 'sqlite::memory:', ...log, ...settings }));
 
   built.version(1, noteRoutes);
 
@@ -120,7 +120,7 @@ test('a body that was not read closes the connection, one that was read keeps it
 test('a body that fails cuts the response, and the server goes on', async () => {
   await expect(fetch(urlOf('/v1/cut')).then((response) => response.text())).rejects.toThrow();
 
-  expect(JSON.parse(String(lines.at(-1)))).toMatchObject({ message: 'response cut', path: '/v1/cut' });
+  expect(readLine(lines.at(-1))).toMatchObject({ message: 'response cut', route: '/v1/cut' });
   expect((await fetch(urlOf('/health'))).status).toBe(200);
 });
 
@@ -197,15 +197,16 @@ test('an answer that comes too late is cut', async () => {
 
   await once(late, 'listening');
 
+  const id = '0b8f6a52-6c1e-4f0e-9d53-3f1c2a7be904';
   const url = urlOf('/v1/left?token=secret', late.address() as AddressInfo);
 
-  await expect(fetch(url, { headers: { 'X-Request-Id': 'late-1' } })).rejects.toThrow();
+  await expect(fetch(url, { headers: { 'X-Request-Id': id } })).rejects.toThrow();
   late.close();
-  expect(JSON.parse(String(lines.at(-1)))).toMatchObject({
+  expect(readLine(lines.at(-1))).toMatchObject({
     message: 'response cut after WRITE_TIMEOUT',
-    request_id: 'late-1',
+    request_id: id,
     method: 'GET',
-    path: '/v1/left',
+    route: '/v1/left',
   });
 });
 
@@ -240,4 +241,22 @@ test('an answer that is ready once the client has left is dropped without a word
   await dropped.promise;
   await new Promise(setImmediate);
   expect(lines).toEqual([]);
+});
+
+test('a refusal before the application has an id and a line, without its address', async () => {
+  const guarded = createServer(createListener(newApp({ hosts: ['api.example.com'], accessLevel: 'info' })));
+
+  await once(guarded.listen(0, '127.0.0.1'), 'listening');
+
+  const { port } = guarded.address() as AddressInfo;
+  const sent = sendRequest({ port, path: '/v1/notes/ada', headers: { Host: 'evil.example' } }).end();
+  const [response] = (await once(sent, 'response')) as [IncomingMessage];
+
+  await text(response);
+  guarded.close();
+
+  const line = readLine(lines.at(-1));
+
+  expect(line).toMatchObject({ message: 'request served', route: 'unmatched', status: 421 });
+  expect(line.request_id).toBe(String(response.headers['x-request-id']));
 });

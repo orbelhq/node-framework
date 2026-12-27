@@ -2,7 +2,7 @@ import { hash, randomBytes } from 'node:crypto';
 import { isIPv6 } from 'node:net';
 
 import { appendHeaders, type HeaderValues } from '../headers/index.ts';
-import { inTime, Problem } from '../problem/index.ts';
+import { BrokenRule, inTime, Problem } from '../problem/index.ts';
 import type { Exchange, Middleware, Next } from '../routing/index.ts';
 
 /** How many requests each client may send in a window of time. */
@@ -106,7 +106,7 @@ async function countOf(hit: () => number | Promise<number>): Promise<number> {
     const count = await inTime(hit, 'throttle: the counter');
 
     if (!isCount(count)) {
-      throw new TypeError(`throttle: the counter gave ${String(count)}, and not a whole number from 1.`);
+      throw new BrokenRule(`throttle: the counter gave ${String(count)}, and not a whole number from 1.`);
     }
 
     return count;

@@ -7,15 +7,17 @@ import { sql } from 'kysely';
 import { Database, type DatabaseDriver, writeMigration } from '../../src/database/index.ts';
 import { sqlite } from '../../src/database/sqlite.ts';
 import type { Attempt } from '../../src/idempotency/attempt.ts';
-import { Logger } from '../../src/log/index.ts';
+import { createConfig } from '../../src/config/index.ts';
+import { Log } from '../../src/log/index.ts';
 import type { Problem } from '../../src/problem/index.ts';
 import { IdempotencyKeys } from '../../src/idempotency/keys.ts';
 import { route } from '../../src/routing/index.ts';
 import { keysTable } from '../../src/idempotency/table.ts';
+import { readLine } from '../log/lines.ts';
 
 let database = new Database('sqlite::memory:');
 const lines: string[] = [];
-const logger = new Logger('info', (line) => lines.push(line));
+const logger = new Log(createConfig({ writeLog: (line) => lines.push(line) }));
 let keys = new IdempotencyKeys(database, 60, logger);
 
 async function createTables(created: Database): Promise<void> {
@@ -111,7 +113,7 @@ test('a key that cannot be given back is a line of the log, and hides no error o
   await expect(keys.answer(attempt('a'), () => Promise.reject(new Error('stopped')))).rejects.toThrow('stopped');
   expect(await count('idempotency_keys')).toBe(1);
   expect(lines).toHaveLength(1);
-  expect(JSON.parse(String(lines[0]))).toMatchObject({ level: 'warn', error: { message: 'full' } });
+  expect(readLine(lines[0])).toMatchObject({ level: 'warning', error: { code: 'ERR_SQLITE_ERROR' } });
 });
 
 test('the driver says how the row of another attempt is left alone', async () => {

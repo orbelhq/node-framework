@@ -1,5 +1,6 @@
 import type { Config } from '../config/index.ts';
 import type { Database } from '../database/index.ts';
+import type { Log } from '../log/index.ts';
 import { JobBoard } from './board.ts';
 import { declaredJob, type HandledJob, type Job, type JobList } from './job.ts';
 import { Jobs } from './jobs.ts';
@@ -10,7 +11,7 @@ import { checkTables } from './table.ts';
 import { type Handler, JobWorker } from './worker.ts';
 
 /** What an API says of its jobs. */
-type JobsSettings = Pick<Config, 'jobMaxAttempts' | 'jobLease' | 'jobPollInterval' | 'logger'>;
+type JobsSettings = Pick<Config, 'jobMaxAttempts' | 'jobLease' | 'jobPollInterval'> & { readonly logger: Log };
 
 /** The jobs of an application: those that its services enqueue, and the handlers that do them. */
 export class JobRegistry {

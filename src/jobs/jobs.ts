@@ -1,4 +1,5 @@
 import type { Logger } from '../log/index.ts';
+import { BrokenRule } from '../problem/index.ts';
 import type { DeclaredJob, Job, PayloadOf } from './job.ts';
 import { isKey, type JobDefaults, type JobOptions, settingsOf, timeOf } from './options.ts';
 import { payloadText } from './payload.ts';
@@ -69,7 +70,7 @@ export class Jobs<J extends Job> {
     const declared = this.#context.declared.get(name);
 
     if (declared === undefined) {
-      throw new TypeError(`The job ${JSON.stringify(name)} is unknown to this service: give it to app.queue().`);
+      throw new BrokenRule(`The job ${JSON.stringify(name)} is unknown to this service: give it to app.queue().`);
     }
 
     return declared;

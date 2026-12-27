@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
-import type { Config } from '../config/index.ts';
 import { type HeaderValues, setHeaders } from '../headers/index.ts';
+import { TrackedRequest } from '../log/index.ts';
 import type { Exchange } from '../routing/index.ts';
 import { hasSessionCookie } from '../session/index.ts';
 import { hasVersion } from './version.ts';
@@ -12,9 +12,12 @@ const defaults = {
   'Referrer-Policy': 'no-referrer',
 };
 
-/** The id of a request: the `X-Request-Id` of the client when it is safe in a log and a header, or a new one. */
+// Nothing else passes: neither a phone number, nor a name, nor a line feed that would forge a line of the log.
+const idShape = /^([\dA-F]{32}|[\dA-F]{8}(-[\dA-F]{4}){3}-[\dA-F]{12})$/i;
+
+/** The id of a request: the `X-Request-Id` of the client, a UUID or 32 hexadecimal characters, or a new one. */
 export function requestId(given = ''): string {
-  return /^[\w.-]{1,64}$/.test(given) ? given : randomUUID();
+  return idShape.test(given) ? given : randomUUID();
 }
 
 // A version, a trace of 16 bytes, a parent of 8 and the flags. The version is not `ff`, no id is all zeros, and only a
@@ -22,37 +25,17 @@ export function requestId(given = ''): string {
 const traceShape = /^(?!ff|00-.{53})[\da-f]{2}-(?!0{32})(?<trace>[\da-f]{32})-(?!0{16})[\da-f]{16}-[\da-f]{2}(-|$)/;
 
 /** The id of the trace that a request belongs to, which a valid `traceparent` names (W3C Trace Context). */
-export function traceId(headers: Headers): string | undefined {
-  return traceShape.exec(headers.get('traceparent') ?? '')?.groups?.['trace'];
+export function traceId(traceparent = ''): string | undefined {
+  return traceShape.exec(traceparent)?.groups?.['trace'];
 }
 
-/** A request, with what its headers say of it, sent by this IP address. */
-export function receive(request: Request, address: string): Exchange {
-  const { url, headers } = request;
-
-  return {
-    request,
-    url: new URL(url),
-    id: requestId(headers.get('X-Request-Id') ?? ''),
-    address,
-    trace: traceId(headers),
-  };
-}
-
-/** What every line of the log of a request carries. */
-export function logIds({ id, trace }: Exchange): Readonly<Record<string, string>> {
-  return { request_id: id, ...(trace !== undefined && { trace_id: trace }) };
-}
-
-/** Writes the line that each request which reaches the application has in the log. */
-export function logAnswer(
-  { logger, accessLevel }: Config,
-  exchange: Exchange,
-  answer: { readonly status: number; readonly milliseconds: number },
-): void {
-  const { request, url } = exchange;
-
-  logger[accessLevel]('request', { method: request.method, path: url.pathname, ...answer, ...logIds(exchange) });
+/** What the lines of the log say of a request, from its method and its headers. */
+export function track(method: string, readHeader: (name: string) => string | undefined): TrackedRequest {
+  return new TrackedRequest({
+    id: requestId(readHeader('x-request-id')),
+    trace: traceId(readHeader('traceparent')),
+    method,
+  });
 }
 
 function givesSecret({ status, headers }: Response): boolean {

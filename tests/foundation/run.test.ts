@@ -8,7 +8,7 @@ import { App } from '../../src/http/index.ts';
 import { route, type RouteList } from '../../src/routing/index.ts';
 import { testConfig } from '../../src/testing/index.ts';
 import { listen, prune, run, shutdown } from '../../src/foundation/run.ts';
-import { Logger } from '../../src/log/index.ts';
+import { readLine } from '../log/lines.ts';
 
 const { driver: sqlite } = new Database('sqlite::memory:');
 const cut = Promise.withResolvers<unknown>();
@@ -26,17 +26,17 @@ function waitingRoutes(): RouteList {
 }
 
 function newApp(lines: string[], settings: Partial<Config> = {}): App {
-  const logger = new Logger('info', (line) => lines.push(line));
-  const app = new App(createConfig({ port: 0, databaseUrl: 'sqlite::memory:', logger, ...settings }));
+  const log = { logLevel: 'info', writeLog: (line: string) => lines.push(line) } as const;
+  const app = new App(createConfig({ port: 0, databaseUrl: 'sqlite::memory:', ...log, ...settings }));
 
   app.version(1, waitingRoutes);
 
   return app;
 }
 
-// The application writes the URL it listens on in the first line of its log.
+// The first line of the log says the port.
 function urlIn(lines: readonly string[]): string {
-  return (JSON.parse(String(lines[0])) as { url: string }).url;
+  return `http://127.0.0.1:${String(readLine(lines[0]).fields?.['port'])}`;
 }
 
 async function started(running: Promise<void>): Promise<() => Promise<void>> {
@@ -100,7 +100,7 @@ test('an error that nobody caught lets a request in flight finish, then the proc
   await stopped();
 
   expect([await (await answer).text(), exit.mock.calls]).toEqual(['done', [[1]]]);
-  expect(JSON.parse(String(lines[1]))).toMatchObject({ level: 'error', error: { message: 'nobody waits' } });
+  expect(readLine(lines[1])).toMatchObject({ level: 'error', error: { type: 'Error' } });
 });
 
 /** A database that answers, and never closes. */
@@ -115,8 +115,8 @@ function openStuck(): Connection {
 test('a database that does not close its connections does not hold the process', async () => {
   const stopped = Promise.withResolvers<unknown>();
   const lines: string[] = [];
-  const logger = new Logger('info', (line) => lines.push(line));
-  const config = createConfig({ port: 0, databaseUrl: 'stuck:', logger });
+  const log = { logLevel: 'info', writeLog: (line: string) => lines.push(line) } as const;
+  const config = createConfig({ port: 0, databaseUrl: 'stuck:', ...log });
   const app = new App(config, [{ ...sqlite, schemes: ['stuck'], open: openStuck }]);
 
   spyOn(process, 'exit').mockImplementation(stopped.resolve as typeof process.exit);
@@ -144,14 +144,13 @@ test('debug on every network is a warning', async () => {
 
   await shutdown(await listen(newApp(lines, { host: '0.0.0.0', debug: true })), 10_000);
 
-  expect(urlIn(lines)).toStartWith('http://0.0.0.0:');
   expect(lines[1]).toContain('APP_DEBUG');
 });
 
 test('the cache loses what is over, and one that fails is a warning', async () => {
   const warned = Promise.withResolvers<string>();
-  const logger = new Logger('info', warned.resolve);
-  const app = new App(testConfig({ cachePath: import.meta.path, logger }));
+  const log = { logLevel: 'info', writeLog: warned.resolve } as const;
+  const app = new App(testConfig({ cachePath: import.meta.path, ...log }));
 
   prune(app);
   expect(await warned.promise).toContain('what has expired cannot be removed');

@@ -5,14 +5,13 @@ import { createConfig } from '../../src/config/index.ts';
 import { PreconditionFailed, PreconditionRequired } from '../../src/problem/index.ts';
 import { type Context, type Precondition, route, type RouteList, versioned } from '../../src/routing/index.ts';
 import { App } from '../../src/http/app.ts';
-import { Logger } from '../../src/log/index.ts';
 
 const User = z.object({ id: z.int(), name: z.string() });
 
 function newApp(): App {
-  const logger = new Logger('error', () => undefined);
+  const log = { logLevel: 'error', writeLog: () => undefined } as const;
 
-  return new App(createConfig({ databaseUrl: 'sqlite::memory:', logger })).version(4, seats);
+  return new App(createConfig({ databaseUrl: 'sqlite::memory:', ...log })).version(4, seats);
 }
 
 function send(app: App, path: string, init: RequestInit = {}): Promise<Response> {

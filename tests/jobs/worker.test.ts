@@ -8,7 +8,9 @@ import { JobQueue, type NewJob } from '../../src/jobs/queue.ts';
 import { JobRuns } from '../../src/jobs/runs.ts';
 import { jobsTables } from '../../src/jobs/table.ts';
 import { JobWorker } from '../../src/jobs/worker.ts';
-import { Logger } from '../../src/log/index.ts';
+import { createConfig } from '../../src/config/index.ts';
+import { Log } from '../../src/log/index.ts';
+import { messagesOf, readLine } from '../log/lines.ts';
 import { FaultyDatabase, outage } from './faulty.ts';
 
 const Order = z.object({ number: z.int(), copies: z.int().default(1) });
@@ -24,8 +26,10 @@ beforeEach(async () => {
   seen.length = 0;
 });
 
+const outageMessage = 'the database does not answer the worker';
+
 function workerOf(run: HandledJob['run']): JobWorker {
-  const logger = new Logger('info', (line) => lines.push(line));
+  const logger = new Log(createConfig({ writeLog: (line) => lines.push(line) }));
   const handlers = new Map([[send.name, { job: declaredJob(send), run }]]);
 
   return new JobWorker({ database: faulty.database, handlers, schedules: [], pollInterval: 10, logger });
@@ -64,10 +68,6 @@ async function passTime(): Promise<void> {
   await sql`UPDATE orbel_jobs SET available_at = 0 WHERE available_at IS NOT NULL`.execute(faulty.database.queries);
 }
 
-function logged(): readonly unknown[] {
-  return lines.map((line) => JSON.parse(line) as unknown);
-}
-
 /** Has a worker run until a condition holds, then stops it. */
 async function runUntil(worker: JobWorker, isOver: () => boolean): Promise<void> {
   const stopping = new AbortController();
@@ -91,7 +91,9 @@ test('a job gets its payload, its id and its attempt, then its row is gone', asy
   ]);
   expect([await rows(), await rows('orbel_job_workers')]).toEqual([[], []]);
   expect(lines[0]).toMatch(/"milliseconds":\d+/);
-  expect(logged()).toMatchObject([{ level: 'info', message: 'job done', job: 'orders.send', id, attempt: 1 }]);
+  expect(lines.map(readLine)).toMatchObject([
+    { level: 'info', message: 'job done', fields: { job: 'orders.send', job_id: id, attempt: 1 } },
+  ]);
 });
 
 test('a job that fails waits, and its next attempt says its number', async () => {
@@ -105,7 +107,9 @@ test('a job that fails waits, and its next attempt says its number', async () =>
 
   expect(row).toMatchObject({ state: 'queued', attempts: 1, lease_id: null, last_error: 'no paper' });
   expect(Number(row['available_at']) - now).toBeGreaterThanOrEqual(30_000);
-  expect(logged()).toMatchObject([{ level: 'warn', message: 'job failed, and will run again', id, attempt: 1 }]);
+  expect(lines.map(readLine)).toMatchObject([
+    { level: 'warning', message: 'job failed, and will run again', fields: { job_id: id, attempt: 1 } },
+  ]);
 
   await passTime();
   await workerOf((_payload, running) => seen.push([running.id, running.attempt])).runDue();
@@ -117,7 +121,9 @@ test('a job without an attempt left has failed, and stays there', async () => {
   await expect(workerOf(fail).runDue()).rejects.toThrow('no paper');
   expect(await workerOf(note).runDue()).toBe(0);
   expect(await rows()).toMatchObject([{ state: 'failed', available_at: null, last_error: 'no paper' }]);
-  expect(logged()).toMatchObject([{ level: 'error', message: 'job failed for good', reason: 'no paper' }]);
+  expect(lines.map(readLine)).toMatchObject([
+    { level: 'error', message: 'job failed for good', origin: 'product', error: { type: 'Error' } },
+  ]);
 });
 
 test.each([
@@ -144,7 +150,7 @@ test.each([{ maxAttempts: 1 }, { maxAttempts: 10 }, { at: 1, expiresAt: 2 }])(
     await add({ name: 'orders.other', priority: 'high', ...options });
     expect(await workerOf(note).runDue()).toBe(1);
     expect(await rows()).toMatchObject([...before, { state: 'queued', attempts: 0, last_error: null }]);
-    expect(logged()).toMatchObject([{ message: 'job done', job: 'orders.send' }]);
+    expect(lines.map(readLine)).toMatchObject([{ message: 'job done', fields: { job: 'orders.send' } }]);
   },
 );
 
@@ -186,8 +192,8 @@ test('a job whose lease ended runs again, until its last attempt', async () => {
   );
   expect(await workerOf(note).runDue()).toBe(0);
   expect(await rows()).toMatchObject([{ state: 'failed', attempts: 2, last_error: 'the lease ended', lease_id: null }]);
-  expect(logged().at(-1)).toMatchObject({ level: 'error', reason: 'the lease ended', attempt: 2 });
-  expect(logged()[0]).toMatchObject({ id });
+  expect(readLine(lines.at(-1))).toMatchObject({ level: 'error', fields: { reason: 'the lease ended', attempt: 2 } });
+  expect(readLine(lines[0])).toMatchObject({ fields: { job_id: id } });
 });
 
 test('a job that expired does not run', async () => {
@@ -216,7 +222,9 @@ test('a worker whose lease ended leaves the job to the other one, and says it', 
     await sql`UPDATE orbel_jobs SET lease_id = 'other'`.execute(faulty.database.queries);
   }).runDue();
   expect(await rows()).toMatchObject([{ state: 'running', lease_id: 'other' }]);
-  expect(logged()).toMatchObject([{ level: 'warn', message: 'the lease of a job ended before its work' }]);
+  expect(lines.map(readLine)).toMatchObject([
+    { level: 'warning', message: 'the lease of a job ended before its work' },
+  ]);
 });
 
 test('a worker waits for the jobs, gives its sign, and stops when it is asked', async () => {
@@ -255,12 +263,7 @@ test('a database that does not answer is asked again, and the job runs once', as
     { query: 'update "orbel_jobs"', error: outage('busy') },
   );
   await runUntil(workerOf(note), () => lines.some((line) => line.includes('job done')));
-  expect(seen).toHaveLength(1);
-  expect(logged()).toMatchObject([
-    { level: 'warn', message: 'the database does not answer the worker' },
-    { level: 'warn', message: 'the database does not answer the worker' },
-    { message: 'job done' },
-  ]);
+  expect([seen.length, ...messagesOf(lines)]).toEqual([1, outageMessage, outageMessage, 'job done']);
 });
 
 test('after the work, only its end is written again', async () => {

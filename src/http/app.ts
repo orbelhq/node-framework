@@ -6,38 +6,41 @@ import { Database, type DatabaseDriver } from '../database/index.ts';
 import { Uploads } from '../filesystem/index.ts';
 import { IdempotencyKeys } from '../idempotency/index.ts';
 import { type Job, type JobBoard, type JobList, JobRegistry, type Jobs, type JobWorker } from '../jobs/index.ts';
-import { safeLogger } from '../log/index.ts';
-import { type McpServer, RouteTools } from '../mcp/index.ts';
-import {
-  type Exchange,
-  flatten,
-  type Middleware,
-  openApiDocument,
-  type Route,
-  type RouteList,
-} from '../routing/index.ts';
+import { Log, type Logger, type TrackedRequest } from '../log/index.ts';
+import { flatten, type Middleware, openApiDocument, type Route, type RouteList } from '../routing/index.ts';
 import type { Sessions } from '../session/index.ts';
 import { type Seed, Seeder, Storage } from '../data/index.ts';
 import type { JsonSchema } from '../validation/index.ts';
-import { chain, Link } from './chain.ts';
-import { compress } from './compress.ts';
-import { Dispatcher } from './dispatcher.ts';
-import { type EntryPoint, entryPointsOf } from './entry.ts';
-import { answerError, logAccess, outageProblem } from './failure.ts';
-import { addDefaultHeaders, logAnswer, receive } from './headers.ts';
-import { answerMcp, mcpServer } from './mcp.ts';
-import { isRead } from './probes.ts';
+import { entryPointsOf } from './entry.ts';
+import { Failures, logAccess } from './failure.ts';
+import { Gate } from './gate.ts';
+import { track } from './headers.ts';
 import { type ProblemRule, Problems } from './problems.ts';
-import { type RoutedExchange, RouteRunner } from './runner.ts';
 import { readSeeds, seedsFolder } from './seeds.ts';
 import { SessionOpener } from './sessions.ts';
-import { barePath, type Deprecation, Versions } from './version.ts';
+import { type Deprecation, Versions } from './version.ts';
 
 /** Gives the routes of a module, for the versions that list it: `export function usersRoutes(app: App): RouteList`. */
 export type Routes = (app: App) => RouteList;
 
 /** Gives the handlers and the schedules of a domain, for `app.jobs`: `export function orderJobs(app: App): JobList`. */
 export type JobHandlers = (app: App) => JobList;
+
+function openDatabase(config: Config, drivers: readonly DatabaseDriver[], logger: Log): Database {
+  return new Database(config.databaseUrl, drivers, {
+    maxConnections: config.databaseMaxConnections,
+    timeouts: config.databaseTimeouts,
+    readUrl: config.databaseReadUrl,
+    onAccess: logAccess.bind(undefined, logger),
+  });
+}
+
+function trackRequest({ method, headers }: Request): TrackedRequest {
+  return track(method, (name) => headers.get(name) ?? undefined);
+}
+
+/** The whole log of an API, for its server: a project has `app.logger`. */
+export let logOf: (app: App) => Log;
 
 /** An API: its settings, its tables, its cache, its uploads and its routes. Everything hangs off it. */
 export class App {
@@ -49,10 +52,10 @@ export class App {
   readonly cache: Cache;
   /** The files that the clients sent: `app.uploads.store(body.photo, 'avatars')`. */
   readonly uploads: Uploads;
+  readonly #log: Log;
   readonly #routes: Route[] = [];
-  readonly #entryPoints: ReadonlyMap<string, EntryPoint>;
-  readonly #dispatcher: Dispatcher;
-  readonly #middlewares: Middleware[] = [];
+  readonly #gate: Gate;
+  readonly #failures: Failures;
   readonly #versions = new Versions();
   readonly #problems = new Problems();
   readonly #seeds: Seed[] = [];
@@ -60,31 +63,29 @@ export class App {
   readonly #keys: IdempotencyKeys;
   readonly #jobs: JobRegistry;
   readonly #sessions: SessionOpener;
-  readonly #tools = new RouteTools((exchange) => this.#core.answer(exchange));
-  // What answers inside every middleware.
-  readonly #core = this.#link((exchange) => this.#dispatch(exchange));
-  readonly #receiver = this.#link((exchange) => this.#answer(exchange));
-  readonly #mcpServer: McpServer<Exchange>;
-  #entry = this.#core;
+
+  static {
+    logOf = (app) => app.#log;
+  }
 
   /** Builds an API with its settings, and the drivers of the databases it uses besides SQLite. */
   constructor(config: Config, drivers: readonly DatabaseDriver[] = []) {
-    this.config = { ...config, logger: safeLogger(config.logger) };
-    this.database = new Database(config.databaseUrl, drivers, {
-      maxConnections: config.databaseMaxConnections,
-      timeouts: config.databaseTimeouts,
-      readUrl: config.databaseReadUrl,
-      onAccess: logAccess.bind(undefined, this.config.logger),
-    });
+    const logger = new Log(config);
+
+    this.config = config;
+    this.#log = logger;
+    this.database = openDatabase(config, drivers, logger);
     this.storage = new Storage(this.database);
-    this.#keys = new IdempotencyKeys(this.database, config.idempotencyLifetime, this.config.logger);
-    this.#jobs = new JobRegistry(this.database, this.config);
+    this.#keys = new IdempotencyKeys(this.database, config.idempotencyLifetime, logger);
+    this.#jobs = new JobRegistry(this.database, { ...config, logger });
     this.cache = new Cache(config.cachePath);
     this.#sessions = new SessionOpener(config, this.cache);
     this.uploads = new Uploads(config.uploadPath);
-    this.#mcpServer = mcpServer(this.config, this.#tools);
-    this.#entryPoints = entryPointsOf(this);
-    this.#dispatcher = new Dispatcher(this.#entryPoints);
+    this.#failures = new Failures({ config, logger, database: this.database, problems: this.#problems });
+    this.#gate = new Gate({
+      ...{ config, logger, keys: this.#keys, failures: this.#failures },
+      entryPoints: entryPointsOf(this, this.#failures),
+    });
   }
 
   /**
@@ -106,6 +107,11 @@ export class App {
     return this;
   }
 
+  /** The log: `app.logger.warn('the payment provider is slow', { provider: 'payments_api' })`. */
+  get logger(): Logger {
+    return this.#log;
+  }
+
   /** Every route, in the order of declaration. */
   get endpoints(): readonly Route[] {
     return this.#routes;
@@ -113,8 +119,7 @@ export class App {
 
   /** Runs the middlewares around every route, the first one outermost. */
   use(...middlewares: readonly Middleware[]): this {
-    this.#middlewares.push(...middlewares);
-    this.#entry = chain(this.#middlewares, this.#core);
+    this.#gate.use(middlewares);
 
     return this;
   }
@@ -211,18 +216,8 @@ export class App {
   }
 
   #add(route: Route): void {
-    const runner = new RouteRunner(route, this.#dispatcher.findRead.bind(this.#dispatcher), this.#keys);
-    const link = this.#link<RoutedExchange>((exchange) => runner.run(exchange));
-
-    this.#dispatcher.add(route, chain(route.contract.use ?? [], link));
+    this.#gate.add(route);
     this.#routes.push(route);
-    this.#tools.add(route);
-  }
-
-  #link<E extends Exchange>(run: (exchange: E) => Response | Promise<Response>): Link<E> {
-    return new Link(run, (exchange, error) =>
-      answerError(this.config, exchange, outageProblem(this.database, this.#problems.of(error))),
-    );
   }
 
   /** The OpenAPI 3.1 document of the routes. */
@@ -234,35 +229,12 @@ export class App {
    * Answers a request, sent by the IP address `peer`. It never rejects: an error is a response too. A server other than
    * the one of `run` gives no more bytes of a body than its `Content-Length` says.
    */
-  async fetch(request: Request, peer = '127.0.0.1'): Promise<Response> {
-    const started = performance.now();
-    const exchange = this.#dispatcher.limit(
-      receive(request, this.config.trustedProxies.clientAddress(peer, request.headers.get('X-Forwarded-For'))),
-    );
-    const response = await compress(request, await this.#receiver.answer(exchange));
+  fetch(request: Request, peer = '127.0.0.1', tracked = trackRequest(request)): Promise<Response> {
+    const { id, trace } = tracked;
+    const address = this.config.trustedProxies.clientAddress(peer, request.headers.get('X-Forwarded-For'));
+    const exchange = { request, url: new URL(request.url), id, address, ...(trace !== null && { trace }) };
 
-    addDefaultHeaders(exchange, response);
-    logAnswer(this.config, exchange, {
-      status: response.status,
-      milliseconds: Math.round(performance.now() - started),
-    });
-
-    return request.method === 'HEAD' ? new Response(null, response) : response;
-  }
-
-  // The entry points of the framework answer before the middlewares: a load balancer is never throttled.
-  #answer(exchange: Exchange): Response | Promise<Response> {
-    const { request, url } = exchange;
-    const read = isRead(request) ? this.#entryPoints.get(barePath(url)) : undefined;
-
-    return read === undefined ? this.#entry.answer(exchange) : read(exchange);
-  }
-
-  // The middlewares of the application ran around the message: a call of a tool then goes straight to its route.
-  #dispatch(exchange: Exchange): Response | Promise<Response> {
-    const isMessage = barePath(exchange.url) === '/mcp' && this.#tools.isOpen;
-
-    return isMessage ? answerMcp(this.#mcpServer, exchange) : this.#dispatcher.answer(exchange);
+    return this.#log.during(tracked, () => this.#gate.answer(exchange, tracked));
   }
 
   /**
@@ -274,7 +246,7 @@ export class App {
     await this.#keys.check(this.#routes);
     await this.#jobs.check();
     await this.database.checkTables();
-    await Promise.all(this.#checks.map((check) => check()));
+    await Promise.all(this.#checks.map((check) => this.#failures.run(check)));
   }
 
   /**

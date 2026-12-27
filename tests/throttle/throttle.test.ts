@@ -146,7 +146,7 @@ const soon = { 'Retry-After': '1' };
 test.each([Number.NaN, undefined, null, -1, 0, 0.5, Infinity, '3', 2 ** 53])(
   'a count of %p is refused',
   async (count) => {
-    const cause = `TypeError: throttle: the counter gave ${String(count)}, and not a whole number from 1.`;
+    const cause = `BrokenRule: throttle: the counter gave ${String(count)}, and not a whole number from 1.`;
 
     expect(await answerWith(() => count as number)).toEqual([503, soon, cause]);
   },
@@ -174,7 +174,7 @@ test('a counter that does not answer refuses the request after 5 seconds, and wh
   expect(jest.getTimerCount()).toBe(1);
   jest.advanceTimersByTime(1);
   counting.reject(new Error('too late'));
-  expect(await answering).toEqual([503, soon, 'Error: throttle: the counter did not answer in time.']);
+  expect(await answering).toEqual([503, soon, 'TimeoutError: throttle: the counter did not answer in time.']);
 });
 
 test('a counter that answers leaves no timer behind, nor does one that fails', async () => {

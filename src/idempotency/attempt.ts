@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 
-import { Problem } from '../problem/index.ts';
+import { BrokenRule, Problem } from '../problem/index.ts';
 import { accountNeeded, type AnyContext, type Route } from '../routing/index.ts';
 
 /** A request with its `Idempotency-Key`. */
@@ -52,7 +52,7 @@ function clientOf({ request, session }: AnyContext): string {
   const { account } = session as { readonly account?: unknown };
 
   if (typeof account !== 'string') {
-    throw new TypeError(accountNeeded);
+    throw new BrokenRule(accountNeeded);
   }
 
   return `account ${account}`;

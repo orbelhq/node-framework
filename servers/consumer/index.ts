@@ -47,7 +47,7 @@ function hasMappedStack({ stack }: Error): boolean {
   return /node_modules\/@orbel\/framework\/src\/database\/\w+\.ts:\d+/.test(String(stack));
 }
 
-const app = new App(testConfig({ logger: console }), [postgres, mysql]).version(1, payRoutes);
+const app = new App(testConfig(), [postgres, mysql]).version(1, payRoutes);
 const calls = client(app);
 const receiptJob = job('payments.send_receipt', Payment);
 const jobs = app.jobs(() => [receiptJob.handle(({ amount }) => amount)]).queue(receiptJob);

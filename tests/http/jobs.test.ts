@@ -4,10 +4,10 @@ import { z } from 'zod';
 
 import { App } from '../../src/http/app.ts';
 import { job, type JobList, type Jobs } from '../../src/jobs/index.ts';
-import { Logger } from '../../src/log/index.ts';
 import { route, type RouteList } from '../../src/routing/index.ts';
 import { client, testConfig } from '../../src/testing/index.ts';
 import { createJobsTables } from '../jobs/tables.ts';
+import { readLine } from '../log/lines.ts';
 
 const Order = z.object({ id: z.int(), email: z.string() });
 const Receipt = z.object({ email: z.email() });
@@ -63,7 +63,7 @@ async function createTables({ database }: App): Promise<void> {
 }
 
 async function newApp(lines: string[] = []): Promise<App> {
-  const app = new App(testConfig({ logger: new Logger('debug', (line) => lines.push(line)) }));
+  const app = new App(testConfig({ logLevel: 'debug', writeLog: (line) => lines.push(line) }));
   const jobs = app.queue(receipt);
 
   await createTables(app);
@@ -108,7 +108,7 @@ test('a wrong payload stores neither the row nor the job, and the log never hold
 
   expect((await client(app).post('/orders', { email: 'secret' })).status).toBe(500);
   expect(await countsOf(app)).toEqual([0, 0]);
-  expect(lines.join('')).toContain('The payload of orders.send_receipt does not follow its schema');
+  expect(readLine(lines[0])).toMatchObject({ origin: 'product', error: { type: 'BrokenRule' } });
   expect(lines.join('')).not.toContain('secret');
 });
 

@@ -1,5 +1,6 @@
+import { loggedRoute, type TrackedRequest } from '../log/index.ts';
 import { Problem } from '../problem/index.ts';
-import { bodyOf, type Exchange, type Match, readParams, type Route, RouteTree } from '../routing/index.ts';
+import { bodyOf, type Exchange, type Match, publicPath, readParams, type Route, RouteTree } from '../routing/index.ts';
 import type { Link } from './chain.ts';
 import { largestJson, limitBody } from './body.ts';
 import { largestForm } from './form.ts';
@@ -10,11 +11,17 @@ import { barePath, versionedPath } from './version.ts';
 /** A route, with its middlewares around it. */
 interface Endpoint {
   readonly route: Route;
+  /** Its path, as the log writes it. */
+  readonly logged: string;
   /** The media type of its body. */
   readonly accepts: string | undefined;
   /** The most bytes of its body, whether its contract reads it or its handler does. */
   readonly largest: number;
   readonly link: Link<RoutedExchange>;
+}
+
+function largestOf({ method }: Request, endpoints: Match<Endpoint>['endpoints'] | undefined): number {
+  return endpoints?.get(method)?.target.largest ?? largestJson;
 }
 
 /** Finds the route of each request, and answers a path or a method that no route has. */
@@ -32,23 +39,30 @@ export class Dispatcher {
     const accepts = bodyOf(route)?.type;
     const largest = route.contract.maxBody ?? (accepts === 'multipart/form-data' ? largestForm : largestJson);
 
-    this.#tree.add(route, { route, accepts, largest, link });
+    this.#tree.add(route, { route, logged: loggedRoute(publicPath(route.path)), accepts, largest, link });
   }
 
   /**
-   * Limits the body of a request to the bytes of its route, or of JSON on a path that no route has. It comes before the
-   * middlewares, as one of them may read the body.
+   * Says to the log which route a request reaches, and limits its body to the bytes of this route, or of JSON on a path
+   * that no route has. It comes before the middlewares, as one of them may read the body or write a line.
    */
-  limit(exchange: Exchange): Exchange {
+  prepare(exchange: Exchange, tracked: TrackedRequest): Exchange {
     const { request, url } = exchange;
+    const endpoints = this.#tree.match(versionedPath(request, url))?.endpoints;
 
-    if (request.body === null) {
-      return exchange;
-    }
+    tracked.matched(this.#loggedPath(url, endpoints));
 
-    const largest = this.#find(request, url, request.method)?.largest ?? largestJson;
+    return request.body === null
+      ? exchange
+      : { ...exchange, request: limitBody(request, largestOf(request, endpoints)) };
+  }
 
-    return { ...exchange, request: limitBody(request, largest) };
+  // The endpoints of a path have the same template, whatever their method.
+  #loggedPath(url: URL, endpoints: Match<Endpoint>['endpoints'] = new Map()): string {
+    const [endpoint] = endpoints.values();
+    const path = barePath(url);
+
+    return endpoint?.target.logged ?? (this.#entryPoints.has(path) ? path : 'unmatched');
   }
 
   /** Gives the request to its route. Throws a `404` for a path that nothing answers. */

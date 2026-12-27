@@ -1,8 +1,8 @@
-import type { z } from 'zod';
+import { z } from 'zod';
 
 import { Page } from '../data/index.ts';
 import { type HeaderValues, setHeaders } from '../headers/index.ts';
-import { Problem } from '../problem/index.ts';
+import { BrokenRule, Problem } from '../problem/index.ts';
 import {
   Accepted,
   type AnyContext,
@@ -18,9 +18,19 @@ import { matchesWeakly, shownTag } from './etag.ts';
 import { cacheHeaders } from './headers.ts';
 import { versionedPath } from './version.ts';
 
+function parseAnswer(output: Pick<z.ZodType, 'parse'>, value: unknown): unknown {
+  try {
+    return output.parse(value);
+  } catch (error) {
+    throw error instanceof z.ZodError
+      ? new BrokenRule(`The answer does not follow the schema of its route: ${error.message}`, { cause: error })
+      : error;
+  }
+}
+
 /** The JSON of a success: the value in `data`, and the position of a page in `meta`. */
 export function envelope(output: Pick<z.ZodType, 'parse'>, value: unknown): string {
-  return JSON.stringify({ data: output.parse(value), ...(value instanceof Page && { meta: value.meta }) });
+  return JSON.stringify({ data: parseAnswer(output, value), ...(value instanceof Page && { meta: value.meta }) });
 }
 
 // A name that is given twice in two cases is one header, whose value is the given one.

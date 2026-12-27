@@ -261,8 +261,8 @@ refused write has its connections replaced. The address must lead to the new one
 `DatabaseCounter` writes: its routes answer `503` too, so keep it for the few that need it. On MySQL, a user with the right
 `CONNECTION_ADMIN`, or `READ_ONLY ADMIN` on MariaDB, still writes on a server in `read_only`: give the API a user without it.
 
-An error of the database is a line of the log with its code, and with the table, the column and the constraint that
-PostgreSQL gives. Its message is left out when it may hold a value that a client sent; in debug, the answer shows it.
+An error of the database is a [line of the log](#the-log) with its code, and with the table and the constraint that
+PostgreSQL gives. In debug, the answer shows its message.
 
 - A column of 32 bits, `INTEGER`, takes `z.int32()` in its schema: PostgreSQL refuses a larger number with an error, that
   answers `500`. The generated tables have `BIGINT`, and need nothing.
@@ -320,7 +320,8 @@ of the `context` of the query, which they share.
   `CREATE TABLE` ends it too, and nothing refuses that one.
 - A duplicate leaves `connection` as a `ConflictError`, which answers `409`, and an outage answers `503`. To give either
   another meaning, catch it around `connection`.
-- Any other error stays the one of the ORM. Its message may hold the values of the query, and then the log does too.
+- Any other error stays the one of the ORM. Its message may hold the values of the query: the log leaves it out, and so
+  must what you write yourself.
 - An ORM belongs to the storage of a domain. In a flat one, import it in the service, in a file that the service calls, such
   as `user.table.ts`, or in the model when the mapping only declares. In layers, import it in `infrastructure/`
   alone, not even in the service of the domain.
@@ -655,6 +656,42 @@ test('a product is created', async () => {
 `testClient` gives each test an API of its own, without a server: a database in memory with its migrations, an empty cache
 and empty uploads. With `DATABASE_URL` on PostgreSQL or MySQL, create once a second database, such as `shop_test` beside `shop`: each test erases its tables and applies the migrations again. A name without `_test` at its end is refused. `calls.request('OPTIONS', '/v1/products')` sends any method.
 
+## The log
+
+Orbel writes each line of the log, in JSON, on the standard error. All its lines have the same members, whatever wrote
+them, and none holds what a client sent: neither an address, nor a body, nor the text of an error.
+
+```ts
+app.logger.info('order paid', { order_id: order.id });
+app.logger.warn('the payment provider is slow', { provider: 'payments_api', waited_ms: 1800 });
+app.logger.error('the receipt was not sent', { error, order_id: order.id });
+```
+
+- The message is a fixed sentence, and what changes goes in the fields: a text, a number, a boolean or `null` each, and at most
+  20 of them. TypeScript refuses an object, a list or a date.
+- An `error` gives its type, its code, its places in the code and its causes. Its text is left out, as it often holds a
+  value: a class such as `class CardMissing extends Error {}` says more than `Error`.
+- A field whose name or value looks like a secret, an email, an address or a phone number is left out, and the line is still
+  written. Nine digits in a text look like a phone number: give the number of an order as a number. No filter knows the
+  name of a person: never write one.
+- A line written during a request has its `request_id`, which the client reads in `X-Request-Id`, and its `route`, such as
+  `/v1/orders/{id}`: `unmatched` for an address that no route has.
+- `origin` says where to look first when a line is an error: `product`, your code; `orbel`, the framework; `unknown`, when the
+  database, the network or a wrong argument may be the cause.
+- `LOG_LEVEL` is the lowest level written: `debug`, `info`, `warning` or `error`. `ACCESS_LOG_LEVEL=info` shows a line for
+  each request when `LOG_LEVEL` is `info`.
+- Another destination takes each line, whole, in `src/main.ts`:
+  `run(api({ ...loadConfig(), writeLog: (line) => collector.push(line) }))`. When it throws, the line goes to the standard error.
+- An `X-Request-Id` that the client sends is kept when it is a UUID or 32 hexadecimal characters: another one is replaced.
+
+A service imports nothing of Orbel: it asks for what it needs, and `app.logger` fits.
+
+```ts
+export interface Alerts {
+  readonly warn: (message: string) => void;
+}
+```
+
 ## Going online
 
 - `APP_ENV=production`, `APP_HOSTS` with the names of the API, and `TRUSTED_PROXIES` when a proxy is in front of it.
@@ -681,13 +718,9 @@ and empty uploads. With `DATABASE_URL` on PostgreSQL or MySQL, create once a sec
   as Kubernetes does, waits before the signal: `preStop` with `sleep: { seconds: 5 }`, and a
   `terminationGracePeriodSeconds` of these 5 seconds, `SHUTDOWN_TIMEOUT` and 3 more.
 
-- The log is JSON, a line for each record, on the standard error. `ACCESS_LOG_LEVEL=info` shows a line for each request
-  when `LOG_LEVEL` is `info`. A project that already has a logger gives it in `src/main.ts`:
-  `run(api({ ...loadConfig(), logger }))`, an object with `debug`, `info`, `warn` and `error`, as `console` is. Each takes the
-  message, then the fields: wrap one that takes the fields first, such as pino.
-- Two messages are worth an alert: `internal error`, a bug, and `outage`, a service that does not answer. Both have the
-  `status` and the `request_id` of the answer, and the `error` with its causes. An `outage` of the database adds
-  `database`: `primary`, or `replica` for the one of `DATABASE_READ_URL`.
+- Two messages of [the log](#the-log) are worth an alert: `internal error`, a bug, and `outage`, a service that does not
+  answer. Both have the `status` and the `request_id` of the answer, and the `error` with its causes. An `outage` of the
+  database adds the field `database`: `primary`, or `replica` for the one of `DATABASE_READ_URL`.
 - `throttle` counts in the memory of the process: with several instances, give it a `counter` that they share, one for
   each limit. `new DatabaseCounter(app.database, 'sign-in')` counts in the table `counters`, which a migration creates,
   and writes a row for each request: keep it for the limits that must be exact, behind a wider one in memory. A request that it does not count within 5 seconds answers `503`: a store that is down lifts no limit.

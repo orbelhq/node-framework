@@ -1,7 +1,6 @@
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 
 import { createConfig, loadConfig } from '../../src/config/config.ts';
-import { Logger } from '../../src/log/logger.ts';
 
 test('an empty environment gives a safe server on this computer', () => {
   expect(loadConfig({ PORT: '' })).toMatchObject({
@@ -117,14 +116,32 @@ test('every wrong variable is named', () => {
   const load = (): unknown => loadConfig({ PORT: '99999', LOG_LEVEL: 'loud' });
 
   expect(load).toThrow(
-    'The PORT field must be at most 65535. The LOG_LEVEL field must be one of: debug, info, warn, error.',
+    'The PORT field must be at most 65535. The LOG_LEVEL field must be one of: debug, info, warning, error.',
   );
 });
 
-test('a program gives the settings it needs', () => {
-  const logger = new Logger('error');
+test('the level warn has the name warning, that the error gives', () => {
+  expect(loadConfig({ LOG_LEVEL: 'warning' }).logLevel).toBe('warning');
+  expect(() => loadConfig({ ACCESS_LOG_LEVEL: 'warn' })).toThrow('one of: debug, info, warning, error.');
+});
 
-  expect(createConfig({ port: 0, logger })).toMatchObject({ port: 0, logger, host: '127.0.0.1' });
+test.each(['APP_NAME', 'APP_VERSION', 'APP_ENV'])('%s fits in each line of the log', (name) => {
+  expect(() => loadConfig({ [name]: 'a'.repeat(100) })).not.toThrow();
+  expect(() => loadConfig({ [name]: 'a'.repeat(101) })).toThrow(`The ${name} field`);
+  expect(() => loadConfig({ [name]: 'a\nb' })).toThrow(`The ${name} field`);
+});
+
+test('the log goes to the standard error unless the project says otherwise', () => {
+  const written = spyOn(process.stderr, 'write').mockReturnValue(true);
+
+  createConfig().writeLog('a line\n');
+
+  expect(written).toHaveBeenCalledWith('a line\n');
+  written.mockRestore();
+});
+
+test('a program gives the settings it needs', () => {
+  expect(createConfig({ port: 0, logLevel: 'error' })).toMatchObject({ port: 0, logLevel: 'error', host: '127.0.0.1' });
   expect(createConfig().port).toBe(8000);
 });
 

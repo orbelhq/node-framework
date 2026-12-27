@@ -1,11 +1,11 @@
 import type { Config } from '../config/index.ts';
-import type { Access, Database, Origin, Outage } from '../database/index.ts';
-import type { Logger } from '../log/index.ts';
+import type { Access, Database, Outage } from '../database/index.ts';
+import type { Log, LogFields, Logger, Origin } from '../log/index.ts';
 import { NotFoundError, RefusedError } from '../domain/index.ts';
-import { Problem } from '../problem/index.ts';
+import { BrokenRule, Problem } from '../problem/index.ts';
 import type { Exchange } from '../routing/index.ts';
 import { TakenError } from '../data/index.ts';
-import { logIds } from './headers.ts';
+import type { Problems } from './problems.ts';
 import { problemResponse } from './reply.ts';
 
 /** The `422` of an input, with the sentences of each field. */
@@ -40,27 +40,10 @@ const outages: Readonly<Record<Outage, readonly [detail: string, headers: Readon
   lost: ['The API lost its connection to the data. Read what is stored before you send a change again.', {}],
 };
 
-/** An outage that the log tells with its database. */
-class DatabaseProblem extends Problem {
-  readonly origin: Origin | undefined;
+function outageProblem(outage: Outage, cause: unknown): Problem {
+  const [detail, headers] = outages[outage];
 
-  constructor(outage: Outage, cause: unknown, origin: Origin | undefined) {
-    const [detail, headers] = outages[outage];
-
-    super(503, detail, { cause, headers });
-    this.origin = origin;
-  }
-}
-
-function originOf(problem: Problem): Readonly<{ database?: Origin }> {
-  return problem instanceof DatabaseProblem && problem.origin !== undefined ? { database: problem.origin } : {};
-}
-
-/** The `503` of a query that the database could not answer, any other error as it is. */
-export function outageProblem(database: Database, error: unknown): unknown {
-  const outage = database.outageOf(error);
-
-  return outage === undefined ? error : new DatabaseProblem(outage, error, database.originOf(error));
+  return new Problem(503, detail, { cause, headers });
 }
 
 const accessMessages: Readonly<Record<Access, string>> = {
@@ -80,7 +63,10 @@ function toProblem(error: unknown, debug: boolean): Problem {
 
   // A 405 without the methods of its path is a fault of the code (RFC 9110 §15.5.6).
   if (error.status === 405 && !new Headers(error.headers).has('Allow')) {
-    return internalProblem(new Error("A 405 names the methods of its path: { headers: { Allow: 'GET' } }."), debug);
+    return internalProblem(
+      new BrokenRule("A 405 names the methods of its path: { headers: { Allow: 'GET' } }."),
+      debug,
+    );
   }
 
   return error;
@@ -94,29 +80,90 @@ function isBug(error: unknown): boolean {
   return error instanceof TypeError || error instanceof ReferenceError;
 }
 
-// Once the client left, a failure is no error of the server, unless the code is wrong.
-function answerFault({ logger }: Config, exchange: Exchange, problem: Problem): Response {
-  const { request, url, id } = exchange;
-  const { cause: error, status } = problem;
-  const fields = { error, ...originOf(problem), method: request.method, path: url.pathname, ...logIds(exchange) };
+/** What the errors of an API are answered with. */
+export interface FailureContext {
+  readonly config: Pick<Config, 'debug'>;
+  readonly database: Database;
+  readonly logger: Log;
+  readonly problems: Problems;
+}
 
-  if (request.signal.aborted && !isBug(error)) {
-    logger.debug('request cancelled', { status: clientClosedRequest, ...fields });
+/** The failures of an API: they remember whether an error left code of the project, and answer it. */
+export class Failures {
+  readonly #context: FailureContext;
+  readonly #called = new WeakSet<Error>();
 
-    return new Response(null, { status: clientClosedRequest });
+  constructor(context: FailureContext) {
+    this.#context = context;
+  }
+
+  /** Runs what the core calls: a handler, a middleware, a check. */
+  async run<T>(call: () => T | Promise<T>): Promise<T> {
+    try {
+      return await call();
+    } catch (error) {
+      if (error instanceof Error) {
+        this.#called.add(error);
+      }
+
+      throw error;
+    }
+  }
+
+  /** Answers an error. One that is no answer to the client is logged, and shown in debug only. */
+  answer({ request, id }: Exchange, error: unknown): Response {
+    const problem = this.#problemOf(error);
+
+    if (problem.status < 500 || problem.cause === undefined) {
+      return problemResponse(problem, id);
+    }
+
+    // Once the client left, a failure is no error of the server, unless the code is wrong.
+    if (request.signal.aborted && !isBug(problem.cause)) {
+      this.#context.logger.write('debug', 'request cancelled', { status: clientClosedRequest, error: problem.cause });
+
+      return new Response(null, { status: clientClosedRequest });
+    }
+
+    this.#log(problem, this.#isCalled(error, problem.cause));
+
+    return problemResponse(problem, id);
+  }
+
+  /** The `503` of a query that the database could not answer, any other error as its problem. */
+  #problemOf(thrown: unknown): Problem {
+    const { problems, database, config } = this.#context;
+    const error = problems.of(thrown);
+    const outage = database.outageOf(error);
+
+    return outage === undefined ? toProblem(error, config.debug) : outageProblem(outage, error);
+  }
+
+  #isCalled(...errors: readonly unknown[]): boolean {
+    return errors.some((error) => error instanceof Error && this.#called.has(error));
   }
 
   // An outage passes, and a bug stays until the code changes.
-  logger.error(status === 500 ? 'internal error' : 'outage', { status, ...fields });
+  #log({ status, cause: error }: Problem, isCalled: boolean): void {
+    const { logger } = this.#context;
 
-  return problemResponse(problem, id);
-}
+    logger.write('error', status === 500 ? 'internal error' : 'outage', {
+      ...{ status, error, origin: this.#originOf(error, isCalled) },
+      ...this.#databaseOf(error),
+    });
+  }
 
-/** Answers an error. One that is no answer to the client is logged, and shown in debug only. */
-export function answerError(config: Config, exchange: Exchange, error: unknown): Response {
-  const problem = toProblem(error, config.debug);
+  #originOf(error: unknown, isCalled: boolean): Origin {
+    return this.#context.database.outageOf(error) === undefined
+      ? this.#context.logger.originOf({ error, isCalled })
+      : 'unknown';
+  }
 
-  return problem.status >= 500 && problem.cause !== undefined
-    ? answerFault(config, exchange, problem)
-    : problemResponse(problem, exchange.id);
+  // Which database does not answer: the primary one, or its replica.
+  #databaseOf(error: unknown): Readonly<{ fields?: LogFields }> {
+    const { database } = this.#context;
+    const name = database.outageOf(error) && database.originOf(error);
+
+    return name === undefined ? {} : { fields: { database: name } };
+  }
 }

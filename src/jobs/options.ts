@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { largestInteger } from '../config/index.ts';
 import { check, messageOf } from '../validation/index.ts';
+import { BrokenRule } from '../problem/index.ts';
 
 /** How a job is kept and tried. */
 export interface JobOptions {
@@ -57,7 +58,7 @@ export function readOptions<T>(schema: z.ZodType<T>, options: unknown): T {
   const { success, data: checked, error } = check(schema, options);
 
   if (!success) {
-    throw new TypeError(`The options of a job are wrong. ${messageOf(error)}`);
+    throw new BrokenRule(`The options of a job are wrong. ${messageOf(error)}`);
   }
 
   return checked;

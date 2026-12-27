@@ -4,7 +4,6 @@ import { z } from 'zod';
 import { createConfig } from '../../src/config/index.ts';
 import { App } from '../../src/http/app.ts';
 import { limitBody } from '../../src/http/body.ts';
-import { Logger } from '../../src/log/index.ts';
 import { type Middleware, type Route, route, type RouteList } from '../../src/routing/index.ts';
 
 const chunk = new Uint8Array(1 << 16);
@@ -67,9 +66,9 @@ const rawSmall = route
   });
 
 function newApp(...middlewares: readonly Middleware[]): App {
-  const logger = new Logger('error', () => undefined);
+  const log = { logLevel: 'error', writeLog: () => undefined } as const;
 
-  return new App(createConfig({ databaseUrl: 'sqlite::memory:', logger })).use(...middlewares).routes(rawRoutes);
+  return new App(createConfig({ databaseUrl: 'sqlite::memory:', ...log })).use(...middlewares).routes(rawRoutes);
 }
 
 const form = { 'Content-Type': 'multipart/form-data; boundary=a' };

@@ -2,26 +2,22 @@
 // DATABASE_URL names.
 import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
-import { inspect } from 'node:util';
 
 import { type RawBuilder, sql } from 'kysely';
 
-import { App, DatabaseCounter, type LogFields, Logger, throttle } from '@orbel/framework';
+import { App, DatabaseCounter, throttle } from '@orbel/framework';
 import { mysql } from '@orbel/framework/mysql';
 import { postgres } from '@orbel/framework/postgres';
 import { testConfig } from '@orbel/framework/testing';
 
 const records: string[] = [];
-const say = (message: string, fields?: LogFields): void => {
-  records.push(inspect([message, fields], { depth: 9, showHidden: true }));
-};
-const write = new Logger('debug', (line) => records.push(line));
 const config = testConfig({
   databaseUrl: String(process.env['DATABASE_URL']),
-  logger: { debug: say, info: say, warn: say, error: say },
+  logLevel: 'error',
+  writeLog: (line) => records.push(line),
 });
 const app = new App(config, [postgres, mysql]);
-const other = new App({ ...config, logger: write }, [postgres, mysql]);
+const other = new App(config, [postgres, mysql]);
 const { queries } = app.database;
 const until = Math.floor(Date.now() / 1000) + 60;
 
@@ -58,18 +54,17 @@ await test('a limit whose table is missing refuses its requests', async () => {
 const duplicate = sql`INSERT INTO people (email, age) VALUES ('ada@example.com', 1), ('ada@example.com', 2)`;
 const wrongType = sql`INSERT INTO people (email, age) VALUES ('a', 'ada@example.com')`;
 
-/** What both loggers write of the errors of these queries. */
+/** What the log holds of the errors of these queries. */
 async function logOf(refused: readonly RawBuilder<unknown>[]): Promise<string> {
   records.length = 0;
 
   for (const query of refused) {
     const error: unknown = await query.execute(queries).catch((cause: unknown) => new Error('No row.', { cause }));
 
-    app.config.logger.error('refused', { error });
-    other.config.logger.error('refused', { error });
+    app.logger.error('refused', { error });
   }
 
-  assert.equal(records.length, 2 * refused.length);
+  assert.equal(records.length, refused.length);
 
   return records.join('');
 }
@@ -80,7 +75,7 @@ await test('the log never holds the value that the server refused', async () => 
 
   const log = await logOf([duplicate, wrongType]);
 
-  assert.match(log, /23505|1062/);
+  assert.match(log, /23505|ER_DUP_ENTRY/);
   assert.match(log, /servers\/counter\.ts/);
   assert.doesNotMatch(log, /ada@example/);
   await sql`DROP TABLE people`.execute(queries);

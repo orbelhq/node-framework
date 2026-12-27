@@ -6,10 +6,12 @@ import { Database } from '../../src/database/index.ts';
 import { job } from '../../src/jobs/job.ts';
 import { JobRegistry } from '../../src/jobs/registry.ts';
 import { schedule, ScheduledRun } from '../../src/jobs/schedule.ts';
+import { Log } from '../../src/log/index.ts';
 import { testConfig } from '../../src/testing/index.ts';
 import { databaseWithJobs } from './tables.ts';
 
-const settings = testConfig({ jobMaxAttempts: 10, jobLease: 300 });
+const config = testConfig({ jobMaxAttempts: 10, jobLease: 300 });
+const settings = { ...config, logger: new Log(config) };
 const Order = z.object({ number: z.int() });
 const send = job('orders.send', Order);
 const archive = job('orders.archive', Order);

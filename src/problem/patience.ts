@@ -8,7 +8,7 @@ const patience = 5000;
 export async function inTime<T>(work: () => T | Promise<T>, name: string): Promise<T> {
   const { promise: late, reject } = Promise.withResolvers<never>();
   const timer = setTimeout(() => {
-    reject(new Error(`${name} did not answer in time.`));
+    reject(new DOMException(`${name} did not answer in time.`, 'TimeoutError'));
   }, patience);
 
   try {

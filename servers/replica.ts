@@ -5,7 +5,7 @@ import { after, before, test } from 'node:test';
 import { sql } from 'kysely';
 import { z } from 'zod';
 
-import { App, Logger, route } from '@orbel/framework';
+import { App, route } from '@orbel/framework';
 import { mysql } from '@orbel/framework/mysql';
 import { postgres } from '@orbel/framework/postgres';
 import { testConfig } from '@orbel/framework/testing';
@@ -15,8 +15,9 @@ const stopped = new URL(url);
 
 stopped.port = '1';
 
-function open(databaseReadUrl: string, logger = new Logger('error')): App {
-  const app = new App(testConfig({ databaseUrl: url, databaseReadUrl, logger }), [postgres, mysql]);
+function open(databaseReadUrl: string, lines: string[] = []): App {
+  const writeLog = (line: string): number => lines.push(line);
+  const app = new App(testConfig({ databaseUrl: url, databaseReadUrl, writeLog }), [postgres, mysql]);
 
   app.version(1, () => [
     route
@@ -69,7 +70,7 @@ await test('a transaction reads what it stored', async () => {
 
 await test('a replica that is down stops only the routes that read it', async () => {
   const lines: string[] = [];
-  const cut = open(stopped.href, new Logger('error', (line) => lines.push(line)));
+  const cut = open(stopped.href, lines);
 
   assert.deepEqual(await statusesOf(cut), [503, 200]);
   assert.match(lines.join(''), /"message":"outage".*"database":"replica"/);

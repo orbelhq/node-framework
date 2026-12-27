@@ -1,6 +1,7 @@
 import type { AsyncLocalStorage } from 'node:async_hooks';
 
 import { NotFoundError, RefusedError } from '../domain/index.ts';
+import { BrokenRule } from '../problem/index.ts';
 import type { DatabaseDriver, Listener } from './driver.ts';
 import { ConflictError } from './errors.ts';
 
@@ -43,7 +44,7 @@ function checkCall(method: string | symbol, inputs: readonly unknown[]): void {
   const isQuery = method === 'query' || method === 'execute';
 
   if (methodsOfTransaction.has(method) || (isQuery && isBoundary(inputs))) {
-    throw new TypeError('Orbel starts and ends the transaction of a lent connection: use database.transaction.');
+    throw new BrokenRule('Orbel starts and ends the transaction of a lent connection: use database.transaction.');
   }
 }
 
@@ -98,7 +99,7 @@ export class Loan {
     const turn = { isOver: false };
     const check = (): void => {
       if (turn.isOver || this.#isOver) {
-        throw new TypeError('This connection went back to its transaction: ask for it again, and await its queries.');
+        throw new BrokenRule('This connection went back to its transaction: ask for it again, and await its queries.');
       }
     };
 
@@ -135,7 +136,7 @@ function openLoan({ loans }: Lender, { name }: DatabaseDriver): Loan {
   const loan = loans.getStore();
 
   if (loan === undefined || loan.isOver) {
-    throw new TypeError('No transaction is open: ask for its connection inside database.transaction(...).');
+    throw new BrokenRule('No transaction is open: ask for its connection inside database.transaction(...).');
   }
 
   return loan;

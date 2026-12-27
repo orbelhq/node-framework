@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { PrivateFiles } from '../filesystem/index.ts';
+import { BrokenRule } from '../problem/index.ts';
 
 /**
  * Keeps the sessions for their time, under a key that is not their token. The cache of the application is one, for one
@@ -31,7 +32,7 @@ function nameOf(key: string): string {
 
 function expiryOf(seconds: number): number {
   if (!Number.isSafeInteger(seconds) || seconds < 1) {
-    throw new RangeError('Cache: seconds is a whole number from 1.');
+    throw new BrokenRule('Cache: seconds is a whole number from 1.');
   }
 
   return Date.now() + seconds * 1000;

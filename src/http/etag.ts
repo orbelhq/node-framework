@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { resourceTag } from '../headers/index.ts';
-import { PreconditionFailed, Problem } from '../problem/index.ts';
+import { BrokenRule, PreconditionFailed, Problem } from '../problem/index.ts';
 import { type Output, VersionedOutput } from '../routing/index.ts';
 
 /** The strong `ETag` of a body: the first 128 bits of its SHA-256. */
@@ -12,7 +12,7 @@ export function entityTag(body: string): string {
 /** The strong `ETag` of a version: `3` is `"3"`. The end `-gzip` is that of the tag of a compressed body. */
 export function versionTag(version: number | string): string {
   if (!/^(?!.*-gzip$)[\x21\x23-\x7E]*$/.test(String(version))) {
-    throw new TypeError('A version is printable ASCII, without a space nor a quote, and does not end with -gzip.');
+    throw new BrokenRule('A version is printable ASCII, without a space nor a quote, and does not end with -gzip.');
   }
 
   return `"${String(version)}"`;

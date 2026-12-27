@@ -44,9 +44,24 @@ test('what is thrown always says something', () => {
   ]);
 });
 
-test('the value that a database refused is not kept', () => {
-  const refusal = Object.assign(new Error("Duplicate entry 'ada@example.com'"), { sqlState: '23000' });
+// As `pg` 8 and `mysql2` 3 give them.
+test.each([
+  ['a duplicate on PostgreSQL', { severity: 'ERROR', code: '23505' }, '23505'],
+  ['a text that is no number on PostgreSQL', { severity: 'ERROR', code: '22P02' }, '22P02'],
+  ['a duplicate on MySQL', { code: 'ER_DUP_ENTRY', errno: 1062, sqlState: '23000' }, '23000'],
+  ['a syntax on MySQL, which quotes the query', { code: 'ER_PARSE_ERROR', errno: 1064, sqlState: '42000' }, '42000'],
+])('the value that a database refused is not kept: %s', (_case, facts, state) => {
+  const message = messageOfError(Object.assign(new Error("Refused 'ada@example.com'"), facts));
 
-  expect(messageOfError(refusal)).toContain('23000');
-  expect(messageOfError(refusal)).not.toContain('ada');
+  expect(message).toBe(
+    `The database refused the query with ${state}. Its message is left out, as it may hold a value.`,
+  );
+});
+
+test.each([
+  ['a column on PostgreSQL', { severity: 'ERROR', code: '42703' }],
+  ['a column on MySQL', { code: 'ER_BAD_FIELD_ERROR', sqlState: '42S22' }],
+  ['the network', { code: 'ECONNREFUSED' }],
+])('a message that names no value is kept: %s', (_case, facts) => {
+  expect(messageOfError(Object.assign(new Error('nope is unknown'), facts))).toBe('nope is unknown');
 });
