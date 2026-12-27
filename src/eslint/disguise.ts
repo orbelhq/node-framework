@@ -7,10 +7,10 @@ import { fileOf, type Store } from './stores.ts';
 export type StoreOf = (type: ts.Type) => Store | undefined;
 
 const tables: readonly (Store | undefined)[] = ['handle', 'open'];
-// How far an object may hold the storage: `{ app }`, `{ app: { storage } }`.
+// How far an object may hold the storage: `{ app }`, `{ app: { database } }`.
 const depth = 3;
 
-/** Finds the storage under another type, that would say nothing of it: `const rows: Reader = app.storage`. */
+/** Finds the storage under another type, that would say nothing of it: `const rows: Reader = app.database`. */
 export class Disguise {
   readonly #checker: ts.TypeChecker;
   readonly #files: Files;
@@ -32,7 +32,7 @@ export class Disguise {
       return false;
     }
 
-    // One of them says it: `Storage | undefined`.
+    // One of them says it: `Database | undefined`.
     if (shown.isUnion()) {
       return shown.types.every((one) => this.#hides(real, one, left));
     }

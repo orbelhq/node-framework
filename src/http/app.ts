@@ -9,7 +9,7 @@ import { type Job, type JobBoard, type JobList, JobRegistry, type Jobs, type Job
 import { Log, type Logger, type TrackedRequest } from '../log/index.ts';
 import { flatten, type Middleware, openApiDocument, type Route, type RouteList } from '../routing/index.ts';
 import type { Sessions } from '../session/index.ts';
-import { type Seed, Seeder, Storage } from '../data/index.ts';
+import { type Seed, Seeder } from '../data/index.ts';
 import type { JsonSchema } from '../validation/index.ts';
 import { entryPointsOf } from './entry.ts';
 import { Failures, logAccess } from './failure.ts';
@@ -50,8 +50,6 @@ export class App {
    * `new UserService(app.database)`.
    */
   readonly database: Database;
-  /** The tables of the models: `app.storage.table('users', User)`. */
-  readonly storage: Storage;
   readonly cache: Cache;
   /** The files that the clients sent: `app.uploads.store(body.photo, 'avatars')`. */
   readonly uploads: Uploads;
@@ -78,7 +76,6 @@ export class App {
     this.config = config;
     this.#log = logger;
     this.database = openDatabase(config, drivers, logger);
-    this.storage = new Storage(this.database);
     this.#keys = new IdempotencyKeys(this.database, config.idempotencyLifetime, logger);
     this.#jobs = new JobRegistry(this.database, { ...config, logger });
     this.cache = new Cache(config.cachePath);

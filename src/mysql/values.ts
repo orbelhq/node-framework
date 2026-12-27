@@ -35,7 +35,7 @@ function typeCast(field: TypeCastField, next: TypeCastNext): unknown {
 }
 
 /** The text of a time in UTC, from the one that JSON has: MySQL refuses its letters. */
-export function toTime(time: string): string {
+function toTime(time: string): string {
   return time.replace('T', ' ').replace('Z', '');
 }
 

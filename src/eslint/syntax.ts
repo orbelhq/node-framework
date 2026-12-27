@@ -1,6 +1,6 @@
 import ts from 'typescript';
 
-/** What a name is read from: `app.storage` and `app['storage']` are the same. */
+/** What a name is read from: `app.database` and `app['database']` are the same. */
 export type Access = ts.ElementAccessExpression | ts.PropertyAccessExpression;
 
 /** What runs a function or builds an object, with the values that it hands over. */
@@ -19,7 +19,7 @@ export function argumentsOf(call: Call): readonly ts.Expression[] {
   return call.arguments ?? [];
 }
 
-/** Whether an access or a call starts from this value: `storage.table`, `find()`. */
+/** Whether an access or a call starts from this value: `database.queries`, `find()`. */
 export function isStartOf(node: ts.Node): boolean {
   return (isAccess(node.parent) || isCall(node.parent)) && node.parent.expression === node;
 }
@@ -49,7 +49,7 @@ export function isReceived(node: ts.Node): boolean {
 /** Whether a name reads a value here. The name of a declaration does not, nor the one of a member. */
 export function isRead(node: ts.Node): node is ts.Identifier {
   const { parent } = node;
-  // `{ storage }` reads the value that it names.
+  // `{ database }` reads the value that it names.
   const isName = isNameOf(parent, node) && !ts.isShorthandPropertyAssignment(parent);
   const isRenamed = ts.isBindingElement(parent) && parent.propertyName === node;
 
@@ -122,7 +122,7 @@ export function receiverOf(node: ts.Node): Call | undefined {
   return isCall(given.parent) && given.parent.expression !== given ? given.parent : undefined;
 }
 
-/** Whether names take a value apart, `const { storage } = app`: they are followed by themselves. */
+/** Whether names take a value apart, `const { database } = app`: they are followed by themselves. */
 export function isTakenApart(node: ts.Node): boolean {
   const { parent } = wholeOf(node);
 

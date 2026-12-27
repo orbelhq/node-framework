@@ -22,14 +22,16 @@ const { id, time } = database.driver.columns;
 
 function build(config: Config): App {
   const app = new App(config, drivers);
-  const notes = app.storage.table('notes', Note);
 
   return app.version(1, () => [
     route
       .post('/notes')
       .body(z.object({ text: z.string() }))
       .returns(Note)
-      .handle(({ body }) => notes.create(body)),
+      .handle(async ({ body }) => ({
+        ...body,
+        id: await app.database.insertedId(app.database.queries.insertInto('notes').values(body)),
+      })),
   ]);
 }
 

@@ -1,12 +1,16 @@
 import type { Files } from './typed.ts';
 
-/** The service of `users`, which opens its table. */
-export const service = `import type { Storage, Table } from '@orbel/framework/data';
-import { User } from './user.ts';
+/** The service of `users`, which reads its table. */
+export const service = `import type { Database } from '@orbel/framework/database';
+import { found } from '@orbel/framework/data';
+import type { User } from './user.ts';
 export class UserService {
-  readonly #table: Table<User>;
-  constructor(storage: Storage) { this.#table = storage.table('users', User); }
-  find(id: number): Promise<User> { return this.#table.find(id); }
+  readonly #database: Database;
+  constructor(database: Database) { this.#database = database; }
+  get #tables() { return this.#database.queries.$extendTables<{ users: User }>(); }
+  async find(id: number): Promise<User> {
+    return found(await this.#tables.selectFrom('users').selectAll().where('id', '=', id).executeTakeFirst());
+  }
 }`;
 /** The model of `users`. */
 export const model = `import { z } from 'zod';

@@ -187,5 +187,4 @@ export const postgres: DatabaseDriver = {
   lock: (transaction, table, id) => lockForUpdate(transaction, table, toId(id)),
   upsert: upsertOnConflict,
   toId,
-  toTime: (time) => time,
 };

@@ -12,11 +12,11 @@ function textsOf(code: string): readonly string[] {
 }
 
 test.each([
-  ['const kept = app.storage;', ['app', 'app.storage']],
+  ['const kept = app.database;', ['app', 'app.database']],
   ['let open;', ['open']],
-  ['const { storage: rows, database } = app;', ['rows', 'database', 'app']],
+  ['const { database: rows, database } = app;', ['rows', 'database', 'app']],
   ['function of(app: App, late = app): void {}', ['app', 'app']],
-  ["give({ storage, rows: app['storage'] });", ['give', 'storage', 'app', "app['storage']"]],
+  ["give({ database, rows: app['database'] });", ['give', 'database', 'app', "app['database']"]],
   ['await new Users(rows);', ['Users', 'rows', 'new Users(rows)', 'await new Users(rows)']],
   ["import { a as b } from 'a'; export { b as c }; interface D { [key: string]: b }", []],
   ['const { a = b } = c;', ['a', 'b', 'c']],

@@ -5,7 +5,6 @@ import { z } from 'zod';
 
 import { App, created, pageOf, route, type RouteList } from '@orbel/framework';
 import * as commands from '@orbel/framework/console';
-import type { Table } from '@orbel/framework/data';
 import { Database } from '@orbel/framework/database';
 import { RefusedError } from '@orbel/framework/domain';
 import * as rules from '@orbel/framework/eslint';
@@ -16,13 +15,15 @@ import { answerOf, client, testConfig } from '@orbel/framework/testing';
 
 const Payment = z.object({ id: z.int(), amount: z.int() });
 
-/** Compiles only when the schemas type the handlers. */
-export function listPayments(payments: Table<z.infer<typeof Payment>>): RouteList {
+/** Compiles only when the schemas type the handlers, and the columns the queries. */
+export function listPayments({ database }: App): RouteList {
+  const payments = database.queries.$extendTables<{ payments: { readonly id: number; readonly amount: number } }>();
+
   return [
     route
       .get('/payments')
       .returns(pageOf(Payment))
-      .handle(({ page }) => payments.paginate(page)),
+      .handle(({ page }) => database.page(payments.selectFrom('payments').selectAll().orderBy('id'), page)),
   ];
 }
 

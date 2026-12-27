@@ -26,7 +26,7 @@ const orms = [
   'objection',
 ];
 
-test.each(orms)('%s is for the storage of a domain, and a controller never imports it', async (orm) => {
+test.each(orms)('%s is for the database of a domain, and a controller never imports it', async (orm) => {
   const code = importing(orm, 'orm');
   const refused = ['src/users/controller.ts', 'src/users/user.controller.ts', 'src/orders/interfaces/controller.ts'];
   const accepted = [
@@ -130,17 +130,16 @@ function besideLayers(path: string, name: string, file: string): Promise<(string
   return layeredRules(importing(path, name), file);
 }
 
-test.each(['service.ts', 'order.service.ts'])('beside the layers, %s only hands the storage over', async (file) => {
-  expect(await besideLayers('@orbel/framework/data', 'Storage', file)).toEqual([]);
-  expect(await besideLayers('@orbel/framework/data', 'Table', file)).toEqual(['no-restricted-imports']);
+test.each(['service.ts', 'order.service.ts'])('beside the layers, %s only hands the database over', async (file) => {
+  expect(await besideLayers('@orbel/framework/database', 'Database', file)).toEqual([]);
   expect(await besideLayers('kysely', 'sql', file)).toEqual(['no-restricted-imports']);
   expect(await besideLayers('pg', 'Pool', file)).toEqual(['no-restricted-imports']);
 });
 
 test.each(['order.ts', 'order.table.ts', 'queries/late-orders.ts', 'jobs.ts', 'receipt.job.ts'])(
-  'beside the layers, %s knows no storage',
+  'beside the layers, %s knows no database',
   async (file) => {
-    expect(await besideLayers('@orbel/framework/data', 'Storage', file)).toEqual(['no-restricted-imports']);
+    expect(await besideLayers('@orbel/framework/database', 'Database', file)).toEqual(['no-restricted-imports']);
     expect(await besideLayers('kysely', 'sql', file)).toEqual(['no-restricted-imports']);
   },
 );

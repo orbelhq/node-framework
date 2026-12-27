@@ -6,10 +6,8 @@ test('the module store exports these names and no other', () => {
   expect(Object.keys(facade).sort()).toEqual([
     'ConflictError',
     'Fake',
-    'MissingRowError',
     'Page',
     'Seeder',
-    'Storage',
     'TakenError',
     'Uploads',
     'found',

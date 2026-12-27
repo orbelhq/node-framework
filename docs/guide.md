@@ -188,8 +188,8 @@ test('a closed order changes no more', () => {
 Only `infrastructure/` reads and writes the database. When another domain calls this one, `order.service.ts`, beside the
 layers, gets the `Database`, hands it to the adapters and gives the use cases: it opens no table and writes no query.
 
-In both forms, `app.storage` and `app.database` go from the routes or the module to the constructor of a service or of an
-adapter. `orbel check` refuses `app.storage.table(...)`, a query or a transaction written there, in a controller or in
+In both forms, `app.database` goes from the routes or the module to the constructor of a service or of an adapter.
+`orbel check` refuses a query or a transaction written there, in a controller or in
 `bootstrap/`, and the import of Kysely or of a driver such as `pg`. It reads the types: another name, a function or a class
 that opens the table for the routes changes nothing. A service gives rows, never its table; a port is called by a use case.
 
@@ -273,6 +273,8 @@ Orbel adds five functions to Kysely:
   least, so a `PATCH` writes the stored row with the fields sent: `orbel make resource` writes this code.
 - A `TakenError` answers `422` with the field. Two requests may still take a value at once: the database refuses the second,
   which answers `409`. Give the column a `UNIQUE` index.
+- Give an id a `BIGINT` with PostgreSQL. An `INTEGER` column refuses an id larger than it holds, and the request answers `500`
+  in place of `404`.
 - End each sort with the id, so that two pages never overlap.
 - Write the list of the tables in `$extendTables` itself: an `interface` that lists them does not compile there.
 
@@ -328,9 +330,6 @@ would round. A write that a constraint refuses throws a `ConflictError`, which a
 
 `database.transaction(async () => { ... })` keeps several writes, or none. The queries awaited inside are part of it, those of
 another service too, without a parameter to pass along.
-
-`app.storage.table('users', User, { unique: ['email'] })` still reads and writes the rows of a model without a query. It goes
-before the 2.0.0: write what is new with Kysely.
 
 | `DATABASE_URL`                                | For                                                              |
 | --------------------------------------------- | ---------------------------------------------------------------- |
@@ -440,7 +439,7 @@ const page = await replica.page(orders.orderBy('id'), { number: 1, size: 20 });
   It is late by a moment, so choose what may be a little old, such as a report, never what a client has just written.
 - Without the setting, `database.replica` reads the database itself: the code stays the same on your computer.
 - Inside a transaction, that of an idempotent route included, it reads in the transaction.
-- It refuses to write, by its tables and by the queries of Kysely. It cannot see a write inside a statement of `sql`, nor
+- It refuses to write by the queries of Kysely. It cannot see a write inside a statement of `sql`, nor
   in a query that `compile()` or `withoutPlugins()` gave: the server of the replica refuses that one, but nobody does
   without a replica or inside a transaction.
 - The replica has as many connections as `DATABASE_MAX_CONNECTIONS`, and the same time to answer. While it is down, the
@@ -450,7 +449,7 @@ const page = await replica.page(orders.orderBy('id'), { number: 1, size: 20 });
 
 ## Two clients at once
 
-`table.change(id, rule)` holds the row, applies the rule, and writes: of two requests, the second reads what the first
+`database.hold` keeps a row for the transaction, while a rule decides: of two requests, the second reads what the first
 stored. `If-Match` says which version the client read, and a write that does not check it refuses it with a `412`:
 
 ```ts

@@ -5,8 +5,8 @@ import { type Store, Stores } from '../../src/eslint/stores.ts';
 import { ReadProject } from './typed.ts';
 
 const code = `import type { App, Cache } from '@orbel/framework';
-import { type Page, Storage, type Table } from '@orbel/framework/data';
-import type { Connection, Database, Queries, Source } from '@orbel/framework/database';
+import type { Page } from '@orbel/framework/data';
+import { type Connection, Database, type Queries, type Source } from '@orbel/framework/database';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Pool } from 'pg';
 import type { FindOrder, Mailer, Order, Orders, Policy } from '../domain/order.ts';
@@ -14,19 +14,17 @@ export class SqlOrders {}
 declare const app: App;
 declare const cache: Cache;
 declare const page: Page<Order>;
-declare const storage: Storage | undefined;
+declare const possible: Database | undefined;
 declare const source: Source;
-declare const either: Storage | Table<{ readonly id: number }>;
-const databaseReplica = app.database.replica;
-const replica = app.storage.replica;
+declare const either: Database | Queries;
+const replica = app.database.replica;
 declare const database: Database;
-declare const table: Table<{ readonly id: number }>;
 declare const connection: Connection;
 declare const queries: Queries;
 declare const pool: Pool;
 declare const file: DatabaseSync;
 const row = queries.selectFrom('orders').selectAll().executeTakeFirst().then();
-const built = Storage;
+const built = Database;
 const adapter = new SqlOrders();
 declare const port: Orders;
 declare const ask: FindOrder;
@@ -45,13 +43,11 @@ const stores = new Stores(project.checker, new Files(project.root));
 const typeOf = (name: string) => project.typeOf(path, name);
 
 test.each<[string, Store | undefined]>([
-  ['storage', 'handle'],
+  ['possible', 'handle'],
   ['replica', 'handle'],
   ['database', 'handle'],
-  ['databaseReplica', 'handle'],
   ['source', 'handle'],
   ['either', 'open'],
-  ['table', 'open'],
   ['connection', 'open'],
   ['queries', 'open'],
   ['pool', 'open'],
@@ -72,7 +68,7 @@ test.each<[string, Store | undefined]>([
 });
 
 test('an adapter and a port are no storage by themselves', () => {
-  expect(['storage', 'table', 'adapter', 'port'].map((name) => stores.givenOf(typeOf(name)))).toEqual([
+  expect(['database', 'queries', 'adapter', 'port'].map((name) => stores.givenOf(typeOf(name)))).toEqual([
     'handle',
     'open',
     undefined,

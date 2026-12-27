@@ -18,8 +18,7 @@ export { ConflictError } from './errors.ts';
 export { deleteExpiredRows } from './expired.ts';
 export type { Origin } from './failures.ts';
 export { type LentWork, Loan } from './loan.ts';
-export { Page, type PageMeta, pageMeta, type PageRequest } from './page.ts';
-export { insertedId } from './rows.ts';
+export { Page, type PageMeta, type PageRequest } from './page.ts';
 export { instantOf } from './values.ts';
 export {
   findMigration,

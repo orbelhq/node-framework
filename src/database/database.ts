@@ -66,9 +66,8 @@ export interface DatabaseOptions {
   readonly onAccess?: (access: Access) => void;
 }
 
-/** What the tables read and write: a database, or its replica. */
+/** What a query reads: a database, or its replica. */
 export interface Source {
-  readonly driver: DatabaseDriver;
   readonly queries: Queries;
   readonly transaction: <R>(work: () => Promise<R>) => Promise<R>;
   /** Reads one page of the rows of a query, and counts them all. */
@@ -83,7 +82,7 @@ export interface Source {
 /** The SQL database of an API, at its `DATABASE_URL`. It connects with its first query. */
 export class Database implements Source {
   readonly driver: DatabaseDriver;
-  /** Reads on the replica, or on the database itself without one: `app.storage.replica` gives its tables. */
+  /** Reads on the replica, or on the database itself without one, with its own `queries` and `page`. */
   readonly replica: Replica;
   readonly #url: string;
   readonly #connection: Connection;
@@ -91,7 +90,7 @@ export class Database implements Source {
   readonly #expiring = new Set<string>();
   readonly #access: ServerAccess;
   readonly #failures: Failures;
-  // Followed by each `await` of the work: a table that was made before the transaction then writes in it.
+  // Followed by each `await` of the work: a service that was made before the transaction then writes in it.
   readonly #transaction = new AsyncLocalStorage<Queries>();
 
   /** Opens a URL with SQLite, included and which has one connection, or with one of the drivers given. */

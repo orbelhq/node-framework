@@ -131,7 +131,7 @@ export class Uses {
     return permits[place].adapter === 'hands' && !this.#isBuilding(node);
   }
 
-  // `new SqlOrders(app.storage)`, `SqlOrders.open(app.storage)`: what comes out is an adapter, and no row.
+  // `new SqlOrders(app.database)`, `SqlOrders.open(app.database)`: what comes out is an adapter, and no row.
   #isBuilding(node: ts.Node): boolean {
     const { parent } = node;
     const isStart = isStartOf(node);

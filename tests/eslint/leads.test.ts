@@ -8,17 +8,17 @@ import { ReadProject } from './typed.ts';
 import { model, service } from './users.ts';
 
 const code = `import type { App } from '@orbel/framework';
-import type { Storage } from '@orbel/framework/data';
+import type { Database } from '@orbel/framework/database';
 import { UserService } from './user.service.ts';
 import { User } from './user.ts';
-export const list = (storage: Storage) => storage.table('users', User);
-export function later(app: App): unknown { return list(app.storage); }
+export const list = (database: Database) => database.queries.selectFrom('users');
+export function later(app: App): unknown { return list(app.database); }
 export function even(app: App, left: number): unknown { return left === 0 ? later(app) : odd(app, left - 1); }
 export function odd(app: App, left: number): unknown { return even(app, left - 1); }
 export function ping(left: number): number { return left === 0 ? 0 : pong(left - 1); }
 export function pong(left: number): number { return ping(left - 1); }
 export class Reads { late(app: App): unknown { return later(app); } }
-export const build = (app: App) => new UserService(app.storage);
+export const build = (app: App) => new UserService(app.database);
 export const names = (rows: User[]) => rows.map((row) => row.name);
 export const kinds: readonly (typeof list)[] = [];`;
 

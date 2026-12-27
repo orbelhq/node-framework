@@ -4,7 +4,7 @@ import { expect, test } from 'bun:test';
 import { type Connection, Database, type DatabaseDriver, type Queries } from '../../src/database/index.ts';
 import { sqlite } from '../../src/database/sqlite.ts';
 import { NotFoundError, RefusedError } from '../../src/domain/index.ts';
-import { ConflictError, MissingRowError, TakenError } from '../../src/data/index.ts';
+import { ConflictError, TakenError } from '../../src/data/index.ts';
 import { BrokenRule, Problem } from '../../src/problem/index.ts';
 import { invalid } from '../../src/http/failure.ts';
 import { type Line, readLine } from '../log/lines.ts';
@@ -37,7 +37,6 @@ test('an invalid input names each field', () => {
 
 const refusals: readonly (readonly [Error, object])[] = [
   [new Problem(409, 'Paid.'), { status: 409, detail: 'Paid.' }],
-  [new MissingRowError('users', 4), { status: 404, detail: 'Nothing in users has the id 4.' }],
   [new TakenError('email'), { status: 422, errors: { email: ['The email field is already taken.'] } }],
   [new RefusedError('Already paid.'), { status: 409, detail: 'Already paid.' }],
   [new NotFoundError('No such seat.'), { status: 404, detail: 'No such seat.' }],

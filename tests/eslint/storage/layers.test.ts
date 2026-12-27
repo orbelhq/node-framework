@@ -8,22 +8,22 @@ export interface Orders { readonly find: (id: number) => Promise<Order> }
 export type FindOrder = (id: number) => Promise<Order>;
 export interface Clock { now(): Date }
 export abstract class Mailer { abstract send(text: string): Promise<void>; }`;
-const adapters = `import type { Storage } from '@orbel/framework/data';
+const adapters = `import type { Database } from '@orbel/framework/database';
 import type { Clock, Order, Orders } from '../domain/order.ts';
 export class SqlOrders implements Orders {
-  readonly #storage: Storage;
-  constructor(storage: Storage) { this.#storage = storage; }
-  static of(storage: Storage): SqlOrders { return new SqlOrders(storage); }
-  static all(storage: Storage): unknown { return storage.queries; }
+  readonly #database: Database;
+  constructor(database: Database) { this.#database = database; }
+  static of(database: Database): SqlOrders { return new SqlOrders(database); }
+  static all(database: Database): unknown { return database.queries; }
   readonly find = async (id: number): Promise<Order> => {
-    await this.#storage.transaction(() => Promise.resolve());
+    await this.#database.transaction(() => Promise.resolve());
     return { id, total: () => 1 };
   };
 }
 export class SystemClock implements Clock { now(): Date { return new Date(); } }
-export const sqlOrders = (storage: Storage): Orders => new SqlOrders(storage);
-export const openOrders = (storage: Storage): Promise<Orders> => Promise.resolve(new SqlOrders(storage));
-export const listOrders = (storage: Storage): unknown => storage.queries;`;
+export const sqlOrders = (database: Database): Orders => new SqlOrders(database);
+export const openOrders = (database: Database): Promise<Orders> => Promise.resolve(new SqlOrders(database));
+export const listOrders = (database: Database): unknown => database.queries;`;
 const useCase = `import type { Order, Orders } from '../domain/order.ts';
 export class ShowOrder {
   readonly #orders: Orders;
@@ -56,24 +56,26 @@ import { listOrders, openOrders, SqlOrders, sqlOrders, SystemClock } from './inf
 const keep = (kept: Orders): ShowOrder => new ShowOrder(kept);
 export async function ordersModule(app: App): Promise<unknown> {
 ${body}
-  return [keep, reading, ordersRoutes, SystemClock, await openOrders(app.storage), sqlOrders(app.storage)];
+  return [keep, reading, ordersRoutes, SystemClock, await openOrders(app.database), sqlOrders(app.database)];
 }
 export const names = [ShowOrder, () => listOrders]; // refused`,
   });
 }
 
 const refused = {
-  'a module that uses the storage': moduleWith('const rows = app.storage;\nvoid rows.queries; // refused'),
+  'a module that uses the database': moduleWith('const rows = app.database;\nvoid rows.queries; // refused'),
   'a module that calls its adapter': moduleWith(
-    'const orders = new SqlOrders(app.storage);\nvoid orders.find(1); // refused',
+    'const orders = new SqlOrders(app.database);\nvoid orders.find(1); // refused',
   ),
-  'a module that calls the port': moduleWith('const orders = sqlOrders(app.storage);\nvoid orders.find(1); // refused'),
-  'a module that takes the port apart': moduleWith('const { find } = sqlOrders(app.storage); // refused\nvoid find;'),
-  'a module that lists rows': moduleWith('void listOrders(app.storage); // refused'),
-  'a module that lists rows by the class': moduleWith('void SqlOrders.all(app.storage); // refused'),
-  'a module that gives its adapter to the routes': moduleWith('void reading(new SqlOrders(app.storage)); // refused'),
+  'a module that calls the port': moduleWith(
+    'const orders = sqlOrders(app.database);\nvoid orders.find(1); // refused',
+  ),
+  'a module that takes the port apart': moduleWith('const { find } = sqlOrders(app.database); // refused\nvoid find;'),
+  'a module that lists rows': moduleWith('void listOrders(app.database); // refused'),
+  'a module that lists rows by the class': moduleWith('void SqlOrders.all(app.database); // refused'),
+  'a module that gives its adapter to the routes': moduleWith('void reading(new SqlOrders(app.database)); // refused'),
   'a module that gives its adapter as a use case': moduleWith(
-    'const orders = new SqlOrders(app.storage);\nvoid ordersRoutes({ show: { run: orders.find } }); // refused',
+    'const orders = new SqlOrders(app.database);\nvoid ordersRoutes({ show: { run: orders.find } }); // refused',
   ),
   'a controller that calls a port': orders({
     'src/orders/interfaces/order.controller.ts': `
@@ -90,7 +92,7 @@ export const show = (orders: Orders) => orders.find(1); // refused`,
   'a use case that gets the application': orders({
     'src/orders/application/late.ts': `import type { App } from '@orbel/framework';
 import { SqlOrders } from '../infrastructure/sql-orders.ts';
-export const late = (app: App) => app.storage; // refused
+export const late = (app: App) => app.database; // refused
 export const make = SqlOrders.of; // refused`,
   }),
   'a rule of the domain that gets it': orders({
@@ -99,15 +101,15 @@ export const late = (app: App) => app.database.queries; // refused`,
   }),
   'a file beside the layers': orders({
     'src/orders/order.report.ts': `import type { App } from '@orbel/framework';
-export const late = (app: App) => app.storage; // refused`,
+export const late = (app: App) => app.database; // refused`,
   }),
   'a service beside the layers': orders({
-    'src/orders/order.service.ts': `import type { Storage } from '@orbel/framework/data';
+    'src/orders/order.service.ts': `import type { Database } from '@orbel/framework/database';
 import type { Orders } from './domain/order.ts';
 import { SqlOrders } from './infrastructure/sql-orders.ts';
 export class OrderService {
   readonly #orders: Orders;
-  constructor(storage: Storage) { this.#orders = new SqlOrders(storage); void storage.queries; // refused
+  constructor(database: Database) { this.#orders = new SqlOrders(database); void database.queries; // refused
   }
   find(id: number) { return this.#orders.find(id); }
 }`,
@@ -115,10 +117,10 @@ export class OrderService {
 };
 
 const accepted = {
-  'a module that binds': moduleWith(`const orders = new SqlOrders(app.storage);
+  'a module that binds': moduleWith(`const orders = new SqlOrders(app.database);
   void ordersRoutes({ show: new ShowOrder(orders) });
-  void [keep(orders), new ShowOrder(await openOrders(app.storage))];
-  void [SqlOrders.of(app.storage), new SystemClock().now()];`),
+  void [keep(orders), new ShowOrder(await openOrders(app.database))];
+  void [SqlOrders.of(app.database), new SystemClock().now()];`),
   'the sessions, the jobs and a check': {
     'bootstrap/app.ts': `import { App, DatabaseCounter, DatabaseSessions, throttle } from '@orbel/framework';
 import type { Config } from '@orbel/framework';
@@ -126,8 +128,8 @@ import { UserService } from '../src/users/user.service.ts';
 const answers = (users: UserService) => async () => { await users.find(1); };
 export function createApp(config: Config): App {
   const app = new App(config).sessionStore(new DatabaseSessions(app0(config).database));
-  const { cache, storage } = app;
-  app.checks(answers(new UserService(storage)));
+  const { cache, database } = app;
+  app.checks(answers(new UserService(database)));
   void [cache, throttle({ requests: 1, seconds: 1, counter: new DatabaseCounter(app.database, 'sign-in') })];
   return app;
 }
@@ -137,7 +139,7 @@ const app0 = (config: Config): App => new App(config);`,
   },
   'the seeds': orders({
     'database/seeds/0001_orders.ts': `import type { Seeder } from '@orbel/framework/data';
-export default ({ storage }: Seeder) => storage.queries;`,
+export default ({ database }: Seeder) => database.queries;`,
   }),
 };
 

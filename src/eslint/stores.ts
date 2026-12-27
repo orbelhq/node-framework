@@ -5,20 +5,18 @@ import ts from 'typescript';
 import type { Files } from './roles.ts';
 
 /**
- * What a value is to the tables: `open` reads or writes them, `handle` opens them, as `app.storage`, `adapter` does it
+ * What a value is to the tables: `open` reads or writes them, `handle` opens them, as `app.database`, `adapter` does it
  * for a port of the domain, and `port` is what the domain knows of it.
  */
 export type Store = 'adapter' | 'handle' | 'open' | 'port';
 
 // The types of the core are beside this file, in the package as in its sources.
 const core = dirname(import.meta.dirname);
-const coreFolders = ['data', 'database'].map((folder) => join(core, folder) + sep);
+const coreFolder = join(core, 'database') + sep;
 const coreStores = new Map<string, Store>([
-  ['Storage', 'handle'],
   ['Database', 'handle'],
   ['Replica', 'handle'],
   ['Source', 'handle'],
-  ['Table', 'open'],
   ['Connection', 'open'],
 ]);
 
@@ -144,5 +142,5 @@ function storeOutside(symbol: ts.Symbol, file: string): Store | undefined {
     return 'open';
   }
 
-  return coreFolders.some((folder) => join(file).startsWith(folder)) ? coreStores.get(symbol.name) : undefined;
+  return join(file).startsWith(coreFolder) ? coreStores.get(symbol.name) : undefined;
 }

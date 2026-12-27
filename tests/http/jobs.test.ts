@@ -9,7 +9,6 @@ import { client, testConfig } from '../../src/testing/index.ts';
 import { createJobsTables } from '../jobs/tables.ts';
 import { readLine } from '../log/lines.ts';
 
-const Order = z.object({ id: z.int(), email: z.string() });
 const Receipt = z.object({ email: z.email() });
 const receipt = job('orders.send_receipt', Receipt);
 
@@ -42,15 +41,13 @@ function receiptJobs(app: App): JobList {
 }
 
 function ordersRoutes(app: App, jobs: Jobs<typeof receipt>): RouteList {
-  const orders = app.storage.table('orders', Order);
-
   return [
     route
       .post('/orders')
       .body(z.object({ email: z.string() }))
       .handle(async ({ body }) => {
-        await app.storage.transaction(async () => {
-          await orders.create(body);
+        await app.database.transaction(async () => {
+          await app.database.queries.insertInto('orders').values(body).execute();
           await jobs.enqueue('orders.send_receipt', body);
         });
       }),
@@ -91,9 +88,8 @@ test('a transaction that fails after the job was enqueued leaves neither the row
 
   await createTables(app);
 
-  const orders = app.storage.table('orders', Order);
-  const failing = app.storage.transaction(async () => {
-    await orders.create({ email: 'ada@example.com' });
+  const failing = app.database.transaction(async () => {
+    await app.database.queries.insertInto('orders').values({ email: 'ada@example.com' }).execute();
     await jobs.enqueue('orders.send_receipt', { email: 'ada@example.com' });
     throw new Error('stopped');
   });

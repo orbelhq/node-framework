@@ -28,7 +28,7 @@ async function newApp(): Promise<App> {
 }
 
 function ordersRoutes(app: App): RouteList {
-  const orders = app.storage.table('orders', Order);
+  const { database } = app;
   const create = route
     .post('/orders')
     .body(z.object({ name: z.string() }))
@@ -36,14 +36,18 @@ function ordersRoutes(app: App): RouteList {
   const ping = route.post('/pings').requireSession(app.sessions(z.object({})));
 
   return [
-    create.idempotent().handle(async ({ body }) => created(await orders.create(body))),
+    create.idempotent().handle(async ({ body }) => {
+      const id = await database.insertedId(database.queries.insertInto('orders').values(body));
+
+      return created({ id, ...body });
+    }),
     ping.idempotent().handle(() => undefined),
   ];
 }
 
 const key = { 'Idempotency-Key': 'a' };
 
-test('a request sent twice writes one row, in a table made before its transaction', async () => {
+test('a request sent twice writes one row, with a database taken before its transaction', async () => {
   const calls = client(await newApp());
   const first = await calls.post('/orders', { name: 'a' }, key);
   const second = await calls.post('/orders', { name: 'a' }, key);

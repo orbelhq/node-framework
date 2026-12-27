@@ -213,3 +213,34 @@ test('the driver says how a row is added or changed, on conflict of its id unles
     'insert or ignore into "sessions" ("id") values (?)',
   ]);
 });
+
+async function openTags(): Promise<{ readonly database: Database; readonly add: (name: string) => Promise<unknown> }> {
+  const database = new Database('sqlite::memory:');
+
+  await sql`CREATE TABLE tags (name TEXT)`.execute(database.queries);
+
+  return { database, add: (name) => database.queries.insertInto('tags').values({ name }).execute() };
+}
+
+test('a transaction stores its writes together, those of the one inside it included', async () => {
+  const { database, add } = await openTags();
+
+  await database.transaction(async () => {
+    await add('jazz');
+    await database.transaction(() => add('live'));
+  });
+
+  expect(await database.queries.selectFrom('tags').selectAll().execute()).toEqual([{ name: 'jazz' }, { name: 'live' }]);
+});
+
+test('a transaction that throws stores nothing, nor the one inside it', async () => {
+  const { database, add } = await openTags();
+  const refused = database.transaction(async () => {
+    await add('jazz');
+    await database.transaction(() => add('live'));
+    throw new Error('sold out');
+  });
+
+  await expect(refused).rejects.toThrow('sold out');
+  expect(await database.queries.selectFrom('tags').selectAll().execute()).toEqual([]);
+});

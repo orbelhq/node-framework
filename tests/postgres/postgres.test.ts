@@ -28,7 +28,6 @@ test('an id is read as a large integer', () => {
     sql: 'select * from "users" where "id" = cast($1 as bigint)',
     parameters: [id],
   });
-  expect(postgres.toTime('2026-12-22T10:00:00.000Z')).toBe('2026-12-22T10:00:00.000Z');
 });
 
 test('a unique value and a foreign key are conflicts, and a missing value is a bug', () => {

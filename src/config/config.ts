@@ -58,7 +58,7 @@ export interface Config {
   /** The database of the tables: `sqlite:storage/database.sqlite`, a file, unless `DATABASE_URL` says otherwise. */
   readonly databaseUrl: string;
   /**
-   * A replica of the database, `DATABASE_READ_URL`, on a server of the same kind, that `app.storage.replica` reads.
+   * A replica of the database, `DATABASE_READ_URL`, on a server of the same kind, that `app.database.replica` reads.
    * Without one, it reads the database.
    */
   readonly databaseReadUrl?: string | undefined;

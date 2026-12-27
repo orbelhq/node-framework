@@ -4,16 +4,16 @@ import type ts from 'typescript';
 import { Files } from './roles.ts';
 import { type Place, Uses } from './uses.ts';
 
-const withoutStorage =
-  'This file holds nothing of the storage, whatever its name: it calls the service, or a use case.';
-const handedOver = 'Hand the storage to a service or to an adapter, which opens the tables and writes the queries.';
+const withoutDatabase =
+  'This file holds nothing of the database, whatever its name: it calls the service, or a use case.';
+const handedOver = 'Hand the database to a service or to an adapter, which writes the queries.';
 const keptIn = 'The tables of a domain stay in it: another one calls its service, which gives what it read.';
 
 const messages: Readonly<Record<Place, string>> = {
   beside: handedOver,
   entry: handedOver,
-  interfaces: withoutStorage,
-  rules: 'This layer holds nothing of the storage, whatever its name: it calls a port of the domain.',
+  interfaces: withoutDatabase,
+  rules: 'This layer holds nothing of the database, whatever its name: it calls a port of the domain.',
   service: keptIn,
   storage: keptIn,
 };
@@ -26,7 +26,7 @@ interface Typed {
 
 /**
  * Refuses the storage out of its layer, by the types: a variable, a function, another file or another type than that of
- * `app.storage` hides nothing.
+ * `app.database` hides nothing.
  */
 export const storageRule: Rule.RuleModule = {
   meta: {
