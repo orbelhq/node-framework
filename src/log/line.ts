@@ -30,6 +30,8 @@ export type LogEvent = {
   readonly request?: LoggedRequest;
   readonly error?: unknown;
   readonly fields?: LogFields;
+  /** What the display of a developer adds to the message, as the log may not hold it. */
+  readonly shown?: string;
 } & ({ readonly level: 'error'; readonly origin: Origin } | { readonly level: 'debug' | 'info' | 'warning' });
 
 function safeMessage(message: string): string {

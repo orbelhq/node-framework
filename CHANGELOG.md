@@ -9,6 +9,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 - `app.logger` writes the lines of the project: `app.logger.warn('the payment provider is slow', { waited_ms: 1800 })`. A
   line written during a request has its id, its trace and its route.
+- `APP_DEBUG=true` shows each event to a developer, with the text of the errors and what the log leaves out, in place of the
+  lines.
 - `origin`, on each line of an error: `product`, `orbel` or `unknown` says where to look first.
 - A request that is refused before the application, such as a wrong `Host`, has an `X-Request-Id` and a line of the log.
 

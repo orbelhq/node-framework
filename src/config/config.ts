@@ -90,8 +90,11 @@ export interface Config {
   readonly logLevel: Level;
   /** The level of the line that each request writes, `ACCESS_LOG_LEVEL`: `debug`, so that production has none. */
   readonly accessLevel: Level;
-  /** Receives each line of the log, whole and ended by a line feed: the standard error by default. */
-  readonly writeLog: (line: string) => unknown;
+  /**
+   * Receives each line of the log, whole and ended by a line feed. Without it, they go to the standard error, where
+   * `APP_DEBUG` shows them to a developer in another form, with the text of the errors.
+   */
+  readonly writeLog?: ((line: string) => unknown) | undefined;
   readonly trustedProxies: TrustedProxies;
   /**
    * The variables that `loadConfig` read, without the empty ones, where a project finds its own settings, such as the
@@ -219,14 +222,6 @@ function databaseSettings(
   };
 }
 
-function logSettings(values: Values): Pick<Config, 'logLevel' | 'accessLevel' | 'writeLog'> {
-  return {
-    logLevel: values.LOG_LEVEL,
-    accessLevel: values.ACCESS_LOG_LEVEL,
-    writeLog: (line) => process.stderr.write(line),
-  };
-}
-
 function toConfig(values: Values): Omit<Config, 'variables'> {
   return {
     name: values.APP_NAME,
@@ -243,7 +238,8 @@ function toConfig(values: Values): Omit<Config, 'variables'> {
     jobLease: values.JOB_LEASE,
     jobPollInterval: values.JOB_POLL_INTERVAL,
     sessionCookie: values.SESSION_COOKIE,
-    ...logSettings(values),
+    logLevel: values.LOG_LEVEL,
+    accessLevel: values.ACCESS_LOG_LEVEL,
   };
 }
 

@@ -4,7 +4,7 @@ import { type Level, levels, Log, type LogSettings } from '../../src/log/logger.
 import { TrackedRequest } from '../../src/log/request.ts';
 import { type Line, readLine } from './lines.ts';
 
-const service = { name: 'Shop API', environment: 'production', version: '1.4.0' };
+const service = { name: 'Shop API', environment: 'production', version: '1.4.0', debug: false };
 const id = '0b8f6a52-6c1e-4f0e-9d53-3f1c2a7be904';
 
 /** The lines that a work writes. */
@@ -80,6 +80,33 @@ test('the lines of a request hold its id and its route, those after a wait inclu
     { message: 'request served', request_id: id, route: '/v1/orders/{id}', status: 200 },
     { message: 'serving', request_id: null, route: null },
   ]);
+});
+
+test('without another destination, the lines go to the standard error', () => {
+  const written = spyOn(process.stderr, 'write').mockReturnValue(true);
+
+  new Log({ ...service, logLevel: 'info', accessLevel: 'info' }).info('ready');
+
+  expect(readLine(String(written.mock.calls[0]?.[0])).message).toBe('ready');
+});
+
+test('in debug, a developer reads the text of an error, and another destination gets its line', () => {
+  const written = spyOn(process.stderr, 'write').mockReturnValue(true);
+  const error = new Error('No card for ada');
+  const [line] = linesOf(
+    (log) => {
+      log.error('failed', { error });
+    },
+    { debug: true },
+  );
+
+  expect(written).not.toHaveBeenCalled();
+  expect(line?.error?.type).toBe('Error');
+
+  new Log({ ...service, debug: true, logLevel: 'info', accessLevel: 'info' }).error('failed', { error });
+
+  expect(written).toHaveBeenCalledTimes(1);
+  expect(String(written.mock.calls[0]?.[0])).toContain('ERROR failed\n  Error: No card for ada\n    tests/log/');
 });
 
 test('a line that nothing collects goes to the standard error, and the work goes on', () => {

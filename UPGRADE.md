@@ -30,7 +30,8 @@ reads the lines, such as your alerts and your searches:
 | `reason` of `job failed for good`                    | `error`, or `fields.reason` when no attempt was left to run; `last_error` keeps the text in the table of the jobs |
 | `url` of `serving`                                   | `fields.port`                                                                                                     |
 
-The messages `internal error` and `outage` stay the same.
+The messages `internal error` and `outage` stay the same. With `APP_DEBUG=true`, the standard error shows the text of the
+errors and the address of the server, in a form for a developer and not in JSON.
 
 1. Write `warning` for `warn` in `LOG_LEVEL` and `ACCESS_LOG_LEVEL`: the API does not start with `warn`.
 2. Replace `app.config.logger` by `app.logger`. Its methods are still `debug`, `info`, `warn` and `error`. A field is a
