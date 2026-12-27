@@ -41,6 +41,22 @@ errors and the address of the server, in a form for a developer and not in JSON.
 4. Give a class to the errors whose text you searched for: `class CardMissing extends Error {}`.
 5. A client or a proxy that sends its own `X-Request-Id` sends a UUID or 32 hexadecimal characters: another one is replaced.
 
+### The names of Orbel's own use
+
+Three entries of the package no longer export what only Orbel uses. The guide never showed these names, and TypeScript
+says where one is missing:
+
+| Entry       | Gone                                                                                                        | Instead                                                                                 |
+| ----------- | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `/database` | `findMigration`, `nextMigration`, `writeMigration`, `migrationsFolder`, `migrationLockTimeout`, `Migration` | `npx orbel make migration` and `npx orbel migrate`                                      |
+| `/database` | `deleteExpiredRows`                                                                                         | `app.prune()`, or `npx orbel cache prune`                                               |
+| `/database` | `cutWhenSilent`, `lockForUpdate`, `outagesOf`, `upsertOnConflict`, `Renewal`, `LentWork`, `Origin`          | Your own function, in a driver that you wrote: `DatabaseDriver` says what each one does |
+| `/jobs`     | `JobRegistry`, `jobsTables`                                                                                 | `app.queue`, `app.jobs`, `npx orbel make migration jobs`                                |
+| `/jobs`     | `JobBoard` as a value                                                                                       | `app.board()`: the type stays                                                           |
+| `/eslint`   | `detour`, `runtimeImports`, `runtimeModules`                                                                | `limits` and `project`, which hold them                                                 |
+
+`Loan` stays as a type, for a driver that lends its connection.
+
 ## From 1.9 to 1.10
 
 Nothing to change in most projects. Look at these:

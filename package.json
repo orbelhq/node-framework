@@ -17,10 +17,10 @@
     ".": "./src/index.ts",
     "./console": "./src/console/index.ts",
     "./data": "./src/data/index.ts",
-    "./database": "./src/database/index.ts",
+    "./database": "./src/database/exports.ts",
     "./domain": "./src/domain/index.ts",
-    "./eslint": "./src/eslint/index.ts",
-    "./jobs": "./src/jobs/index.ts",
+    "./eslint": "./src/eslint/exports.ts",
+    "./jobs": "./src/jobs/exports.ts",
     "./mysql": "./src/mysql/index.ts",
     "./postgres": "./src/postgres/index.ts",
     "./testing": "./src/testing/index.ts"

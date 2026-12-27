@@ -6,10 +6,12 @@ import { sql } from 'kysely';
 
 import { App } from '@orbel/framework';
 import { Database } from '@orbel/framework/database';
-import { job, jobsTables, schedule, ScheduledRun } from '@orbel/framework/jobs';
+import { job, schedule, ScheduledRun } from '@orbel/framework/jobs';
 import { mysql } from '@orbel/framework/mysql';
 import { postgres } from '@orbel/framework/postgres';
 import { runJobs, testConfig } from '@orbel/framework/testing';
+
+import { jobsTables } from '../src/jobs/index.ts';
 
 // Its own database: the other files of this folder run at the same time, and use the same tables.
 const databaseUrl = new URL(String(process.env['DATABASE_URL']));

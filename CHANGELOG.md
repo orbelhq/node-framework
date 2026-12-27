@@ -23,6 +23,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - **Breaking:** Orbel always writes the line. `config.logger`, `new Logger(...)` and a logger of the project are replaced by
   `app.logger`, `config.logLevel`, `config.accessLevel` and `config.writeLog`, which receives each line.
 - **Breaking:** the level `warn` is `warning`, in the lines, in `LOG_LEVEL` and in `ACCESS_LOG_LEVEL`.
+- **Breaking:** `/database`, `/jobs` and `/eslint` export only what a project uses, or the author of a driver. `UPGRADE.md` lists
+  the names that are gone.
 - **Breaking:** an `X-Request-Id` is kept when it is a UUID or 32 hexadecimal characters only.
 - **Breaking:** `APP_NAME`, `APP_VERSION` and `APP_ENV` have at most 100 characters, and no control character.
 
