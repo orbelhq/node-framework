@@ -1,9 +1,11 @@
 import type { AsyncLocalStorage } from 'node:async_hooks';
 
-import { NotFoundError, RefusedError } from '../domain/index.ts';
 import { BrokenRule } from '../problem/index.ts';
-import type { DatabaseDriver, Listener } from './driver.ts';
+import { causesOf } from './causes.ts';
+import type { Listener } from './confirmation.ts';
+import type { DatabaseDriver } from './driver.ts';
 import { ConflictError } from './errors.ts';
+import { Savepoints } from './savepoints.ts';
 
 /** What uses the connection of a transaction, such as the calls of an ORM. */
 export type LentWork<C, R> = (connection: C) => Promise<R>;
@@ -14,52 +16,18 @@ export interface Lender {
   readonly loans?: AsyncLocalStorage<Loan>;
 }
 
-const methodsOfTransaction: ReadonlySet<unknown> = new Set([
-  'beginTransaction',
-  'commit',
-  'rollback',
-  'release',
-  'end',
-  'destroy',
-]);
-
-// A savepoint is inside the transaction: going back to one does not end it.
-const boundary = /^\s*(begin|start\s+transaction|commit|end|abort|rollback(?!\s+((work|transaction)\s+)?to\b))\b/i;
-
-// `pg` takes the text of a query as `text`, and `mysql2` as `sql`, or both as it is.
-interface Statement {
-  readonly text?: string;
-  readonly sql?: string;
-}
-
-function isBoundary([query]: readonly unknown[]): boolean {
-  const statement: Statement = typeof query === 'string' ? { sql: query } : (query as Statement);
-  const { text = '', sql = text } = statement;
-
-  return boundary.test(sql);
-}
-
-// A `begin` of the ORM would store on MySQL what the transaction wrote before it, and its `commit` would do so on both.
-function checkCall(method: string | symbol, inputs: readonly unknown[]): void {
-  const isQuery = method === 'query' || method === 'execute';
-
-  if (methodsOfTransaction.has(method) || (isQuery && isBoundary(inputs))) {
-    throw new BrokenRule('Orbel starts and ends the transaction of a lent connection: use database.transaction.');
-  }
-}
-
 /** The connection itself, whose methods first ask `check` whether they may still run. */
-function guard<C extends object>(connection: C, check: () => void): C {
+function guard<C extends object>(connection: C, check: () => void, savepoints: Savepoints): C {
   const get = (owner: C, name: string | symbol): unknown => {
     const member: unknown = Reflect.get(owner, name, owner);
     const call = (...inputs: readonly unknown[]): unknown => {
       check();
-      checkCall(name, inputs);
 
-      const answer: unknown = Reflect.apply(member as () => unknown, owner, inputs);
+      const { method, inputs: sent } = savepoints.translate({ method: name, inputs });
+      const answer: unknown = Reflect.apply(Reflect.get(owner, method, owner) as () => unknown, owner, sent);
 
       // The same connection of `mysql2`, with promises.
-      return name === 'promise' ? guard(answer as object, check) : answer;
+      return name === 'promise' ? guard(answer as object, check, savepoints) : answer;
     };
 
     return typeof member === 'function' ? call : member;
@@ -74,6 +42,7 @@ export class Loan {
   readonly failures: Error[] = [];
   #connection: object | undefined;
   #isOver = false;
+  #savepoints = 0;
 
   /** Whether the work of the transaction has ended. */
   get isOver(): boolean {
@@ -104,10 +73,16 @@ export class Loan {
     };
 
     try {
-      return await work(guard(this.#connection as C, check));
+      return await work(guard(this.#connection as C, check, new Savepoints(this.#newSavepoint.bind(this))));
     } finally {
       turn.isOver = true;
     }
+  }
+
+  #newSavepoint(): string {
+    this.#savepoints += 1;
+
+    return `orbel_${String(this.#savepoints)}`;
   }
 }
 
@@ -142,25 +117,8 @@ function openLoan({ loans }: Lender, { name }: DatabaseDriver): Loan {
   return loan;
 }
 
-// How many causes of an error are read: one may name itself.
-const deepest = 3;
-
-function withCauses(error: unknown, depth = deepest): readonly Error[] {
-  return error instanceof Error && depth >= 0 ? [error, ...withCauses(error.cause, depth - 1)] : [];
-}
-
 function isKnown(error: Error, { isConflict, outageOf, isReadOnly }: DatabaseDriver): boolean {
   return isConflict(error) || outageOf(error) !== undefined || isReadOnly?.(error) === true;
-}
-
-/** The error of the driver that an ORM wrapped, if the database refused a write or did not answer. */
-function failureIn(error: unknown, driver: DatabaseDriver): Error | undefined {
-  // The project has already said what this one means.
-  if (error instanceof RefusedError || error instanceof NotFoundError) {
-    return undefined;
-  }
-
-  return withCauses(error).find((cause) => isKnown(cause, driver));
 }
 
 interface Terms {
@@ -179,7 +137,7 @@ export async function lend<C extends object, R>(work: LentWork<C, R>, { lender, 
   try {
     return await loan.lend(work);
   } catch (error) {
-    const failure = failureIn(error, driver);
+    const failure = causesOf(error).find((cause) => isKnown(cause, driver));
 
     if (failure === undefined) {
       throw error;

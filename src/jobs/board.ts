@@ -53,15 +53,9 @@ export interface JobsStatus extends Readonly<Record<JobState, number>> {
   readonly undeclared: readonly UndeclaredJob[];
 }
 
-type Moment = number | string;
-type WorkerRow = Readonly<{ id: string; started_at: Moment; seen_at: Moment; expected_by: Moment }>;
+type WorkerRow = Readonly<{ id: string; started_at: number; seen_at: number; expected_by: number }>;
 
 const longestList = 100;
-
-// PostgreSQL gives a BIGINT as a text.
-function momentOf(value: Moment): number {
-  return Number(value);
-}
 
 /** What a person sees of the jobs, and does with those that failed. */
 export class JobBoard {
@@ -144,9 +138,9 @@ export class JobBoard {
 
     return rows.map(({ id, started_at: started, seen_at: seen, expected_by: expected }) => ({
       id,
-      started_at: momentOf(started),
-      seen_at: momentOf(seen),
-      late: momentOf(expected) < now,
+      started_at: started,
+      seen_at: seen,
+      late: expected < now,
     }));
   }
 
@@ -160,7 +154,7 @@ export class JobBoard {
       .limit(longestList)
       .execute();
 
-    return rows.map(({ created_at: created, ...row }) => ({ ...row, created_at: momentOf(created) }));
+    return rows.map(({ created_at: created, ...row }) => ({ ...row, created_at: created }));
   }
 
   async #schedules(now: number): Promise<readonly ScheduleStatus[]> {
@@ -168,8 +162,8 @@ export class JobBoard {
 
     return rows.map(({ next_at: next, ...row }) => ({
       ...row,
-      next_at: momentOf(next),
-      late: now - momentOf(next) > runPatience,
+      next_at: next,
+      late: now - next > runPatience,
     }));
   }
 

@@ -17,7 +17,7 @@ async function newRows(database = new Database('sqlite::memory:')): Promise<Rows
 
 test('what a constraint refuses is a conflict, and any other failure stays as it is', async () => {
   const rows = await newRows();
-  const insert = (name: string | null): Promise<unknown> => rows.write(() => rows.insert({ name }));
+  const insert = (name: string | null): Promise<unknown> => rows.insert({ name });
 
   await insert('a');
   await expect(insert('a')).rejects.toThrow('conflicts with what is stored');

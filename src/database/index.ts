@@ -1,4 +1,4 @@
-export { Database, type DatabaseOptions, type Origin, type Source } from './database.ts';
+export { Database, type DatabaseOptions, type Source } from './database.ts';
 export {
   type Access,
   type Connection,
@@ -16,7 +16,9 @@ export {
 } from './driver.ts';
 export { ConflictError } from './errors.ts';
 export { deleteExpiredRows } from './expired.ts';
+export type { Origin } from './failures.ts';
 export { type LentWork, Loan } from './loan.ts';
+export { instantOf } from './values.ts';
 export {
   findMigration,
   type Migration,

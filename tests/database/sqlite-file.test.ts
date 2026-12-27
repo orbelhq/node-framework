@@ -55,6 +55,41 @@ test('a file answers each request in its order, and says whether a transaction g
   ]);
 });
 
+const seats: readonly SqliteRequest[] = [
+  { action: 'script', text: 'CREATE TABLE seats (free BOOLEAN, tags JSON, note TEXT, held_at TEXT)' },
+  {
+    action: 'run',
+    text: 'INSERT INTO seats VALUES (?, ?, ?, ?)',
+    parameters: [false, '["a"]', '["a"]', new Date('2026-01-01T10:00:00Z')],
+  },
+  { action: 'run', text: "INSERT INTO seats VALUES (NULL, NULL, NULL, NULL), ('no', 1, '', '')" },
+];
+const readSeats = 'SELECT free, tags AS labels, note, held_at FROM seats';
+const readings: readonly (readonly SqliteRequest[])[] = [
+  [{ action: 'run', text: readSeats }],
+  [
+    { action: 'open', text: readSeats },
+    { action: 'next', parameters: [9] },
+  ],
+];
+
+test.each(readings)('a boolean and a JSON are read as such, by the type of their column', (...reading) => {
+  const answer = ask([...seats, ...reading]).at(-1) as { readonly rows: readonly object[] };
+
+  expect(answer.rows.map((row) => ({ ...row }))).toEqual([
+    { free: false, labels: ['a'], note: '["a"]', held_at: '2026-01-01T10:00:00.000Z' },
+    { free: null, labels: null, note: null, held_at: null },
+    { free: 'no', labels: 1, note: '', held_at: '' },
+  ]);
+});
+
+test('of two columns that share a name, the type of the last one counts', () => {
+  const text = 'SELECT free AS value, note AS value, note AS other, free AS other FROM seats';
+  const answer = ask([...seats, { action: 'run', text }]).at(-1) as { readonly rows: readonly object[] };
+
+  expect({ ...answer.rows[0] }).toEqual({ value: '["a"]', other: false });
+});
+
 test('a query is read in parts, and what is left of it once it ends is not', () => {
   const next: SqliteRequest = { action: 'next', parameters: [2] };
   const open: SqliteRequest = { action: 'open', text: numbers, parameters: ['[1, 2, 3]'] };

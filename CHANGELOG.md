@@ -12,6 +12,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - `APP_DEBUG=true` shows each event to a developer, with the text of the errors and what the log leaves out, in place of the
   lines.
 - `origin`, on each line of an error: `product`, `orbel` or `unknown` says where to look first.
+- The transaction of an ORM, on the connection that `app.database.connection` lends, is a savepoint of the one of Orbel. It
+  was refused.
 - A request that is refused before the application, such as a wrong `Host`, has an `X-Request-Id` and a line of the log.
 
 ### Changed
@@ -22,11 +24,18 @@ and the project uses [Semantic Versioning](https://semver.org/).
   address, and never the text of an error: its type, its code and its places are there. `UPGRADE.md` lists what moved.
 - **Breaking:** Orbel always writes the line. `config.logger`, `new Logger(...)` and a logger of the project are replaced by
   `app.logger`, `config.logLevel`, `config.accessLevel` and `config.writeLog`, which receives each line.
+- **Breaking:** the queries of Kysely read the same values on SQLite, PostgreSQL, MySQL and MariaDB: booleans, numbers for
+  `BIGINT`, times in UTC as the API writes them, and JSON. They take a `Date`. `UPGRADE.md` lists what changes.
 - **Breaking:** the level `warn` is `warning`, in the lines, in `LOG_LEVEL` and in `ACCESS_LOG_LEVEL`.
 - **Breaking:** `/database`, `/jobs` and `/eslint` export only what a project uses, or the author of a driver. `UPGRADE.md` lists
   the names that are gone.
 - **Breaking:** an `X-Request-Id` is kept when it is a UUID or 32 hexadecimal characters only.
 - **Breaking:** `APP_NAME`, `APP_VERSION` and `APP_ENV` have at most 100 characters, and no control character.
+
+### Fixed
+
+- A write that a constraint refuses in a query of Kysely answers `409`, as that of a table does, and no longer `500`. So does
+  one whose error the project or an ORM wrapped, and a database that does not answer is a `503` there too.
 
 ## [1.10.0] - 2026-12-26
 

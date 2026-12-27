@@ -26,13 +26,20 @@ type MakeColumn = (name: string, options?: { readonly length: number }) => objec
 
 /** What these tests use of Drizzle. */
 interface Orm {
+  transaction(work: (orm: Orm) => Promise<unknown>): Promise<unknown>;
+  execute(statement: object): Promise<unknown>;
   insert(table: Columns): { values(row: object): Promise<unknown> };
   select(): { from(table: Columns): { innerJoin(other: Columns, on: object): Promise<unknown> } };
 }
 
 // `import` would have the compiler read the declarations of Drizzle, which TypeScript 6 refuses: `skipLibCheck` is off.
 const load = createRequire(import.meta.url);
-const { eq } = load('drizzle-orm') as { eq: (left: unknown, right: unknown) => object };
+const { eq, sql: ormSql } = load('drizzle-orm') as {
+  readonly eq: (left: unknown, right: unknown) => object;
+  readonly sql: { readonly raw: (text: string) => object };
+};
+const rename = (id: number): object =>
+  ormSql.raw(`UPDATE orm_authors SET name = 'n${String(id)}' WHERE id = ${String(id)}`);
 const { drizzle } = load(isMysql ? 'drizzle-orm/mysql2' : 'drizzle-orm/node-postgres') as {
   drizzle: (options: { readonly client: object }) => Orm;
 };
@@ -108,6 +115,68 @@ await test('what an ORM writes in a transaction is stored with it, and goes when
   assert.equal(await countAuthors(), 0);
   await database.transaction(addWithOrm);
   assert.equal(await countAuthors(), 1);
+});
+
+const nora = { id: 10, name: 'Nora' };
+
+async function addAndFail(orm: Orm): Promise<void> {
+  await orm.insert(ormAuthors).values(nora);
+  throw new Error('undone');
+}
+
+/** Adds Ada, then Nora in a transaction of the ORM that fails, then Nora again in one that ends well. */
+async function addInParts(): Promise<void> {
+  await addWithOrm();
+  await assert.rejects(
+    withOrm((orm) => orm.transaction(addAndFail)),
+    /undone/,
+  );
+  await withOrm((orm) => orm.transaction((inner) => inner.insert(ormAuthors).values({ ...nora, id: 11 })));
+}
+
+await test('the transaction of an ORM is undone alone, and the one of Orbel undoes both', async () => {
+  const cancelled = database.transaction(async () => {
+    await addInParts();
+    throw new Error('cancelled');
+  });
+
+  await assert.rejects(cancelled, /cancelled/);
+  assert.equal(await countAuthors(), 0);
+  await database.transaction(addInParts);
+
+  const stored = await queries.selectFrom('orm_authors').select('id').orderBy('id').execute();
+
+  assert.deepEqual(stored, [{ id: 9 }, { id: 11 }]);
+});
+
+type Turn = PromiseWithResolvers<undefined>;
+
+/** Holds a row, then the one of the other transaction once this one holds it. */
+async function holdBoth(orm: Orm, own: number, turns: readonly [own: Turn, other: Turn]): Promise<void> {
+  await orm.execute(rename(own));
+  turns[0].resolve(undefined);
+  await turns[1].promise;
+  await orm.execute(rename(3 - own));
+}
+
+function holdInParts(own: number, turns: readonly [own: Turn, other: Turn]): Promise<unknown> {
+  const work = (orm: Orm): Promise<unknown> => orm.transaction((inner) => holdBoth(inner, own, turns));
+
+  return database.transaction(() => withOrm(work));
+}
+
+await test('a deadlock inside the transaction of an ORM is an outage', async () => {
+  await queries.insertInto('orm_authors').values({ id: 1, name: 'Ada' }).execute();
+  await queries.insertInto('orm_authors').values({ id: 2, name: 'Nora' }).execute();
+
+  const [one, two] = [Promise.withResolvers<undefined>(), Promise.withResolvers<undefined>()];
+  const ends = await Promise.allSettled([holdInParts(1, [one, two]), holdInParts(2, [two, one])]);
+  const failures = ends.filter((end) => end.status === 'rejected');
+
+  assert.deepEqual(
+    failures.map(({ reason }) => database.outageOf(reason)),
+    ['busy'],
+  );
 });
 
 await test('a join of two tables that name their columns alike keeps every value', async () => {

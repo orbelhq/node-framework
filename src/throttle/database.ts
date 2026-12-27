@@ -55,11 +55,10 @@ export class DatabaseCounter implements RateCounter {
     await this.#database.upsert(insertion, { hits: sql`counters.hits + 1` }).execute();
   }
 
-  // PostgreSQL gives a BIGINT as a text.
   async #read(id: string): Promise<number> {
-    const queries = this.#database.queries.$extendTables<{ counters: { id: string; hits: number | string } }>();
+    const queries = this.#database.queries.$extendTables<{ counters: { id: string; hits: number } }>();
     const { hits } = await queries.selectFrom('counters').select('hits').where('id', '=', id).executeTakeFirstOrThrow();
 
-    return Number(hits);
+    return hits;
   }
 }

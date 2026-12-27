@@ -57,6 +57,26 @@ says where one is missing:
 
 `Loan` stays as a type, for a driver that lends its connection.
 
+### The values of the queries
+
+`storage.queries` and `app.database.queries` read the same values on every database. The tables of models, and the
+connection lent to an ORM, read what they did.
+
+| Column                                              | In 1                                               | In 2                                               |
+| --------------------------------------------------- | -------------------------------------------------- | -------------------------------------------------- |
+| `BOOLEAN` of SQLite and MySQL                       | `0` or `1`                                         | `false` or `true`                                  |
+| `BIGINT` and `count` of PostgreSQL                  | `'42'`                                             | `42`, or its text beyond `Number.MAX_SAFE_INTEGER` |
+| `TIMESTAMPTZ`, `TIMESTAMP`, and `DATETIME` of MySQL | The text of the database: `2026-12-27 10:11:12+00` | `2026-12-27T10:11:12.000Z`                         |
+| `JSON` of SQLite and MariaDB                        | A text                                             | The list or the object                             |
+
+1. Remove the conversions of these values from your queries: `JSON.parse(row.tags)` and `row.paid === 1`. `Number(row.total)`
+   may stay.
+2. Give a `Date` to write or compare a time. The text of a time still works where it did.
+3. Replace a `catch` that reads the code of the driver for a duplicate, such as `23505`, by `error instanceof ConflictError`,
+   of `@orbel/framework/data`. The error of the driver is its `cause`.
+
+A driver of your own gives these values from its `dialect`, and takes a `Date`.
+
 ## From 1.9 to 1.10
 
 Nothing to change in most projects. Look at these:

@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
-import { PostgresDialect, type PostgresPool, type RawBuilder, sql } from 'kysely';
-import { type ClientBase, Pool, type PoolConfig, types } from 'pg';
+import { PostgresDialect, type RawBuilder, sql } from 'kysely';
+import { type ClientBase, Pool, type PoolClient, type PoolConfig } from 'pg';
 
 import { type DatabaseTimeouts, databaseTimeouts } from '../config/index.ts';
 import {
@@ -18,10 +18,7 @@ import {
   type RowId,
   upsertOnConflict,
 } from '../database/index.ts';
-
-// A date is no moment, and a time without a zone is in UTC: pg would read both in the time zone of the server.
-const { DATE, TIMESTAMP, TIMESTAMPTZ } = types.builtins;
-const textTypes: ReadonlySet<number> = new Set([DATE, TIMESTAMP, TIMESTAMPTZ]);
+import { type Clients, textParsers, uniform } from './values.ts';
 
 // restrict_violation, foreign_key_violation, unique_violation, exclusion_violation. A missing value is a bug instead.
 const conflicts: ReadonlySet<unknown> = new Set(['23001', '23503', '23505', '23P01']);
@@ -45,14 +42,6 @@ function outageOf(error: unknown): Outage | undefined {
   return code === undefined ? unspoken.find(([, shape]) => shape.test(message))?.[0] : outages.get(code);
 }
 
-function asText(value: string): string {
-  return value;
-}
-
-function parserOf(type: Parameters<typeof types.getTypeParser>[0], format?: 'text' | 'binary'): unknown {
-  return textTypes.has(type) ? asText : types.getTypeParser(type, format);
-}
-
 // The query that runs has the error too, and so does the next one. Without a listener, a connection that the server
 // cuts, idle or between two queries of a transaction, would stop the process. The pool replaces it.
 function ignoreCut(): void {
@@ -60,7 +49,7 @@ function ignoreCut(): void {
 }
 
 function connect(settings: PoolConfig): Pool {
-  const pool = new Pool({ ...settings, keepAlive: true, types: { getTypeParser: parserOf } });
+  const pool = new Pool({ ...settings, keepAlive: true, types: textParsers });
 
   pool.on('error', ignoreCut);
   pool.on('connect', (client) => client.on('error', ignoreCut));
@@ -69,10 +58,10 @@ function connect(settings: PoolConfig): Pool {
 }
 
 /** The connections of a pool, but those that a renewal ends. The request that finds one waits in the queue again. */
-function renewed(pool: Pool, renewal: Renewal): PostgresPool {
+function renewed(pool: Pool, renewal: Renewal): Clients {
   pool.on('connect', renewal.opened.bind(renewal));
 
-  const take = async (): ReturnType<PostgresPool['connect']> => {
+  const take = async (): Promise<PoolClient> => {
     const client = await pool.connect();
 
     if (renewal.isOver(client)) {
@@ -88,8 +77,8 @@ function renewed(pool: Pool, renewal: Renewal): PostgresPool {
 }
 
 /** The connections of a pool, each one known to the loan of the transaction that takes it. */
-function lending(pool: PostgresPool, loans: AsyncLocalStorage<Loan>): PostgresPool {
-  const connectForLoan = async (): ReturnType<PostgresPool['connect']> => {
+function lending(pool: Clients, loans: AsyncLocalStorage<Loan>): Clients {
+  const connectForLoan = async (): Promise<PoolClient> => {
     const client = await pool.connect();
 
     loans.getStore()?.take(client);
@@ -124,7 +113,12 @@ function open(connectionString: string, max?: number, timeouts = databaseTimeout
   const loans = new AsyncLocalStorage<Loan>();
   const pool = lending(renewed(limited({ connectionString, max }, timeouts), renewal), loans);
 
-  return { dialect: new PostgresDialect({ pool }), renew: renewal.renew.bind(renewal), runScript, loans };
+  return {
+    dialect: new PostgresDialect({ pool: uniform(pool) }),
+    renew: renewal.renew.bind(renewal),
+    runScript,
+    loans,
+  };
 }
 
 function onlyRead(client: ClientBase, done: (error?: Error) => void): void {
@@ -134,7 +128,7 @@ function onlyRead(client: ClientBase, done: (error?: Error) => void): void {
 function openReplica(connectionString: string, max?: number, timeouts = databaseTimeouts): Connection {
   const pool = limited({ connectionString, max, verify: onlyRead }, timeouts);
 
-  return { dialect: new PostgresDialect({ pool }), runScript };
+  return { dialect: new PostgresDialect({ pool: uniform(pool) }), runScript };
 }
 
 // The statements that wait for the transactions before them, for as long as these last, and let the others read and

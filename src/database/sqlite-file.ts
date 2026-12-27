@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlite';
 import type { MessagePort } from 'node:worker_threads';
 
 /**
@@ -27,6 +27,38 @@ type Result = Pick<SqliteAnswer, 'rows' | 'changes' | 'lastId'>;
 // A write waits up to 5 seconds for another process to finish its own, instead of failing at once.
 const busyTimeout = 5000;
 
+type Row = Record<string, unknown>;
+type Read = (value: unknown) => unknown;
+
+// What a column holds, by the type that its table gives it: SQLite has neither booleans nor JSON.
+const reads: ReadonlyMap<string | undefined, Read> = new Map<string, Read>([
+  ['BOOLEAN', (value) => (typeof value === 'number' ? value !== 0 : value)],
+  ['JSON', (value) => (typeof value === 'string' ? (JSON.parse(value) as unknown) : value)],
+]);
+
+/** Gives the rows of a statement the values that the other databases have. */
+function readerOf(statement: StatementSync): (row: Row) => Row {
+  // Of the columns that share a name, a row holds the last one.
+  const types = new Map(statement.columns().map(({ name, type }) => [name, reads.get(type?.toUpperCase())]));
+  const converted = [...types].flatMap(([name, read]) => (read === undefined ? [] : [[name, read] as const]));
+
+  return (row) => {
+    for (const [name, read] of converted) {
+      row[name] = read(row[name]);
+    }
+
+    return row;
+  };
+}
+
+function* readEach(statement: StatementSync, parameters: readonly SQLInputValue[]): Generator<Row, void> {
+  const read = readerOf(statement);
+
+  for (const row of statement.iterate(...parameters)) {
+    yield read(row);
+  }
+}
+
 /** The code of a file that another process, or another request, holds for longer than the time to wait. */
 export const busy = 5;
 
@@ -34,6 +66,10 @@ export const busy = 5;
 export const busyCodes: readonly unknown[] = [busy, 261, 517];
 
 function toInput(value: unknown): SQLInputValue {
+  if (value instanceof Date) {
+    return value.toISOString();
+  }
+
   return (typeof value === 'boolean' ? Number(value) : value) as SQLInputValue;
 }
 
@@ -62,14 +98,12 @@ const nothing: Result = { rows: [] };
 export class SqliteFile {
   readonly #path: string;
   #sqlite: DatabaseSync | undefined;
-  #parts: Iterator<unknown> = [].values();
+  #parts: Iterator<Row> = [].values();
 
   readonly #actions: Readonly<Record<SqliteRequest['action'], Action>> = {
     run: (text, parameters) => this.#run(text, parameters.map(toInput)),
     open: (text, parameters) => {
-      this.#parts = this.#open()
-        .prepare(text)
-        .iterate(...parameters.map(toInput));
+      this.#parts = readEach(this.#open().prepare(text), parameters.map(toInput));
 
       return nothing;
     },
@@ -128,7 +162,7 @@ export class SqliteFile {
     const statement = this.#open().prepare(text);
 
     if (statement.columns().length > 0) {
-      return { rows: statement.all(...parameters) };
+      return { rows: statement.all(...parameters).map(readerOf(statement)) };
     }
 
     const { changes, lastInsertRowid } = statement.run(...parameters);

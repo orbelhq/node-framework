@@ -94,7 +94,7 @@ export class Schedules {
       return false;
     }
 
-    this.#nextTimes.set(schedule.name, Number(row.next_at));
+    this.#nextTimes.set(schedule.name, row.next_at);
 
     return true;
   }

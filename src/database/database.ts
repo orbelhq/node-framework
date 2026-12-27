@@ -3,18 +3,19 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { CompiledQuery, Kysely, type QueryResult, sql } from 'kysely';
 
 import type { DatabaseTimeouts } from '../config/index.ts';
+import { confirmedDialect, type Listener } from './confirmation.ts';
 import {
   type Access,
-  confirmedDialect,
   type Connection,
   type DatabaseDriver,
   type Insertion,
-  type Listener,
   type Outage,
   type Queries,
   upsertOnConflict,
 } from './driver.ts';
+import type { ConflictError } from './errors.ts';
 import { deleteExpiredRows } from './expired.ts';
+import { Failures, type Origin } from './failures.ts';
 import { lend, lentFailures, type LentWork, withLoan } from './loan.ts';
 import { applyMigrations, type Migration, migrationsFolder, readMigrations, type Target } from './migrations.ts';
 import { Replica } from './replica.ts';
@@ -73,9 +74,6 @@ export interface Source {
   readonly replica: Source;
 }
 
-/** The database that an error comes from: the one of `DATABASE_URL`, or its replica. */
-export type Origin = 'primary' | 'replica';
-
 /** The SQL database of an API, at its `DATABASE_URL`. It connects with its first query. */
 export class Database implements Source {
   readonly driver: DatabaseDriver;
@@ -88,9 +86,7 @@ export class Database implements Source {
   readonly #onAccess: DatabaseOptions['onAccess'];
   #access: Access | undefined;
   #told: Access = 'read_write';
-  // The errors of the writes that a server refused as it only reads.
-  readonly #refusals = new WeakSet<object>();
-  readonly #origins = new WeakMap<object, Origin>();
+  readonly #failures: Failures;
   // Followed by each `await` of the work: a table that was made before the transaction then writes in it.
   readonly #transaction = new AsyncLocalStorage<Queries>();
 
@@ -101,12 +97,17 @@ export class Database implements Source {
     this.#url = url;
     this.#onAccess = settings.onAccess;
     this.driver = driverOf(url, drivers);
+    this.#failures = new Failures(this.driver);
     this.#connection = this.driver.open(url, settings.maxConnections, settings.timeouts);
 
-    const listener = { hear: this.#hearFrom('primary'), confirm: this.#confirm.bind(this) };
+    const listener = {
+      hear: this.#failures.hearFrom('primary'),
+      confirm: this.#confirm.bind(this),
+      translate: this.conflictOf.bind(this),
+    };
 
     this.#queries = new Kysely({ dialect: confirmedDialect(this.#connection.dialect, listener) });
-    this.replica = new Replica(this, settings, this.#hearFrom('replica'));
+    this.replica = new Replica(this, settings, this.#failures.hearFrom('replica'));
   }
 
   /**
@@ -135,7 +136,7 @@ export class Database implements Source {
    * without a transaction, and on SQLite.
    */
   connection<C extends object, R>(work: LentWork<C, R>): Promise<R> {
-    return lend(work, { lender: this.#connection, driver: this.driver, hear: this.#hearFrom('primary') });
+    return lend(work, { lender: this.#connection, driver: this.driver, hear: this.#failures.hearFrom('primary') });
   }
 
   /**
@@ -216,26 +217,25 @@ export class Database implements Source {
     const access = await this.#ask((query) => execute(CompiledQuery.raw(query))).catch(() => undefined);
 
     if (access === 'read_only') {
-      suspects.forEach((error) => this.#refusals.add(error as object));
+      suspects.forEach((error) => {
+        this.#failures.refused(error as object);
+      });
     }
-  }
-
-  #hearFrom(origin: Origin): Listener['hear'] {
-    return (error) => {
-      if (error instanceof Error) {
-        this.#origins.set(error, origin);
-      }
-    };
   }
 
   /** The database that an error comes from, if it is one of theirs. */
   originOf(error: unknown): Origin | undefined {
-    return this.#origins.get(error as object);
+    return this.#failures.originOf(error);
   }
 
-  /** Why the database could not answer a query, if it is not the query itself. */
+  /** Why the database could not answer a query, if it is not the query itself, whatever wrapped its error. */
   outageOf(error: unknown): Outage | undefined {
-    return this.#refusals.has(error as object) ? 'busy' : this.driver.outageOf(error);
+    return this.#failures.outageOf(error);
+  }
+
+  /** The `409` of a write that a constraint refused, whatever wrapped its error. */
+  conflictOf(error: unknown): ConflictError | undefined {
+    return this.#failures.conflictOf(error);
   }
 
   /** Throws when a table that `expires` names cannot be read: each request that needs it would fail. */

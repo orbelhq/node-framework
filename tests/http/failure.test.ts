@@ -51,6 +51,18 @@ test.each(refusals)('an error for the client is answered and not logged: %p', as
   expect(lines).toEqual([]);
 });
 
+const duplicate = Object.assign(new Error('UNIQUE constraint failed: users.email'), { errcode: 2067 });
+
+test.each([duplicate, new Error('Failed query', { cause: duplicate })])(
+  'a duplicate that the project did not expect is a conflict, wrapped or not: %p',
+  async (error) => {
+    const { body, lines } = await answer(error);
+
+    expect(body).toMatchObject({ status: 409, detail: new ConflictError(duplicate).message });
+    expect(lines).toEqual([]);
+  },
+);
+
 test('an internal error is logged, and hidden from the client', async () => {
   const { body, lines } = await answer(new Error('password of the database'));
 

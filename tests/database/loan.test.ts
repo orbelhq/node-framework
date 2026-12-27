@@ -125,46 +125,43 @@ test('SQLite lends no connection, in a transaction or not', async () => {
   await database.close();
 });
 
-const boundaries = [
-  'begin',
-  ' BEGIN ISOLATION LEVEL SERIALIZABLE',
-  'START  TRANSACTION',
-  'commit;',
-  'END',
-  'ABORT',
-  'rollback',
-  'ROLLBACK WORK',
-  { text: 'begin' },
-  { sql: 'commit' },
-];
-const inside = [
-  'savepoint sp1',
-  'release savepoint sp1',
-  'rollback to savepoint sp1',
-  'ROLLBACK WORK TO sp1',
-  'SELECT 1',
-  { text: 'UPDATE users SET name = $1' },
-];
-
-function askEach(connection: Native): Promise<void> {
-  for (const statement of boundaries) {
-    expect(() => connection.query(statement)).toThrow('Orbel starts and ends the transaction');
-  }
-
-  expect(() => connection.release()).toThrow('Orbel starts and ends the transaction');
-  inside.forEach((statement) => connection.query(statement));
-  connection.on('end');
-
-  return Promise.resolve();
-}
-
-test('the lent connection neither starts, ends nor gives back the transaction, and takes its savepoints', async () => {
+/** What the connection is asked, when the work makes these calls on the one that it is lent. */
+async function askedBy(work: (connection: Native) => unknown): Promise<readonly unknown[]> {
   const native = new Native();
   const database = lending(native);
 
-  await database.transaction(() => database.connection(askEach));
-  expect(native.asked).toEqual([...inside, 'end']);
+  await database.transaction(async () => {
+    await database.connection((connection: Native) => Promise.resolve(work(connection)));
+    await database.connection((connection: Native) => Promise.resolve(work(connection)));
+  });
   await database.close();
+
+  return native.asked;
+}
+
+test('the transaction of an ORM is a savepoint, whose name no other one has', async () => {
+  const asked = await askedBy((connection) => {
+    connection.query('begin');
+    connection.promise().query({ text: 'commit' });
+  });
+
+  expect(asked).toEqual([
+    'SAVEPOINT orbel_1',
+    { text: 'RELEASE SAVEPOINT orbel_1' },
+    'SAVEPOINT orbel_2',
+    { text: 'RELEASE SAVEPOINT orbel_2' },
+  ]);
+});
+
+test('the lent connection neither ends nor gives back the transaction', async () => {
+  const refused = 'Orbel starts and ends the transaction';
+  const asked = await askedBy((connection) => {
+    expect(() => connection.query('COMMIT')).toThrow(refused);
+    expect(() => connection.release()).toThrow(refused);
+    connection.on('end');
+  });
+
+  expect(asked).toEqual(['end', 'end']);
 });
 
 const refusalOf = (errcode: unknown): Error => Object.assign(new Error('The database refused.'), { errcode });
