@@ -49,6 +49,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The API starts under `node --watch` with SQLite, which `npm run dev` of a project uses: the database did not answer.
 - A write that a constraint refuses in a query of Kysely answers `409`, and no longer `500`. So does
   one whose error the project or an ORM wrapped, and a database that does not answer is a `503` there too.
 

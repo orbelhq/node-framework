@@ -17,8 +17,9 @@ export class SqliteThread {
   #isStopped = false;
 
   constructor(path: string) {
-    // Without the flags of the process, some of which a thread refuses.
-    this.#worker = new Worker(program, { workerData: path, execArgv: [] });
+    // Without the flags of the process, some of which a thread refuses, nor its environment: under `node --watch`, a
+    // variable makes the thread send the files that it loads, among the answers.
+    this.#worker = new Worker(program, { workerData: path, execArgv: [], env: {} });
     this.#worker.on('message', this.#receive.bind(this));
     this.#worker.on('error', this.#stop.bind(this));
     this.#worker.on('exit', this.#stop.bind(this));
