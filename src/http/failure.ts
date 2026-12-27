@@ -133,7 +133,9 @@ export class Failures {
   /** The `503` of a query that the database could not answer, any other error as its problem. */
   #problemOf(thrown: unknown): Problem {
     const { problems, database, config } = this.#context;
-    const error = problems.of(thrown);
+    const known = problems.of(thrown);
+    const conflict = database.conflictOf(known);
+    const error = conflict ? problems.of(conflict) : known;
     const outage = database.outageOf(error);
 
     return outage === undefined ? toProblem(error, config.debug) : outageProblem(outage, error);

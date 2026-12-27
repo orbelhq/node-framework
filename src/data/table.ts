@@ -112,7 +112,7 @@ export class Table<T extends Model, Input = T> {
   create(values: NewRow<Input>): Promise<T> {
     const sent = this.#sentOf(values);
 
-    return this.#retried(() => this.#rows.write(() => this.#insert(sent)));
+    return this.#retried(() => this.#insert(sent));
   }
 
   /** Changes the fields given and keeps the others, once `check` accepts the row. Throws as `find` and `create` do. */

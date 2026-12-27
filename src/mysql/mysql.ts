@@ -15,6 +15,7 @@ import {
   outagesOf,
   Renewal,
 } from '../database/index.ts';
+import { toTime, uniform } from './values.ts';
 
 // A duplicate entry, then the two sides of a foreign key. A missing value is a bug instead.
 const conflicts: ReadonlySet<unknown> = new Set([1062, 1451, 1452]);
@@ -45,6 +46,12 @@ const refusals: ReadonlySet<unknown> = new Set(['ER_OPTION_PREVENTS_STATEMENT', 
 // leave out that the error is fatal.
 const closed = "Can't add new command when connection is in closed state";
 
+// A deadlock ends the whole transaction, and the savepoints of an ORM with it: going back to one fails in its turn, and
+// that error is the one that the ORM gives.
+function hasNoSavepoint({ code, message = '' }: Failure): boolean {
+  return code === 'ER_SP_DOES_NOT_EXIST' && message.startsWith('SAVEPOINT');
+}
+
 // So has the query on a connection that broke before it, whose error is fatal.
 function outageWithoutCode({ errno, fatal, message = '' }: Failure): Outage | undefined {
   if (errno === slowQuery) {
@@ -56,6 +63,10 @@ function outageWithoutCode({ errno, fatal, message = '' }: Failure): Outage | un
 
 function outageOf(error: unknown): Outage | undefined {
   const failure = error as Failure;
+
+  if (hasNoSavepoint(failure)) {
+    return 'busy';
+  }
 
   return failure.code === undefined ? outageWithoutCode(failure) : outages.get(failure.code);
 }
@@ -195,7 +206,7 @@ function open(uri: string, connectionLimit = 10, timeouts = databaseTimeouts): C
   pool.on('connection', renewal.opened.bind(renewal));
 
   return {
-    ...connect(lending(inTime(pool, timeouts, renewal), loans), sessionOf(timeouts)),
+    ...connect(uniform(lending(inTime(pool, timeouts, renewal), loans)), sessionOf(timeouts)),
     renew: renewal.renew.bind(renewal),
     loans,
   };
@@ -204,7 +215,7 @@ function open(uri: string, connectionLimit = 10, timeouts = databaseTimeouts): C
 function openReplica(uri: string, connectionLimit = 10, timeouts = databaseTimeouts): Connection {
   const pool = inTime(limited({ uri, connectionLimit }, timeouts), timeouts);
 
-  return connect(pool, sessionOf(timeouts), 'SET SESSION TRANSACTION READ ONLY');
+  return connect(uniform(pool), sessionOf(timeouts), 'SET SESSION TRANSACTION READ ONLY');
 }
 
 function openForScripts(uri: string): Connection {
@@ -243,5 +254,5 @@ export const mysql: DatabaseDriver = {
   // MySQL has no DO NOTHING: the id that stays the same changes nothing.
   upsert: (insertion, update) => insertion.onDuplicateKeyUpdate({ id: sql.ref('id'), ...update }),
   toId: (id) => sql.val(id),
-  toTime: (time) => time.replace('T', ' ').replace('Z', ''),
+  toTime,
 };

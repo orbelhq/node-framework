@@ -229,6 +229,13 @@ test('a slow query of MariaDB and a connection that broke have no code', () => {
   expect(failures.map((failure) => mysql.outageOf(failure))).toEqual(['busy', 'lost', 'lost', undefined]);
 });
 
+test('a savepoint that a deadlock took with it is an outage, and a function that is missing a bug', () => {
+  const code = 'ER_SP_DOES_NOT_EXIST';
+  const messages = ['SAVEPOINT orbel_1 does not exist', 'FUNCTION shop.total does not exist', undefined];
+
+  expect(messages.map((message) => mysql.outageOf({ code, message }))).toEqual(['busy', undefined, undefined]);
+});
+
 test('a transaction lends its connection of mysql2, with promises too, until its end', async () => {
   const asked: string[] = [];
   const url = await serve(welcome.bind(undefined, asked));

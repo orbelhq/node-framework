@@ -94,8 +94,7 @@ export function dialectOf({ name }: DatabaseDriver): JobsDialect {
 
 /** Reads the time of the database, in milliseconds since 1970. */
 export async function readNow(queries: Pick<Queries, 'getExecutor'>, { now }: JobsDialect): Promise<number> {
-  const { rows } = await sql<{ moment: number | string }>`SELECT ${sql.raw(now)} AS moment`.execute(queries);
+  const { rows } = await sql<{ moment: number }>`SELECT ${sql.raw(now)} AS moment`.execute(queries);
 
-  // PostgreSQL gives a BIGINT as a text.
   return Number(rows[0]?.moment);
 }

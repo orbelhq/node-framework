@@ -1,4 +1,4 @@
-import type { DatabaseDriver } from '../database/index.ts';
+import { type DatabaseDriver, instantOf } from '../database/index.ts';
 import type { JsonSchema } from '../validation/index.ts';
 import type { Fields } from './rows.ts';
 
@@ -17,13 +17,6 @@ function ofText(convert: (text: string) => unknown): Convert {
   return (value) => (typeof value === 'string' ? convert(value) : value);
 }
 
-// A time without a zone is in UTC, as every time that this module writes. PostgreSQL shortens a zone to its hours.
-function toInstant(text: string): string {
-  const zoned = /(z|[+-]\d\d(:?\d\d)?)$/i.test(text) ? text : `${text}Z`;
-
-  return new Date(zoned.replace(' ', 'T').replace(/([+-]\d\d)$/, '$1:00')).toISOString();
-}
-
 const json: Column = {
   write: (value) => (value === null ? null : JSON.stringify(value)),
   read: ofText((text) => JSON.parse(text)),
@@ -32,7 +25,7 @@ const number: Column = { write: asIs, read: ofText(Number) };
 const boolean: Column = { write: asIs, read: (value) => (typeof value === 'number' ? value !== 0 : value) };
 
 function columnsOf({ toTime }: DatabaseDriver): ReadonlyMap<unknown, Column> {
-  const time: Column = { write: ofText((text) => toTime(toInstant(text))), read: ofText(toInstant) };
+  const time: Column = { write: ofText((text) => toTime(instantOf(text))), read: ofText(instantOf) };
 
   return new Map([
     ['array', json],

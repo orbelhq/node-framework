@@ -1,7 +1,8 @@
 import { Kysely, type KyselyPlugin, type OperationNode, RawNode, SelectQueryNode } from 'kysely';
 
 import type { Database, DatabaseOptions, Source } from './database.ts';
-import { confirmedDialect, type Connection, type DatabaseDriver, type Listener, type Queries } from './driver.ts';
+import { confirmedDialect, type Listener } from './confirmation.ts';
+import type { Connection, DatabaseDriver, Queries } from './driver.ts';
 
 function refusal(): Error {
   return new TypeError('The replica only reads: write with the storage itself, not with its replica.');

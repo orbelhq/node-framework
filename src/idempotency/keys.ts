@@ -22,8 +22,7 @@ type Row = Readonly<{
   expires_at: number;
 }>;
 
-// PostgreSQL gives a BIGINT as a text.
-type Found = Pick<Row, 'fingerprint' | 'owner' | 'response'> & { readonly expires_at: number | string };
+type Found = Pick<Row, 'expires_at' | 'fingerprint' | 'owner' | 'response'>;
 
 function now(): number {
   return Math.floor(Date.now() / 1000);
@@ -57,7 +56,7 @@ function answerOf(row: Found, attempt: Attempt): Response | undefined {
   }
 
   if (row.response === '') {
-    throw stillRuns(Number(row.expires_at) - now());
+    throw stillRuns(row.expires_at - now());
   }
 
   return setHeaders(keptResponse(row.response), { 'Idempotent-Replayed': 'true' });

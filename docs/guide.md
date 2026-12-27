@@ -234,6 +234,21 @@ const waiting = await storage.queries
   .execute();
 ```
 
+A query of Kysely reads and writes the same values on every database:
+
+| Column                                              | What it gives                                                            | What it takes                             |
+| --------------------------------------------------- | ------------------------------------------------------------------------ | ----------------------------------------- |
+| `BOOLEAN`                                           | A boolean                                                                | A boolean                                 |
+| `BIGINT`, and a `count`                             | A number, or its text beyond `Number.MAX_SAFE_INTEGER`                   | A number                                  |
+| `TIMESTAMPTZ`, `TIMESTAMP`, and `DATETIME` of MySQL | A text in UTC, to the millisecond: `2026-12-27T10:11:12.345Z`            | A `Date`: MySQL refuses a text with a `Z` |
+| `TEXT` for a time, in SQLite                        | The text that is stored                                                  | A `Date`, stored as that text             |
+| `DATE`                                              | A text: `2026-12-27`                                                     | The same text                             |
+| `JSON`                                              | The list or the object                                                   | `JSON.stringify(value)`                   |
+| `DECIMAL`                                           | A text, and a number with SQLite: keep an amount in cents, in a `BIGINT` | A number or a text                        |
+
+SQLite knows a boolean and a JSON by the type of the column, `BOOLEAN` or `JSON`, and throws for an integer that JavaScript
+would round. A write that a constraint refuses throws a `ConflictError`, which answers `409`.
+
 `storage.transaction(async () => { ... })` keeps several writes, or none. The queries and the tables awaited inside are
 part of it, without a parameter to pass along.
 
@@ -316,10 +331,12 @@ of the `context` of the query, which they share.
 - An idempotent route has a transaction already: call `connection` alone in it. Without a transaction, or on SQLite, it
   throws.
 - Await every query inside the work: the connection is refused after it.
-- Orbel starts and ends the transaction, so `db.transaction` of the ORM is refused. On MySQL, a statement such as
+- Orbel starts and ends the transaction. `db.transaction` of the ORM is a part of it, a savepoint: when it fails, what it
+  wrote is undone alone. It takes no level of isolation. On MySQL, a statement such as
   `CREATE TABLE` ends it too, and nothing refuses that one.
 - A duplicate leaves `connection` as a `ConflictError`, which answers `409`, and an outage answers `503`. To give either
   another meaning, catch it around `connection`.
+- The ORM converts the values itself: `pg` gives it a `BIGINT` as a text, for instance.
 - Any other error stays the one of the ORM. Its message may hold the values of the query: the log leaves it out, and so
   must what you write yourself.
 - An ORM belongs to the storage of a domain. In a flat one, import it in the service, in a file that the service calls, such

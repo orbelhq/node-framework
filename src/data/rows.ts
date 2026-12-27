@@ -2,7 +2,6 @@ import { type RawBuilder, sql, type SqlBool } from 'kysely';
 
 import type { Queries, RowId, Source } from '../database/index.ts';
 import type { Columns } from './columns.ts';
-import { ConflictError } from './errors.ts';
 import type { PageRequest } from './page.ts';
 
 /** The values of a row by field: its id with the others. */
@@ -157,24 +156,10 @@ export class Rows {
   locked<R>(id: RowId, work: (stored: Fields | undefined) => Promise<R>): Promise<R> {
     const { driver } = this.#database;
 
-    return this.write(() =>
-      this.#database.transaction(async () => {
-        await driver.lock(this.#database.queries, this.#mapping.name, id);
+    return this.#database.transaction(async () => {
+      await driver.lock(this.#database.queries, this.#mapping.name, id);
 
-        return work(await this.#held(id));
-      }),
-    );
-  }
-
-  /**
-   * Runs a write. The database refuses what the checks let through, as a `ConflictError`: two requests that take the
-   * same value at the same time.
-   */
-  async write<R>(work: () => Promise<R>): Promise<R> {
-    try {
-      return await work();
-    } catch (error) {
-      throw this.#database.driver.isConflict(error) ? new ConflictError(error) : error;
-    }
+      return work(await this.#held(id));
+    });
   }
 }

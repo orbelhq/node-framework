@@ -26,8 +26,8 @@ export type JobRow = Readonly<{
   created_at: number;
 }>;
 
-/** A row of `orbel_job_schedules`. PostgreSQL gives a BIGINT as a text. */
-export type ScheduleRow = Readonly<{ name: string; cron: string; time_zone: string; next_at: number | string }>;
+/** A row of `orbel_job_schedules`. */
+export type ScheduleRow = Readonly<{ name: string; cron: string; time_zone: string; next_at: number }>;
 
 /** The priorities, as a row keeps them: the first one is taken first. */
 export const priorities = { high: 1, normal: 2, low: 3 } as const;

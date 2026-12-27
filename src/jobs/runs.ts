@@ -39,10 +39,7 @@ const columns = [
   'available_at',
 ] as const;
 
-// PostgreSQL gives a BIGINT as a text.
-type Read = Readonly<Pick<JobRow, 'id' | 'name' | 'attempts' | 'max_attempts'>> &
-  Readonly<Record<'retry_wait_ms' | 'lease_ms' | 'available_at', number | string>> &
-  Readonly<{ expires_at: number | string | null }>;
+type Read = Pick<JobRow, (typeof columns)[number]>;
 
 function dueJob(row: Read): DueJob {
   return {
@@ -50,9 +47,9 @@ function dueJob(row: Read): DueJob {
     name: row.name,
     attempt: row.attempts + 1,
     maxAttempts: row.max_attempts,
-    retryWait: Number(row.retry_wait_ms),
-    lease: Number(row.lease_ms),
-    expiresAt: row.expires_at === null ? null : Number(row.expires_at),
+    retryWait: row.retry_wait_ms,
+    lease: row.lease_ms,
+    expiresAt: row.expires_at,
   };
 }
 

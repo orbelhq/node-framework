@@ -78,8 +78,8 @@ of the process wait: it must not wait for one of them itself, such as a load tha
 
 `Database.connection` lends an ORM the connection of that transaction (`database/loan.ts`): the pool of the driver tells
 the loan which one it gave. The work gets a guard in front of it, which refuses a call once the work or the transaction is
-over, as the pool may have given the connection to another request, and a `begin` or a `commit`, which would store the
-writes too early. SQLite, whose connection lives in its thread, has none to lend.
+over, as the pool may have given the connection to another request. A `begin` of the ORM would store the writes too early:
+it becomes a savepoint (`database/savepoints.ts`). SQLite, whose connection lives in its thread, has none to lend.
 
 ## A background job
 
