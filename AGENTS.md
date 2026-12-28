@@ -1,0 +1,126 @@
+# Write the core of Orbel for Node.js
+
+This repository is the core: the difficult work that people who build an API never see. It is not the
+[skeleton](https://github.com/orbelhq/node) that they receive. These rules have no exception. When one of them blocks
+you, stop and say so: it changes for everyone, or not at all.
+
+## Never invent
+- The rules of Orbel 4.0 decide what the core does, and your task names those that it builds. What they do not say does
+  not exist: ask. If you cannot read them, ask.
+- Open the source or the official documentation before you use a function, an option, an RFC or a package. Never write
+  one from memory.
+- Say what you ran and what it answered. What you did not run is "not checked", never "it works".
+- Do what was asked, and nothing more: no option, no hook, no file "for later".
+
+## The limits
+The CI refuses what goes over, in the code and in the tests. The way out is a better design: the tricks of the last
+column are refused too, by the CI or by the reader.
+
+| Limit | When you reach it | Never |
+| --- | --- | --- |
+| 3 parameters; 7 to create an object | Name the value that groups those that go together, or split the function by responsibility | An object whose type has no name, a rest parameter, a setter called before the real method |
+| 20 lines in a function | Name one of its steps after what it does | `part1()` and `part2()`, two statements on one line |
+| 2 levels of nesting | Send the abnormal case out first, or name the inner block | The same nesting hidden in closures |
+| 10 paths, cognitive complexity of 15 | A union of types with a `switch`, a lookup by key, or one function for each case | A long condition moved to a variable |
+| 200 lines in a file | It has two reasons to change: the second gets its own module | A module or a parent that only holds the rest |
+
+An interface has no limit of fields. The blank lines and the comments are not counted, and a closure counts with the
+function that surrounds it.
+
+No `biome-ignore`, `@ts-ignore`, `@ts-expect-error`, `any`, `!`, `as` that nothing checked, local configuration or
+skipped test. A type predicate checks an unknown value, and gives it its type.
+
+## Where things go
+- `src/index.ts` is what a project can use, and nothing else. `exports` in `package.json` closes the rest.
+- `src/domain/` is what the business of a project uses. It knows only the language: no database, no HTTP, no clock, no
+  chance, and nothing else of the core.
+- `src/<capability>/` is the rest, one module per file: `action`, `routing`, `validation`, `http`, `persistence`,
+  `jobs`, `security`, `observability`, `files`, `notifications`, `app`, `package`, `config`, `command`, `testing`. A
+  new folder is a decision: ask.
+- `migrations/` holds the tables of the core, `test/` its tests.
+- The core knows no business, and never the skeleton.
+- Node.js first, then a well-known package, then our code. A new package is a decision: ask.
+
+## Design
+| Principle | Here, it means |
+| --- | --- |
+| Single responsibility | You can say what a class or a module does in one sentence, without "and" |
+| Open/closed | A new database or provider is a new class behind the same interface, not one more `if` in five files |
+| Liskov substitution | A class keeps every promise of its interface: no "not supported", no caller that asks which one it has |
+| Interface segregation | A caller receives only the methods that it calls |
+| Dependency inversion | The constructor receives what it needs. No module holds a state, and nothing reads a global |
+| Don't repeat yourself, single source of truth | A rule, a number or a name is written once. The rest reads it |
+| Rule of three | Two pieces that look alike may stay apart. The third time, name what they share |
+| Keep it simple | You can follow a request from its route to the database by reading the code |
+| You aren't gonna need it | An interface has two implementations today, or hides what is outside. Otherwise it is a class or a function |
+| Separation of concerns | SQL stays in `persistence` and the stores, HTTP in `http` |
+| Law of Demeter | A method talks to what it holds, not to `a.b().c()` |
+| Tell, don't ask | The object that has the data decides. Do not read its state to decide for it |
+| Command-query separation | A method changes something or answers. Never both, unless atomicity needs it: say why |
+| Composition over inheritance | One level of inheritance at most. A function before a class that would hold nothing |
+| Least privilege | Everything is `#private`, or not exported, until somebody needs it. What a project can call is small, listed and documented |
+| Fail fast | A wrong setting stops the start. A wrong value is refused where it enters. No error is swallowed |
+| Least astonishment | The name says everything that the method does, side effects included |
+| Boy scout rule | Leave the code that you touch cleaner. The rest goes in another pull request |
+| No premature optimization | Choose the right algorithm first. Any other speed-up comes with a measure, before and after |
+
+## Cost
+- Know the cost of what you write, in time and in memory, for `n` rows or `n` fields. Look up by key rather than search
+  a list inside a loop: O(n), not O(n²).
+- A number of queries never depends on a number of rows. Read together what is used together.
+- Nothing grows without a limit: a list has a maximum, a large set is read in batches, a cache has a size and an end.
+- What only depends on the code, such as routes, is computed once, at the start.
+- A function that reads rows has a test that counts its queries with 10 and with 1,000 rows, and finds the same number.
+  When a cost is not linear and cannot be, a comment gives it and says why.
+
+## Node.js and TypeScript
+- The [Node.js documentation](https://nodejs.org/api/) and the
+  [TypeScript handbook](https://www.typescriptlang.org/docs/handbook/) decide. Write TypeScript, never PHP or Java in
+  TypeScript.
+- ES modules, `.ts` written in each import, `import type`, `node:` before a module of Node.js. Only the TypeScript that
+  Node.js runs as it is: no `enum`, no parameter property, no `namespace`.
+- `readonly` when nothing changes, a union of types with a field that tells them apart for a state, `as const` for a
+  fixed list, `#field` for what is private. The `switch` on a union has no `default`: the compiler then shows each
+  place to change.
+- An unknown value is `unknown`: read it at the edge, and give it a type there. `JSON.parse` too. No `number` with
+  decimals for an amount, and refuse an integer that is not safe.
+- `async` and `await`, and each promise is awaited or returned. What waits receives an `AbortSignal` or a limit of time.
+- Nothing long or synchronous on the way of a request: it stops every other one.
+- Throw an `Error` of your own class, with `cause` when there is one.
+- SQL is a fixed text, and each value a parameter. It runs on SQLite, MySQL and PostgreSQL.
+- The process serves many requests: no variable of a module keeps something of one of them.
+
+## Names and comments
+- Plain English, whole words: `quantity`, not `qty`. A boolean reads as a question: `isPaid`. The same thing has the
+  same name everywhere.
+- Never Manager, Helper, Util, Common, Misc, Data, Impl, Base, nor a number that separates two versions.
+- The code explains itself. Before you write a comment, look for a better name. A comment says a reason that the code
+  cannot show, in one short and direct sentence.
+- Never write a type in a comment. No documentation file that nobody asked for.
+
+## Tests
+- Write the test first, and see it fail for the right reason. A corrected bug keeps the test that shows it.
+- A test names the behavior: `refuses an expired token`. It checks what the caller sees, not how it is done.
+- Test both sides of a limit, and the failure: a lost connection, a duplicate, two calls at once.
+- Never change a test to make it pass, unless the rule itself changed. Then say it.
+
+## Check
+With the [shared checks](https://github.com/orbelhq/.github) next to this repository:
+
+```bash
+git clone https://github.com/orbelhq/.github ../.github
+npm ci --ignore-scripts
+../.github/checks/node/check --fix
+npm test
+```
+
+Correct the cause of the first refusal, then start again until `check: OK`. A tool cannot judge the rest, so read your
+own diff before you give it:
+
+1. Can a line, a class or a parameter go away without losing anything?
+2. Does each name, method, package and RFC really exist? Where did you see it?
+3. Does each principle above hold? Name the one that you doubt.
+4. What does it cost with 1,000 times more rows?
+5. Did you go around a limit instead of improving the design?
+
+Then say what changed, what you ran, and what remains uncertain. Merging and publishing belong to a maintainer.
