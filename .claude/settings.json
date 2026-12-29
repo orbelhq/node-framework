@@ -1,0 +1,15 @@
+{
+    "hooks": {
+        "Stop": [
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "cd \"$CLAUDE_PROJECT_DIR\" && ../.github/checks/before-stop 4.x '! test -f package.json || { ../.github/checks/node/check && node --test; }'",
+                        "timeout": 600
+                    }
+                ]
+            }
+        ]
+    }
+}
