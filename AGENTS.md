@@ -23,6 +23,7 @@ column are refused too, by the CI or by the reader.
 | 2 levels of nesting | Send the abnormal case out first, or name the inner block | The same nesting hidden in closures |
 | 10 paths, cognitive complexity of 15 | A union of types with a `switch`, a lookup by key, or one function for each case | A long condition moved to a variable |
 | 200 lines in a file | It has two reasons to change: the second gets its own module | A module or a parent that only holds the rest |
+| 80 characters in a line, set by Biome; 120 for a comment or a text | Name a part of it, or write a shorter sentence | A name cut short |
 
 An interface has no limit of fields. The blank lines and the comments are not counted, and a closure counts with the
 function that surrounds it.
@@ -38,6 +39,8 @@ skipped test. A type predicate checks an unknown value, and gives it its type.
   `jobs`, `security`, `observability`, `files`, `notifications`, `app`, `package`, `config`, `command`, `testing`. A
   new folder is a decision: ask.
 - `migrations/` holds the tables of the core, `test/` its tests.
+- Each folder has its own errors. Outside `domain`, no class extends a refusal of the business, such as `Conflict`. A
+  folder uses another one only when the list in the tests allows it.
 - The core knows no business, and never the skeleton.
 - Node.js first, then a well-known package, then our code. A new package is a decision: ask.
 
@@ -87,6 +90,8 @@ skipped test. A type predicate checks an unknown value, and gives it its type.
 - `async` and `await`, and each promise is awaited or returned. What waits receives an `AbortSignal` or a limit of time.
 - Nothing long or synchronous on the way of a request: it stops every other one.
 - Throw an `Error` of your own class, with `cause` when there is one.
+- Methods of the same theme follow each other in the class, and each family has one theme. This never hides a class that
+  is too big: that one becomes several classes.
 - SQL is a fixed text, and each value a parameter. It runs on SQLite, MySQL and PostgreSQL.
 - The process serves many requests: no variable of a module keeps something of one of them.
 
