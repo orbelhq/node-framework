@@ -94,6 +94,9 @@ skipped test. A type predicate checks an unknown value, and gives it its type.
 - Plain English, whole words: `quantity`, not `qty`. A boolean reads as a question: `isPaid`. The same thing has the
   same name everywhere.
 - Never Manager, Helper, Util, Common, Misc, Data, Impl, Base, nor a number that separates two versions.
+- A number that means something is a constant with a name. A condition with several parts is a function with a name.
+- No parameter that is true or false and chooses what a function does: write two functions, each with its name.
+- A file reads from top to bottom: the most important first, then what it calls.
 - The code explains itself: no comment by default, in the tests too. Before you write one, look for a better name. Keep
   it only for a reason that the code cannot show, and that a reader would get wrong without it. It is one short, precise
   sentence, in plain and correct English.
@@ -103,6 +106,8 @@ skipped test. A type predicate checks an unknown value, and gives it its type.
 - Write the test first, and see it fail for the right reason. A corrected bug keeps the test that shows it.
 - A test names the behavior: `refuses an expired token`. It checks what the caller sees, not how it is done.
 - Test both sides of a limit, and the failure: a lost connection, a duplicate, two calls at once.
+- A test checks one thing, and needs no other test before it. Every line of the code is run by a test, and the CI
+  refuses the others. A test that checks nothing only hides them.
 - Never change a test to make it pass, unless the rule itself changed. Then say it.
 
 ## Check
@@ -112,7 +117,7 @@ With the [shared checks](https://github.com/orbelhq/.github) next to this reposi
 git clone https://github.com/orbelhq/.github ../.github
 npm ci --ignore-scripts
 ../.github/checks/node/check --fix
-npm test
+../.github/checks/coverage node
 ```
 
 Correct the cause of the first refusal, then start again until `check: OK`. A tool cannot judge the rest, so read your
