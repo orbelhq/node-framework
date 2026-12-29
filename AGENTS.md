@@ -108,7 +108,9 @@ skipped test. A type predicate checks an unknown value, and gives it its type.
 - The code explains itself: no comment by default, in the tests too. Before you write one, look for a better name. Keep
   it only for a reason that the code cannot show, and that a reader would get wrong without it. It is one short, precise
   sentence, in plain and correct English.
-- JSDoc never gives a type, and never presents a class or a function. No documentation file that nobody asked for.
+- What a project calls has one short sentence when its name does not say what it is for: the reader sees it in the
+  editor, without opening the core. JSDoc never gives a type, and presents nothing else. No documentation file that
+  nobody asked for.
 
 ## Tests
 - Write the test first, and see it fail for the right reason. A corrected bug keeps the test that shows it.
