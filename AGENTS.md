@@ -23,9 +23,9 @@ column are refused too, by the CI or by the reader.
 | 2 levels of nesting | Send the abnormal case out first, or name the inner block | The same nesting hidden in closures |
 | 10 paths, cognitive complexity of 15 | A union of types with a `switch`, a lookup by key, or one function for each case | A long condition moved to a variable |
 | 200 lines in a file | It has two reasons to change: the second gets its own module | A module or a parent that only holds the rest |
-| 80 characters in a line that Biome can cut; 120 in any line, comments and texts included | Name a part of it, or write a shorter sentence | A name cut short |
+| 80 characters in a line that Biome can wrap; 120 in any line, comments and texts included | Name a part of it, or write a shorter sentence | A name cut short |
 
-An interface has no limit of fields. Blank lines and comments do not count in the length of a function or a file. A
+An interface has no limit of fields. Blank lines and comments do not count towards the length of a function or a file. A
 closure counts with the function that surrounds it.
 
 No `biome-ignore`, `@ts-ignore`, `@ts-expect-error`, `any`, `!`, `as` that nothing checked, local configuration or
@@ -40,7 +40,7 @@ skipped test. A type predicate checks an unknown value, and gives it its type.
   new folder is a decision: ask.
 - `migrations/` holds the tables of the core, `test/` its tests.
 - Each folder has its own errors. Outside `domain`, no class extends a refusal of the business, such as `Conflict`. A
-  folder uses another one only when the list in the tests allows it: the first code brings that list.
+  folder uses another one only when the list in the tests allows it. The first pull request with code adds that list.
 - The core knows no business, and never the skeleton.
 - Node.js first, then a well-known package, then our code. A new package is a decision: ask.
 
@@ -98,6 +98,9 @@ skipped test. A type predicate checks an unknown value, and gives it its type.
 ## Names and comments
 - Plain English, whole words: `quantity`, not `qty`. A boolean reads as a question: `isPaid`. The same thing has the
   same name everywhere.
+- No name is invented. Take the first word that fits: the one of a standard, then of the language, then of the business
+  (here, the words of DDD), otherwise a common word that says what the thing does. Replace a name that needs an
+  explanation. A name that a project writes or receives never changes without a decision: ask.
 - Never Manager, Helper, Util, Common, Misc, Data, Impl, Base, nor a number that separates two versions.
 - A number that means something is a constant with a name. A condition with several parts is a function with a name.
 - No parameter that is true or false and chooses what a function does: write two functions, each with its name.
