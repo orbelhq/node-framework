@@ -23,6 +23,7 @@ column are refused too, by the CI or by the reader.
 | 2 levels of nesting | Send the abnormal case out first, or name the inner block | The same nesting hidden in closures |
 | 10 paths, cognitive complexity of 15 | A union of types with a `switch`, a lookup by key, or one function for each case | A long condition moved to a variable |
 | 200 lines in a file | It has two reasons to change: the second gets its own module | A module or a parent that only holds the rest |
+| 80 characters in a line, set by Biome; 120 for a comment or a text | Name a part of it, or write a shorter sentence | A name cut short |
 
 An interface has no limit of fields. The blank lines and the comments are not counted, and a closure counts with the
 function that surrounds it.
