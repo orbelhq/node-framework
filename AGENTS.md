@@ -37,10 +37,10 @@ skipped test. A type predicate checks an unknown value, and gives it its type.
 - `src/index.ts` is what a project can use, and nothing else. `exports` in `package.json` closes the rest.
 - `src/domain/` is what the business of a project uses. It knows only the language: no database, no HTTP, no clock, no
   chance, and nothing else of the core.
-- `src/<capability>/` is the rest, one module per file: `action`, `routing`, `validation`, `http`, `persistence`,
-  `jobs`, `security`, `observability`, `files`, `notifications`, `app`, `package`, `config`, `command`, `testing`. A
-  new folder is a decision: ask.
-- `migrations/` holds the tables of the core, `test/` its tests.
+- `src/<capability>/` is the rest, one module per file: `application`, `routing`, `validation`, `http`, `persistence`,
+  `jobs`, `security`, `observability`, `files`, `notifications`, `app`, `package`, `config`, `command`, `testing`. A new
+  folder is a decision: ask.
+- `migrations/` holds the models of the tables that `orbel` copies into a project, `test/` the tests of the core.
 - Each folder has its own errors. Outside `domain`, no class extends a refusal of the business, such as `Conflict`. A
   folder uses another one only when the list in the tests allows it. The first pull request with code adds that list.
 - The core knows no business, and never the skeleton.
