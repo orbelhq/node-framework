@@ -42,7 +42,6 @@ export class Exchange {
   async send(
     { status, content, headers }: OutgoingResponse,
     to: ServerResponse,
-    stopped: AbortSignal,
   ): Promise<void> {
     const { steps } = this.#journey;
     const sending = new Sending(content, to);
@@ -57,7 +56,7 @@ export class Exchange {
     }
 
     to.statusCode = status;
-    this.#cutReason = await sending.run(stopped);
+    this.#cutReason = await sending.run();
     steps.end();
   }
 

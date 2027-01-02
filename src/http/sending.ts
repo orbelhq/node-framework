@@ -7,9 +7,12 @@ const MILLISECONDS_WITHOUT_A_BYTE = 30_000;
 const MILLISECONDS_IN_ALL = 300_000;
 
 /** Why an answer did not arrive whole. */
-type CutReason = "client_disconnected" | "send_timeout";
+type CutReason = "client_disconnected" | "send_timeout" | "server_shutdown";
 
 class SendTimeout extends Error {}
+
+/** The connection carries it, so a caller that left before keeps its own. */
+export class ServerShutdown extends Error {}
 
 /** The bytes of one answer, on their way to who asked. */
 export class Sending {
@@ -27,7 +30,7 @@ export class Sending {
   }
 
   /** @returns an empty text when the whole answer left */
-  async run(stopped: AbortSignal): Promise<CutReason | ""> {
+  async run(): Promise<CutReason | ""> {
     const to = this.#to;
     await this.#waitForSocket();
 
@@ -40,9 +43,7 @@ export class Sending {
     }
 
     // Each answer that waited behind this one is cut with it.
-    const isCut = to.req.socket.errored instanceof SendTimeout;
-
-    return isCut || stopped.aborted ? "send_timeout" : "client_disconnected";
+    return cutReasonOf(to.req.socket.errored);
   }
 
   /** Behind another answer of the same connection, it has none yet. */
@@ -85,4 +86,14 @@ export class Sending {
   #cut(): void {
     this.#to.req.socket.destroy(new SendTimeout());
   }
+}
+
+function cutReasonOf(error: Error | null): CutReason {
+  if (error instanceof SendTimeout) {
+    return "send_timeout";
+  }
+
+  return error instanceof ServerShutdown
+    ? "server_shutdown"
+    : "client_disconnected";
 }

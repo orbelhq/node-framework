@@ -4,12 +4,13 @@ import {
   type IncomingMessage,
   type ServerResponse,
 } from "node:http";
-import { type AddressInfo, Server as Listener } from "node:net";
+import { type AddressInfo, Server as Listener, type Socket } from "node:net";
 import type { Logger } from "../observability/logger.ts";
 import type { App } from "./app.ts";
 import { Exchange } from "./exchange.ts";
 import type { Proxies } from "./proxies.ts";
 import { Request } from "./request.ts";
+import { ServerShutdown } from "./sending.ts";
 
 const MILLISECONDS_FOR_HEADERS = 5_000;
 /** The headers, then the body. */
@@ -39,11 +40,15 @@ export class Server {
     },
     (message, response) => this.#serve(message, response),
   );
-  readonly #cutting = new AbortController();
+  readonly #sockets = new Set<Socket>();
   #noticedAt = Number.NEGATIVE_INFINITY;
 
   constructor(parts: Parts) {
     this.#parts = parts;
+    this.#server.on("connection", (socket) => {
+      this.#sockets.add(socket);
+      socket.once("close", () => this.#sockets.delete(socket));
+    });
   }
 
   /** @returns the port, which the system chooses when 0 is asked */
@@ -77,9 +82,11 @@ export class Server {
   }
 
   #cut(): void {
-    this.#cutting.abort();
     this.#parts.app.stopWaiting();
-    this.#server.closeAllConnections();
+
+    for (const socket of this.#sockets) {
+      socket.destroy(new ServerShutdown());
+    }
   }
 
   async #end(): Promise<void> {
@@ -108,7 +115,7 @@ export class Server {
 
       // The next request of this connection goes to another program.
       response.shouldKeepAlive &&= this.#server.listening;
-      await exchange.send(answer, response, this.#cutting.signal);
+      await exchange.send(answer, response);
       exchange.log(answer, logger);
     });
   }
