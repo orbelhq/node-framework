@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+  workflow_call:
+  schedule:
+    - cron: "23 3 * * *"
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  common:
+    name: Common
+    permissions:
+      contents: read
+    uses: orbelhq/.github/.github/workflows/common.yml@0e345a9a6558b7e312ec7182e5ae2c746ae2033a
+
+  node:
+    name: Node.js
+    permissions:
+      contents: read
+    uses: orbelhq/.github/.github/workflows/node.yml@0e345a9a6558b7e312ec7182e5ae2c746ae2033a
+    with:
+      coverage: true
