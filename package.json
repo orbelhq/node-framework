@@ -1,0 +1,44 @@
+{
+  "name": "@orbelhq/node-framework",
+  "version": "4.0.0-dev",
+  "private": true,
+  "description": "The core of Orbel for Node.js, an open source framework for production APIs.",
+  "keywords": [
+    "api",
+    "framework",
+    "json",
+    "orbel",
+    "rest"
+  ],
+  "homepage": "https://orbelhq.com",
+  "bugs": "https://github.com/orbelhq/node-framework/issues",
+  "license": "MIT",
+  "contributors": [
+    {
+      "name": "Hassane Dao",
+      "url": "https://github.com/daohassane"
+    },
+    {
+      "name": "Houssene Dao",
+      "url": "https://github.com/houssenedao"
+    }
+  ],
+  "funding": "https://github.com/sponsors/orbelhq",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/orbelhq/node-framework.git"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=26.15"
+  },
+  "exports": {
+    "./domain": "./src/domain/index.ts"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12"
+  }
+}

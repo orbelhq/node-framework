@@ -12,4 +12,4 @@ jobs:
     permissions:
       contents: write
       pull-requests: read
-    uses: orbelhq/.github/.github/workflows/delete-closed-branch.yml@main
+    uses: orbelhq/.github/.github/workflows/delete-closed-branch.yml@e156cc8cd46b09438da26220caa006c7b3ca7545
