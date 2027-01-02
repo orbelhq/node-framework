@@ -33,6 +33,7 @@
     "node": ">=26.15"
   },
   "exports": {
+    ".": "./src/index.ts",
     "./domain": "./src/domain/index.ts"
   },
   "scripts": {

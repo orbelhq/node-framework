@@ -18,12 +18,12 @@ jobs:
     name: Common
     permissions:
       contents: read
-    uses: orbelhq/.github/.github/workflows/common.yml@0e345a9a6558b7e312ec7182e5ae2c746ae2033a
+    uses: orbelhq/.github/.github/workflows/common.yml@c7f092add06112df5bac656e00442bb61b78d912
 
   node:
     name: Node.js
     permissions:
       contents: read
-    uses: orbelhq/.github/.github/workflows/node.yml@0e345a9a6558b7e312ec7182e5ae2c746ae2033a
+    uses: orbelhq/.github/.github/workflows/node.yml@c7f092add06112df5bac656e00442bb61b78d912
     with:
       coverage: true
