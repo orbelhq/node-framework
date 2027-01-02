@@ -98,6 +98,8 @@ export class Server {
     response: ServerResponse,
   ): Promise<void> {
     const { app, logger, isLocal } = this.#parts;
+    // Without it, the limit of the answer before, on this connection, cuts this one.
+    response.setTimeout(0);
     const request = new Request(message, this.#addressOf(message));
     const exchange = new Exchange(request, isLocal);
 

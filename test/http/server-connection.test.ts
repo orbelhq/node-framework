@@ -9,6 +9,7 @@ import { ListeningServer, ShowLongText } from "./server-library.ts";
 const LIVE = /^HTTP\/1\.1 204 /;
 const TOO_LARGE_THEN_LIVE = /^HTTP\/1\.1 413 [\s\S]*HTTP\/1\.1 204 /;
 const TOO_LARGE = /^HTTP\/1\.1 413 /;
+const TWO_ANSWERS = /^HTTP\/1\.1 204 [\s\S]*HTTP\/1\.1 204 /;
 const CLOSE = /\r\nConnection: close\r\n/;
 const HEAD =
   "POST /v1/books HTTP/1.1\r\nHost: a\r\nContent-Type: application/json\r\n";
@@ -83,4 +84,23 @@ test("who still calls during a stop is answered, then leaves", async (context) =
   await closed;
 
   assert.match(answer, CLOSE);
+});
+
+test("the limit of an answer leaves the next one alone", async (context) => {
+  const run = (): Promise<void> => wait(1_500);
+  const endpoints = endpointsOf((route) => {
+    route
+      .post("/v1/first", { run: () => wait(0) }, 204)
+      .public()
+      .timeout("1 second");
+    route.post("/v1/second", { run }, 204).public();
+  });
+  const server = await ListeningServer.start(context, endpoints);
+  const socket = server.connect();
+  const end = "HTTP/1.1\r\nHost: a\r\n";
+  socket.write(
+    `POST /v1/first ${end}\r\nPOST /v1/second ${end}Connection: close\r\n\r\n`,
+  );
+
+  assert.match(await textOf(socket), TWO_ANSWERS);
 });
