@@ -1,13 +1,12 @@
-import { once } from "node:events";
 import type { ServerResponse } from "node:http";
 import type { Context, Logger } from "../observability/logger.ts";
 import { requestId } from "../observability/request-id.ts";
 import { Steps } from "../observability/steps.ts";
 import { TraceContext } from "../observability/trace-context.ts";
-import { USUAL_SECONDS } from "../routing/endpoint.ts";
 import type { App, Journey, RequestStep } from "./app.ts";
 import type { OutgoingResponse } from "./outgoing-response.ts";
 import type { Request } from "./request.ts";
+import { Sending } from "./sending.ts";
 
 const HTTPS_ONLY = ["Strict-Transport-Security", "max-age=31536000"] as const;
 
@@ -16,6 +15,7 @@ export class Exchange {
   readonly #journey: Journey;
   readonly #id: string;
   readonly #isLocal: boolean;
+  #cutReason = "";
 
   constructor(request: Request, isLocal: boolean) {
     this.#journey = {
@@ -38,17 +38,18 @@ export class Exchange {
     return app.answer(this.#journey);
   }
 
-  /** It comes back after the last byte, or when the caller leaves. */
+  /** It comes back after the last byte, or when the connection is cut. */
   async send(
     { status, content, headers }: OutgoingResponse,
     to: ServerResponse,
+    stopped: AbortSignal,
   ): Promise<void> {
-    const { steps, endpoint } = this.#journey;
-    const seconds = endpoint?.conditions.seconds ?? USUAL_SECONDS;
+    const { steps } = this.#journey;
+    const sending = new Sending(content, to);
     steps.enter("send");
 
     const size =
-      status === 204 ? [] : [["Content-Length", sizeOf(content)] as const];
+      status === 204 ? [] : [["Content-Length", `${sending.size}`] as const];
     const all = new Map([...headers, ...size, ...this.#coreHeaders()]);
 
     for (const [name, value] of all) {
@@ -56,14 +57,7 @@ export class Exchange {
     }
 
     to.statusCode = status;
-    to.end(content);
-    // Node.js closes the connection of a caller that reads nothing for so long.
-    to.setTimeout(seconds * 1_000);
-
-    if (!to.closed) {
-      await once(to, "close");
-    }
-
+    this.#cutReason = await sending.run(stopped);
     steps.end();
   }
 
@@ -91,7 +85,7 @@ export class Exchange {
       ["duration_ms", steps.milliseconds()],
       ["http.route", endpoint?.path ?? ""],
       ["error.type", error?.code ?? ""],
-      ["event.reason", error?.reason ?? ""],
+      ["event.reason", error?.reason || this.#cutReason],
     ].filter(([, value]) => value !== "");
 
     logger.write({
@@ -107,8 +101,4 @@ export class Exchange {
       },
     });
   }
-}
-
-function sizeOf(content: string): string {
-  return String(Buffer.byteLength(content));
 }

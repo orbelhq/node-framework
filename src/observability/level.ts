@@ -6,7 +6,7 @@ export type Level = keyof typeof SEVERITIES;
 /** What `LOG_LEVEL` says. It never hides a warning. */
 export function lowestLevel(setting: string): Level {
   if (!isLevel(setting)) {
-    throw new WrongLogLevel(setting);
+    throw new WrongLogLevel();
   }
 
   return setting === "error" ? "warn" : setting;
@@ -21,7 +21,7 @@ function isLevel(setting: string): setting is Level {
 }
 
 class WrongLogLevel extends RangeError {
-  constructor(setting: string) {
-    super(`LOG_LEVEL is debug, info, warn or error, not "${setting}".`);
+  constructor() {
+    super("LOG_LEVEL is debug, info, warn or error.");
   }
 }

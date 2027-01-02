@@ -1,20 +1,17 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { type TestContext, test } from "node:test";
+import { test } from "node:test";
 import { setImmediate, setTimeout as wait } from "node:timers/promises";
 import { TimeLimits } from "../../src/http/time-limits.ts";
 import { AddBook, endpointsOf } from "../routing/library.ts";
-import { ListeningServer, ShowLongText } from "./server-library.ts";
+import {
+  ListeningServer,
+  neverRead,
+  ShowLongText,
+  stopTime,
+} from "./server-library.ts";
 
 const STOPPED = /server stopped/;
-
-/** The clock of the program, that only the test moves. */
-function stopTime(context: TestContext): (seconds: number) => void {
-  const { timers } = context.mock;
-  timers.enable({ apis: ["setTimeout"] });
-
-  return (seconds) => timers.tick(seconds * 1_000);
-}
 
 test("nobody waits more than 15 seconds for a body", async (context) => {
   const books = endpointsOf((route) =>
@@ -90,7 +87,7 @@ test("who calls at the end of a stop does not hold it", async (context) => {
   const server = await ListeningServer.start(context, endpoints);
   const pass = stopTime(context);
   const kept = server.connect();
-  await neverRead(server, "/v1/texts");
+  await neverRead(server);
   const closed = server.server.close();
   pass(24.5);
   kept.write("POST /v1/pauses HTTP/1.1\r\nHost: a\r\n\r\n");
@@ -102,56 +99,19 @@ test("who calls at the end of a stop does not hold it", async (context) => {
   assert.equal(server.logs.all().length, 3);
 });
 
-const texts = endpointsOf((route) => {
-  route.post("/v1/texts", new ShowLongText()).public();
-  route
-    .post("/v1/short-texts", new ShowLongText())
-    .public()
-    .timeout("1 second");
-});
-
-/** It comes back when the answer arrives, and reads none of it. */
-async function neverRead(server: ListeningServer, path: string): Promise<void> {
-  const socket = server.connect();
-  socket.write(`POST ${path} HTTP/1.1\r\nHost: a\r\n\r\n`);
-  await once(socket, "readable");
-}
+const texts = endpointsOf((route) =>
+  route.post("/v1/texts", new ShowLongText()).public(),
+);
 
 test("a stop ends, even when an answer is never read", async (context) => {
   const server = await ListeningServer.start(context, texts);
   const pass = stopTime(context);
-  await neverRead(server, "/v1/texts");
+  await neverRead(server);
   const closed = server.server.close();
   pass(25);
   await closed;
 
-  assert.equal(server.logs.all().length, 1);
-});
-
-test("nobody holds an answer without reading it", async (context) => {
-  const server = await ListeningServer.start(context, texts);
-  await neverRead(server, "/v1/short-texts");
-  await wait(2_500);
-  await server.server.close();
-  const sending = server.logs.only()["step.send_ms"];
-
-  assert.ok(Number(sending) >= 990 && Number(sending) < 3_000);
-});
-
-test("who reads slowly has the whole answer", async (context) => {
-  const server = await ListeningServer.start(context, texts);
-  const socket = server.connect();
-  socket.end("POST /v1/short-texts HTTP/1.1\r\nHost: a\r\n\r\n");
-  let size = 0;
-
-  for await (const piece of socket) {
-    size += piece.length;
-    await wait(size < 16_000_000 ? 6 : 0);
-  }
-
-  await server.server.close();
-  assert.ok(size > 20_000_000);
-  assert.ok(Number(server.logs.only()["step.send_ms"]) > 1_000);
+  assert.equal(server.logs.only()["event.reason"], "send_timeout");
 });
 
 test("the limit of a request ends with it", async () => {

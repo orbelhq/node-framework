@@ -3,11 +3,13 @@ import type { Immutable } from "./immutable.ts";
 /** Where a class of values keeps the description of its fields. */
 export const FIELDS: unique symbol = Symbol("fields");
 
+export type Choices = readonly (string | number)[];
+
 /** What a field holds, for whoever reads or shows it. */
 export type Form =
   | { readonly kind: "boolean" | "decimal" | "identifier" | "time" }
   | ({ readonly kind: "text" | "integer" } & Limits)
-  | { readonly kind: "choice"; readonly choices: readonly string[] }
+  | { readonly kind: "choice"; readonly choices: Choices }
   | ({ readonly kind: "list"; readonly item: FieldType } & Limits)
   | { readonly kind: "object"; readonly fields: Fields }
   | {

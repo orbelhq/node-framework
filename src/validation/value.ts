@@ -1,5 +1,5 @@
 import { hasLength, isBetween } from "../domain/field.ts";
-import type { Limits } from "../domain/field-type.ts";
+import type { Choices, Limits } from "../domain/field-type.ts";
 import type { FieldPath } from "./faults.ts";
 import type { JsonValue } from "./json-value.ts";
 
@@ -65,12 +65,16 @@ export function readTime(sent: JsonValue, path: FieldPath): unknown {
   );
 }
 
-export function choiceReader(choices: readonly string[]): ReadValue {
-  const known: ReadonlySet<string> = new Set(choices);
+/** All the choices have the type of the first one. */
+export function choiceReader(choices: Choices): ReadValue {
+  const known: ReadonlySet<unknown> = new Set(choices);
+  const isNumber = typeof choices[0] === "number";
 
   return (sent, path) => {
-    if (typeof sent !== "string") {
-      return path.refuse("wrong_type", "must be a text");
+    if (typeof sent !== typeof choices[0]) {
+      const expected = isNumber ? "a whole number" : "a text";
+
+      return path.refuse("wrong_type", `must be ${expected}`);
     }
 
     return known.has(sent)

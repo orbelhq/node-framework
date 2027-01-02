@@ -25,7 +25,7 @@ for (const [setting, written] of SETTINGS) {
 for (const setting of ["", "INFO", "silent", "toString"]) {
   test(`refuses LOG_LEVEL="${setting}"`, () => {
     assert.throws(() => lowestLevel(setting), {
-      message: `LOG_LEVEL is debug, info, warn or error, not "${setting}".`,
+      message: "LOG_LEVEL is debug, info, warn or error.",
     });
   });
 }

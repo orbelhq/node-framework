@@ -1,6 +1,7 @@
 import { Decimal } from "./decimal.ts";
 import {
   accepts,
+  type Choices,
   type Field,
   type FieldType,
   frozenCopy,
@@ -60,15 +61,30 @@ export function time(): Field<Temporal.Instant> {
   };
 }
 
+/** Texts, or whole numbers. */
 export function oneOf<const Choice extends string>(
   choices: readonly [Choice, ...Choice[]],
-): Field<Choice> {
+): Field<Choice>;
+export function oneOf<const Choice extends number>(
+  choices: readonly [Choice, ...Choice[]],
+): Field<Choice>;
+export function oneOf(choices: Choices): Field<string | number> {
+  if (choices.some(isNotExact)) {
+    throw new RangeError(
+      "oneOf(…) has a number that is not whole, or that is too large.",
+    );
+  }
+
   const known: ReadonlySet<unknown> = new Set(choices);
 
   return {
     form: { kind: "choice", choices },
-    accepts: (value): value is Choice => known.has(value),
+    accepts: (value): value is string | number => known.has(value),
   };
+}
+
+function isNotExact(choice: string | number): boolean {
+  return typeof choice === "number" && !Number.isSafeInteger(choice);
 }
 
 /** A field that can be missing. It is then `null`, or the value given here. */
