@@ -27,3 +27,5 @@ jobs:
     uses: orbelhq/.github/.github/workflows/node.yml@e00c79f95343a9bcc3ef931b9958169055a9d9ca
     with:
       coverage: true
+      conformance: 3b360fa57e4ee577534015c28fe40149e2df1ab2
+      conformance-step: 3
