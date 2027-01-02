@@ -20,7 +20,7 @@ export interface Endpoint {
 
 /** What the words after an address change. */
 export class Conditions {
-  isPublic = false;
+  access: "public" | "signed-in" = "signed-in";
   maxBytes = USUAL_BODY;
   maxPage = MAX_PAGE;
   seconds = USUAL_SECONDS;

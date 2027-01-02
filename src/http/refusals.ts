@@ -11,8 +11,14 @@ export function invalidInput(faults: readonly Fault[]): Problem {
   });
 }
 
-function tooLarge(): Problem {
+export function tooLarge(): Problem {
   return new Problem(413, "too_large", "The body is too large.");
+}
+
+export function unfinishedBody(cause: unknown): Problem {
+  return new Problem(400, "invalid_json", "The body stopped before its end.", {
+    cause,
+  });
 }
 
 /** One sentence for all the reasons: a stranger learns nothing. */

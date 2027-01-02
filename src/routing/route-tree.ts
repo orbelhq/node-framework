@@ -2,7 +2,7 @@ import { addressOf, type Endpoint } from "./endpoint.ts";
 import { percentDecoded } from "./percent-encoding.ts";
 import { WrongRoute } from "./route.ts";
 
-interface Found {
+export interface Found {
   readonly endpoint: Endpoint;
   /** What the address holds, in its order. */
   readonly values: readonly string[];

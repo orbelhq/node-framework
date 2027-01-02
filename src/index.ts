@@ -1,3 +1,5 @@
+export type { Connect, Kernel } from "./app/kernel.ts";
+export { run } from "./app/run.ts";
 export type { Caller } from "./application/caller.ts";
 export { type Page, page } from "./application/page.ts";
 export { type PageRequest, pageRequest } from "./application/page-request.ts";

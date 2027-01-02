@@ -68,7 +68,7 @@ test("has the usual limits, and nobody enters without signing in", () => {
   assert.deepEqual(
     { ...conditions },
     {
-      isPublic: false,
+      access: "signed-in",
       maxBytes: 2 ** 20,
       maxPage: 100,
       seconds: 30,
@@ -88,8 +88,8 @@ test("changes what the words of the route say", () => {
   );
 
   assert.deepEqual(
-    [conditions.isPublic, conditions.etag, [...conditions.headers]],
-    [true, "version", [["shelf", "X-Shelf"]]],
+    [conditions.access, conditions.etag, [...conditions.headers]],
+    ["public", "version", [["shelf", "X-Shelf"]]],
   );
 });
 

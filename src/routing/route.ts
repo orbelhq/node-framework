@@ -19,7 +19,7 @@ export class Route {
 
   /** Anybody can call it, without signing in. */
   public(): this {
-    this.#conditions.isPublic = true;
+    this.#conditions.access = "public";
 
     return this;
   }
