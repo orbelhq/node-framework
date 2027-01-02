@@ -1,0 +1,4 @@
+#!/bin/sh
+# The start must be refused.
+[ "$1" = migrate ] && exit 0
+exec node "$(dirname "$0")/src/main.ts" "$@"

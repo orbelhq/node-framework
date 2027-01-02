@@ -41,6 +41,7 @@ skipped test. A type predicate checks an unknown value, and gives it its type.
   `jobs`, `security`, `observability`, `files`, `notifications`, `app`, `package`, `config`, `command`, `testing`. A new
   folder is a decision: ask.
 - `migrations/` holds the models of the tables that `orbel` copies into a project, `test/` the tests of the core.
+- `witness/` is the small project that the [common tests](https://github.com/orbelhq/conformance) call.
 - Each folder has its own errors. Outside `domain`, no class extends a refusal of the business, such as `Conflict`. A
   folder uses another one only when the list in the tests allows it. The first pull request with code adds that list.
 - The core knows no business, and never the skeleton.

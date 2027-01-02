@@ -2,7 +2,8 @@ import { MAX_PAGE } from "../application/page-request.ts";
 import type { Call } from "./call.ts";
 
 const USUAL_BODY = 2 ** 20;
-const USUAL_SECONDS = 30;
+/** P5: for the work, then for the answer to leave. */
+export const USUAL_SECONDS = 30;
 
 export type Method = "GET" | "POST" | "PATCH" | "DELETE";
 
@@ -20,7 +21,7 @@ export interface Endpoint {
 
 /** What the words after an address change. */
 export class Conditions {
-  isPublic = false;
+  access: "public" | "signed-in" = "signed-in";
   maxBytes = USUAL_BODY;
   maxPage = MAX_PAGE;
   seconds = USUAL_SECONDS;

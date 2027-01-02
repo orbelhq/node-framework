@@ -1,0 +1,4 @@
+#!/bin/sh
+# There is no database before step 4, so nothing to migrate.
+[ "$1" = migrate ] && exit 0
+exec node "$(dirname "$0")/src/main.ts" "$@"

@@ -34,6 +34,7 @@ test("the other folders of a project receive this list, and nothing else", async
     "pageRequest",
     "queries",
     "read",
+    "run",
     "view",
   ]);
 });

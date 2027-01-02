@@ -8,10 +8,11 @@ const ROOT = join(import.meta.dirname, "../../src");
 
 /** Each line is a decision: does this folder need the other one? */
 const ALLOWED: Readonly<Record<string, readonly string[]>> = {
+  app: ["config", "http", "observability", "routing"],
   application: ["domain"],
   config: [],
   domain: [],
-  http: ["application", "domain", "routing", "validation"],
+  http: ["application", "domain", "observability", "routing", "validation"],
   observability: [],
   routing: ["application", "domain"],
   validation: ["application", "domain"],
