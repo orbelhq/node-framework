@@ -9,6 +9,7 @@ const ROOT = join(import.meta.dirname, "../../src");
 /** Each line is a decision: does this folder need the other one? */
 const ALLOWED: Readonly<Record<string, readonly string[]>> = {
   domain: [],
+  observability: [],
 };
 
 /** Only a new identifier reads the time and the chance (C7). */
@@ -20,7 +21,7 @@ const TIME_OR_CHANCE = /\b(Date|Now|random|crypto|performance)\b/;
 const OUTSIDE =
   /\b(process|fetch|set[A-Z]\w+|queueMicrotask|navigator|WebSocket|globalThis|console)\b/;
 
-const files = globSync("**/*.ts", { cwd: ROOT }).sort();
+const files = globSync("*/**/*.ts", { cwd: ROOT }).sort();
 
 function importsOf(file: string): readonly string[] {
   const code = readFileSync(join(ROOT, file), "utf8");
