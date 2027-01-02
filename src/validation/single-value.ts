@@ -21,6 +21,13 @@ const readDecimal = whole(textReader(ANY_TEXT), (digits, path) =>
   built(() => new Decimal(String(digits)), path),
 );
 
+/** In an address, a number and a boolean are written as a text. */
+export function isNeverText(form: SingleForm): boolean {
+  return form.kind === "choice"
+    ? typeof form.choices[0] === "number"
+    : form.kind === "integer" || form.kind === "boolean";
+}
+
 export function singleReader(form: SingleForm): ReadValue {
   switch (form.kind) {
     case "text":

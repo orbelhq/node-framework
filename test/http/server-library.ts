@@ -115,9 +115,12 @@ export function stopTime(context: TestContext): (seconds: number) => void {
 }
 
 /** It comes back when the answer of `/v1/texts` arrives, and reads none of it. */
-export async function neverRead(server: ListeningServer): Promise<Socket> {
+export async function neverRead(
+  server: ListeningServer,
+  requests = "POST /v1/texts HTTP/1.1\r\nHost: a\r\n\r\n",
+): Promise<Socket> {
   const socket = server.connect();
-  socket.write("POST /v1/texts HTTP/1.1\r\nHost: a\r\n\r\n");
+  socket.write(requests);
   await once(socket, "readable");
 
   return socket;

@@ -1,6 +1,8 @@
+import type { Choices } from "../domain/field-type.ts";
+
 const MAX_FAULTS = 100;
 
-type FaultLimits = Readonly<Record<string, number | readonly string[]>>;
+type FaultLimits = Readonly<Record<string, number | Choices>>;
 
 /** Why one field is refused. A program reads `code`, a person the sentence. */
 export interface Fault {

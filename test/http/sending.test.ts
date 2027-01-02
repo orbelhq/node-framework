@@ -38,10 +38,11 @@ interface Waiting {
 async function answering(
   context: TestContext,
   endpoints = texts,
+  requests?: string,
 ): Promise<Waiting> {
   const server = await ListeningServer.start(context, endpoints);
   const pass = stopTime(context);
-  const socket = await neverRead(server);
+  const socket = await neverRead(server, requests);
   await wait(MILLISECONDS_TO_ARRIVE);
 
   return { server, pass, socket };
@@ -120,12 +121,7 @@ test("the logs say that the caller left", async (context) => {
 });
 
 test("an answer behind another one does not count its wait", async (context) => {
-  const server = await ListeningServer.start(context, texts);
-  const pass = stopTime(context);
-  const socket = server.connect();
-  socket.write(TWO_TEXTS);
-  await once(socket, "readable");
-  await wait(MILLISECONDS_TO_ARRIVE);
+  const { server, pass, socket } = await answering(context, texts, TWO_TEXTS);
   pass(29);
   await read(socket, PIECE);
   pass(29);
@@ -139,12 +135,7 @@ test("an answer behind another one does not count its wait", async (context) => 
 });
 
 test("a caller too slow for one answer loses the next", async (context) => {
-  const server = await ListeningServer.start(context, texts);
-  const pass = stopTime(context);
-  const socket = server.connect();
-  socket.write(TWO_TEXTS);
-  await once(socket, "readable");
-  await wait(MILLISECONDS_TO_ARRIVE);
+  const { server, pass } = await answering(context, texts, TWO_TEXTS);
   pass(30);
   await server.server.close();
 
@@ -164,11 +155,7 @@ test("the limits of an answer end with it", async (context) => {
 });
 
 test("who leaves before two answers ends both", async (context) => {
-  const server = await ListeningServer.start(context, texts);
-  const socket = server.connect();
-  socket.write(TWO_TEXTS);
-  await once(socket, "readable");
-  await wait(MILLISECONDS_TO_ARRIVE);
+  const { server, socket } = await answering(context, texts, TWO_TEXTS);
   socket.destroy();
   await server.server.close();
 

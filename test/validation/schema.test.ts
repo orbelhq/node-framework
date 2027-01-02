@@ -8,6 +8,7 @@ import {
   identifier,
   integer,
   list,
+  oneOf,
   optional,
   text,
   ValueObject,
@@ -179,4 +180,22 @@ test("refuses at the start two fields that the caller writes the same way", () =
       new Schema({ elsewhere }).input(input({ shop: text(), page: text() })),
     WrongInput,
   );
+});
+
+test("reads a choice between numbers, and says what is wrong", () => {
+  const minutes = input({ minutes: oneOf([30, 60]) });
+  const inAddress = (sent: string): unknown =>
+    received(
+      new Schema({ isText: true }).input(minutes),
+      new Map([["minutes", sent]]),
+    );
+  const inBody = (sent: string): unknown =>
+    received(new Schema().input(minutes), parsed(`{"minutes":${sent}}`));
+
+  assert.deepEqual(inAddress("30"), [{ minutes: 30 }, []]);
+  assert.deepEqual(inBody("30"), [{ minutes: 30 }, []]);
+  assert.deepEqual(inAddress("x"), inBody('"30"'));
+  assert.deepEqual(inAddress("45"), inBody("45"));
+  assert.deepEqual(inBody('"30"'), [undefined, ["minutes wrong_type"]]);
+  assert.deepEqual(inBody("45"), [undefined, ["minutes unknown_choice"]]);
 });

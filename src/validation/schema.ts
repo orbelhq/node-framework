@@ -17,7 +17,7 @@ import {
   type ReceivedField,
   WrongInput,
 } from "./object-reader.ts";
-import { type SingleForm, singleReader } from "./single-value.ts";
+import { isNeverText, type SingleForm, singleReader } from "./single-value.ts";
 import { fromText, listReader, type ReadValue } from "./value.ts";
 
 /** How a route receives the fields of an action. */
@@ -147,10 +147,8 @@ export class Schema {
 
   #single(form: SingleForm): ReadValue {
     const read = singleReader(form);
-    const isWrittenAsText =
-      this.#isText && (form.kind === "integer" || form.kind === "boolean");
 
-    return isWrittenAsText ? fromText(read) : read;
+    return this.#isText && isNeverText(form) ? fromText(read) : read;
   }
 
   #refuseSeveralValues(name: string): void {

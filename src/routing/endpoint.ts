@@ -2,7 +2,7 @@ import { MAX_PAGE } from "../application/page-request.ts";
 import type { Call } from "./call.ts";
 
 const USUAL_BODY = 2 ** 20;
-/** P5: for the work, then for the answer to leave. */
+/** P5: for the work alone. */
 const USUAL_SECONDS = 30;
 
 export type Method = "GET" | "POST" | "PATCH" | "DELETE";

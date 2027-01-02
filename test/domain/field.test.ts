@@ -28,6 +28,7 @@ const FIELDS = [
   ["decimal()", decimal(), [new Decimal("0.5")], [0.5, "0.5"]],
   ["time()", time(), [NOW], [new Date(), NOW.toString()]],
   ["oneOf", oneOf(["placed", "shipped"]), ["placed"], ["lost", null]],
+  ["oneOf with numbers", oneOf([30, LARGEST]), [30, LARGEST], [45, "30", null]],
   ["optional", optional(text(1)), [null, "a"], [undefined, ""]],
   ["optional with a start", optional(text(1), "a"), ["b"], [null, ""]],
   ["example", example(integer(1, 3), 2), [1, 3], [4, null]],
@@ -58,6 +59,13 @@ test("refuses limits that accept nothing", () => {
   });
   assert.throws(() => integer(1.5, 2), RangeError);
   assert.throws(() => list(text(), 3, 2), RangeError);
+});
+
+test("refuses a choice between numbers that are not exact", () => {
+  const message =
+    "oneOf(…) has a number that is not whole, or that is too large.";
+  assert.throws(() => oneOf([1, 1.5]), { message });
+  assert.throws(() => oneOf([1, LARGEST + 1]), { message });
 });
 
 test("refuses an example or a start that the field itself refuses", () => {
