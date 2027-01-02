@@ -30,8 +30,10 @@ export function isSingleValue(value: object): boolean {
   return isValueObject(value) && Object.keys(value).length === 1;
 }
 
+/** A field can have the name "constructor", so the object is not asked. */
 export function isValueObject(value: object): boolean {
-  const type: unknown = value.constructor;
+  const parent: object | null = Object.getPrototypeOf(value);
+  const type: unknown = parent?.constructor;
 
   return typeof type === "function" && FIELDS in type;
 }

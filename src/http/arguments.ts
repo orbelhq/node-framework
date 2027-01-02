@@ -125,7 +125,8 @@ function headerIn(
   headers: Received["headers"],
   name: string,
 ): string | undefined {
-  const sent = headers[name.toLowerCase()];
+  const key = name.toLowerCase();
+  const sent = Object.hasOwn(headers, key) ? headers[key] : undefined;
 
   return sent === undefined || sent === "" ? undefined : textIn(sent);
 }

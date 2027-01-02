@@ -27,8 +27,8 @@ function plain(value: unknown): unknown {
     return value.value;
   }
 
-  if (value.constructor !== Object && !isValueObject(value)) {
-    throw new NotShown(`${value.constructor.name} is shown by no view.`);
+  if (!(isPlain(value) || isValueObject(value))) {
+    throw new NotShown("An entity is shown by its own view({…}).");
   }
 
   return isSingleValue(value)
@@ -36,4 +36,10 @@ function plain(value: unknown): unknown {
     : Object.fromEntries(
         Object.entries(value).map(([name, one]) => [name, plain(one)]),
       );
+}
+
+function isPlain(value: object): boolean {
+  const parent: unknown = Object.getPrototypeOf(value);
+
+  return parent === Object.prototype || parent === null;
 }

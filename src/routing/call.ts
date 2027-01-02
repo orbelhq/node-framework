@@ -48,6 +48,6 @@ export function callOfRead(
   };
 }
 
-function isInput(type: FieldType): boolean {
+export function isInput(type: FieldType): boolean {
   return !isClass(type) && type.form.kind === "object";
 }

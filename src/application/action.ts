@@ -15,7 +15,7 @@ export interface Action<Ids extends readonly FieldType[], Input, Shown> {
   readonly ids?: InOrder<Ids>;
   readonly input?: Input;
   readonly view?: Shown;
-  /** As a property: TypeScript compares less the parameters of a method. */
+  /** As a property: TypeScript checks the parameters of a method less strictly. */
   readonly run: (
     caller: Caller,
     ...received: [...ValuesInOrder<Ids>, ...InputOnly<Input>]

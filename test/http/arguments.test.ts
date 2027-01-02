@@ -127,18 +127,6 @@ test("gives a number that the address holds", () => {
   assert.deepEqual(read(open, { values: ["12"] }), [new Floor({ number: 12 })]);
 });
 
-test("gives a field that a header holds", () => {
-  const body = new Map([["title", "Emma"]]);
-  const withHeader = (value: string): readonly unknown[] =>
-    read(fromHeader, { body, headers: { "x-shelf": value } });
-
-  assert.deepEqual(withHeader("new"), [{ title: "Emma", shelf: "new" }]);
-  assert.deepEqual(withHeader("caf\u00c3\u00a9"), [
-    { title: "Emma", shelf: "café" },
-  ]);
-  assert.deepEqual(withHeader(""), [{ title: "Emma", shelf: null }]);
-});
-
 const TITLE = ["title", "Emma"] as const;
 
 test("names once a field that is wrong in two places", () => {

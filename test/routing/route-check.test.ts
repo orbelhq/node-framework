@@ -10,6 +10,7 @@ import {
   ValueObject,
 } from "../../src/domain/index.ts";
 import { checkEndpoint } from "../../src/routing/route-check.ts";
+import { input } from "../../src/validation/input.ts";
 import {
   AddBook,
   BooksInMemory,
@@ -32,7 +33,7 @@ const titleView = view({
   place: Shelf,
   id: optional(bookId),
 });
-const wrong = queries({
+const shelfQueries = queries({
   getTitle: read(titleView),
   listTitles: read(page(titleView)),
 });
@@ -64,6 +65,21 @@ const RIGHT: Readonly<Record<string, Routes>> = {
     ),
   "words with a dash": (route) =>
     route.post("/v12/late-books/{bookId}", new RemoveBook()),
+  "a value of the project in the address": (route) =>
+    route.get(
+      "/v1/shelves/{shelf}",
+      queries({ getShelf: read(Shelf, titleView) }).getShelf,
+      { getShelf: nobodyCalls },
+    ),
+  "a value of the project, then an input": (route) =>
+    route.get(
+      "/v1/shelves/{shelf}",
+      queries({ getShelf: read(Shelf, input({ note: text() }), titleView) })
+        .getShelf,
+      { getShelf: nobodyCalls },
+    ),
+  "a value of the project as the input": (route) =>
+    route.post("/v1/shelves", { input: Shelf, run: nobodyCalls }),
   "an identifier with an example": (route) =>
     route.get(
       "/v1/books",
@@ -117,7 +133,7 @@ const WRONG = wrongRoutes({
   ],
   "a page without an id": [
     "the next page starts after it",
-    (route) => route.get("/v1/titles", wrong.listTitles, unused),
+    (route) => route.get("/v1/titles", shelfQueries.listTitles, unused),
   ],
   "a size of page for something else": [
     "maxPageSize() is for a list",
@@ -135,7 +151,8 @@ const WRONG = wrongRoutes({
   ],
   "an ETag that is a value of the project": [
     'etag("place") names a field',
-    (route) => route.get("/v1/title", wrong.getTitle, unused).etag("place"),
+    (route) =>
+      route.get("/v1/title", shelfQueries.getTitle, unused).etag("place"),
   ],
   "an ETag on a page": [
     'etag("version") names a field',

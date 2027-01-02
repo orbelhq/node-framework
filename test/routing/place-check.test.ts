@@ -70,7 +70,7 @@ const WRONG = wrongRoutes({
     (route) => route.get("/v1/books/{bookId}/{page}", wrong.listNotes, unused),
   ],
   "an input before an identifier": [
-    IDS,
+    "its input comes last, after the identifiers",
     (route) => route.get("/v1/books/{bookId}", wrong.inputFirst, unused),
   ],
   "one header for two fields": [

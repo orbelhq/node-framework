@@ -1,5 +1,6 @@
 import { pageRequest } from "../application/page-request.ts";
 import { type FieldType, isClass } from "../domain/field-type.ts";
+import { isInput } from "./call.ts";
 import type { Endpoint } from "./endpoint.ts";
 
 const FIRST_IN_IDS = [
@@ -24,6 +25,10 @@ function addressFault(
   { call: { ids, input } }: Endpoint,
   names: readonly string[],
 ): string | undefined {
+  if (ids.some(isInput)) {
+    return "its input comes last, after the identifiers.";
+  }
+
   if (input === undefined) {
     return ids.length === names.length
       ? undefined
