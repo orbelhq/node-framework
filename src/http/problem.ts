@@ -69,6 +69,7 @@ export class Problem extends Error {
   }
 }
 
+/** The name of an unknown field comes from the caller. */
 function written({ field, code, message, limits }: Fault): object {
-  return { field, code, ...limits, message };
+  return { field: field.toWellFormed(), code, ...limits, message };
 }

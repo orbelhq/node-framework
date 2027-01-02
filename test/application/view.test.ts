@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { page } from "../../src/application/page.ts";
+import { isPage } from "../../src/application/page.ts";
 import { view, WrongView } from "../../src/application/view.ts";
 import {
   AggregateRoot,
@@ -10,7 +10,9 @@ import {
   list,
   optional,
   text,
+  ValueObject,
 } from "../../src/domain/index.ts";
+import { input } from "../../src/validation/input.ts";
 
 const lineId = identifier("LineId");
 
@@ -26,7 +28,13 @@ class Order extends AggregateRoot({
   lines: list(Line),
   tags: list(text()),
   margin: integer(),
-})<never> {}
+})<never> {
+  get firstLine(): Line | null {
+    return this.lines[0] ?? null;
+  }
+}
+
+class Box extends ValueObject({ lines: list(Line), size: integer() }) {}
 
 const lineView = view({ id: lineId, quantity: integer() });
 const orderView = view({
@@ -47,9 +55,7 @@ const order = new Order({
 });
 
 test("shows the fields that it names, and no other one", () => {
-  const withFirstLine = Object.assign(order, { firstLine: line });
-
-  assert.deepEqual(orderView.of(withFirstLine), {
+  assert.deepEqual(orderView.of(order), {
     customer: "ann",
     note: null,
     lines: [{ id: "1", quantity: 2 }],
@@ -76,30 +82,26 @@ for (const [name, type] of Object.entries({
   "an entity": Line,
   "an entity that can be missing": optional(Line),
   "a list of entities": list(Line),
+  "a value that holds an entity": Box,
+  "an object that holds an entity": input({ line: Line }),
 })) {
   test(`refuses at the start to show ${name} without its view`, () => {
     assert.throws(() => view({ line: type }), WrongView);
   });
 }
 
-test("accepts a page only with its items and its cursor", () => {
-  const lines = page(lineView);
-  const item = { id: "1", quantity: 2 };
+test("knows a page by its items and its cursor", () => {
   const values = [
     { items: [], nextCursor: null },
-    { items: [item], nextCursor: "next" },
-    { items: [{ id: "1" }], nextCursor: null },
+    { items: [1], nextCursor: "next" },
     { items: [], nextCursor: 1 },
     { items: [] },
     { items: "1", nextCursor: null },
     { nextCursor: null },
-    [item],
+    [1],
     null,
     "page",
   ];
 
-  assert.deepEqual(
-    values.filter((value) => lines.accepts(value)),
-    values.slice(0, 2),
-  );
+  assert.deepEqual(values.filter(isPage), values.slice(0, 2));
 });

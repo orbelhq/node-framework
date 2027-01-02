@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { page } from "../../src/application/page.ts";
-import { pageRequest } from "../../src/application/page-request.ts";
 import { queries, read } from "../../src/application/read.ts";
 import { view } from "../../src/application/view.ts";
 import {
@@ -11,8 +10,6 @@ import {
   ValueObject,
 } from "../../src/domain/index.ts";
 import { checkEndpoint } from "../../src/routing/route-check.ts";
-import type { Router } from "../../src/routing/router.ts";
-import { input } from "../../src/validation/input.ts";
 import {
   AddBook,
   BooksInMemory,
@@ -23,9 +20,9 @@ import {
   MarkChapter,
   RemoveBook,
   RemoveChapter,
+  type Routes,
+  wrongRoutes,
 } from "./library.ts";
-
-type Routes = (route: Router) => unknown;
 
 const books = new BooksInMemory();
 class Shelf extends ValueObject({ name: text() }) {}
@@ -38,18 +35,12 @@ const titleView = view({
 const wrong = queries({
   getTitle: read(titleView),
   listTitles: read(page(titleView)),
-  getPage: read(bookId, pageRequest, page(titleView)),
-  listNotes: read(bookId, input({ page: pageRequest }), titleView),
-  getNote: read(bookId, input({ note: text() }), titleView),
 });
 
 const nobodyCalls = (): never => assert.fail();
 const unused = {
   getTitle: nobodyCalls,
   listTitles: nobodyCalls,
-  getPage: nobodyCalls,
-  listNotes: nobodyCalls,
-  getNote: nobodyCalls,
 };
 
 const RIGHT: Readonly<Record<string, Routes>> = {
@@ -89,16 +80,20 @@ for (const [name, routes] of Object.entries(RIGHT)) {
   });
 }
 
-const ADDRESS_FIRST = /^(GET|POST) \//;
 const PATH = "write the version, then plural names in small letters";
-const IDS = "receives each value of the address in ids, in the same order";
-const SECOND = "the first value of the address is in ids";
-const HEADER = "names a field of the input that the address leaves free";
 
-const WRONG: Readonly<Record<string, readonly [string, Routes]>> = {
+const WRONG = wrongRoutes({
   "an address without a version": [
     PATH,
     (route) => route.post("/books", new CloseLibrary()),
+  ],
+  "version zero": [
+    PATH,
+    (route) => route.post("/v0/books", new CloseLibrary()),
+  ],
+  "two dashes in an address": [
+    PATH,
+    (route) => route.post("/v1/late--books", new CloseLibrary()),
   ],
   "capitals in an address": [
     PATH,
@@ -111,55 +106,6 @@ const WRONG: Readonly<Record<string, readonly [string, Routes]>> = {
   "the same value twice in an address": [
     PATH,
     (route) => route.post("/v1/a/{id}/b/{id}", new RemoveChapter()),
-  ],
-  "a value that the action does not receive": [
-    IDS,
-    (route) => route.post("/v1/books/{bookId}", new CloseLibrary()),
-  ],
-  "a value that the address does not have": [
-    IDS,
-    (route) => route.post("/v1/books", new RemoveBook()),
-  ],
-  "an input where the address has no value": [
-    SECOND,
-    (route) => route.post("/v1/books", new MarkChapter()),
-  ],
-  "a value that no field receives": [
-    SECOND,
-    (route) => route.post("/v1/a/{bookId}/b/{verseId}", new MarkChapter()),
-  ],
-  "a value that a field receives too": [
-    SECOND,
-    (route) => route.get("/v1/books/{note}", wrong.getNote, unused),
-  ],
-  "an input with nothing else than the address": [
-    SECOND,
-    (route) =>
-      route.get("/v1/books/{bookId}/notes/{note}", wrong.getNote, unused),
-  ],
-  "a limit of a page in the address": [
-    SECOND,
-    (route) => route.get("/v1/books/{bookId}/{limit}", wrong.getPage, unused),
-  ],
-  "a page in the address": [
-    SECOND,
-    (route) => route.get("/v1/books/{bookId}/{page}", wrong.listNotes, unused),
-  ],
-  "a header for an unknown field": [
-    HEADER,
-    (route) => route.post("/v1/books", new AddBook()).header("X-Shop", "shop"),
-  ],
-  "a header for an action without an input": [
-    HEADER,
-    (route) =>
-      route.post("/v1/library/close", new CloseLibrary()).header("X-A", "a"),
-  ],
-  "a header for a value of the address": [
-    HEADER,
-    (route) =>
-      route
-        .post("/v1/a/{bookId}/b/{chapterId}", new MarkChapter())
-        .header("X-Chapter", "chapterId"),
   ],
   "204 with a view": [
     "204 has no content",
@@ -183,8 +129,9 @@ const WRONG: Readonly<Record<string, readonly [string, Routes]>> = {
       route.get("/v1/a/{id}", bookQueries.getBook, books).etag("title"),
   ],
   "an ETag that the view does not have": [
-    'etag("shop") names a field',
-    (route) => route.get("/v1/a/{id}", bookQueries.getBook, books).etag("shop"),
+    'etag("__proto__") names a field',
+    (route) =>
+      route.get("/v1/a/{id}", bookQueries.getBook, books).etag("__proto__"),
   ],
   "an ETag that is a value of the project": [
     'etag("place") names a field',
@@ -195,14 +142,10 @@ const WRONG: Readonly<Record<string, readonly [string, Routes]>> = {
     (route) =>
       route.get("/v1/books", bookQueries.listBooks, books).etag("version"),
   ],
-};
+});
 
-for (const [name, [correction, routes]] of Object.entries(WRONG)) {
+for (const { name, start, isExpected } of WRONG) {
   test(`refuses ${name}`, () => {
-    assert.throws(
-      () => checkEndpoint(endpointOf(routes)),
-      (error: Error) =>
-        ADDRESS_FIRST.test(error.message) && error.message.includes(correction),
-    );
+    assert.throws(start, isExpected);
   });
 }

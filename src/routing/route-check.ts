@@ -74,7 +74,7 @@ function hasField(
   }
 
   const { fields } = "item" in answer ? answer.item : answer;
-  const type = fields[name];
+  const type = Object.hasOwn(fields, name) ? fields[name] : undefined;
 
   return type !== undefined && kindOf(type) === kind;
 }

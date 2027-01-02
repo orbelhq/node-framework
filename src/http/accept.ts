@@ -10,9 +10,11 @@ export function checkAccept(header: string): void {
   }
 
   const weights = new Map(header.toLowerCase().split(",").map(weighed));
-  const range = RANGES.find((one) => weights.has(one)) ?? "";
+  const weight = RANGES.map((range) => weights.get(range)).find(
+    (one) => one !== undefined,
+  );
 
-  if (!((weights.get(range) ?? 0) > 0)) {
+  if (!((weight ?? 0) > 0)) {
     throw new Problem(
       406,
       "not_acceptable",

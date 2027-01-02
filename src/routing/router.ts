@@ -13,7 +13,12 @@ import { Route } from "./route.ts";
 
 /** The addresses of a project. */
 export class Router {
-  readonly #endpoints: Endpoint[] = [];
+  readonly #endpoints: Endpoint[];
+
+  /** @param endpoints where it adds each route, for the core */
+  constructor(endpoints: Endpoint[]) {
+    this.#endpoints = endpoints;
+  }
 
   get<const Name extends string, One extends Read>(
     path: string,
@@ -71,11 +76,6 @@ export class Router {
     });
 
     return new Route(path, conditions);
-  }
-
-  /** The core reads them once, when the project said them all. */
-  get endpoints(): readonly Endpoint[] {
-    return this.#endpoints;
   }
 }
 

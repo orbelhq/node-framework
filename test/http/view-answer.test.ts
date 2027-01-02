@@ -88,16 +88,31 @@ test("never shows a field that the view does not describe", () => {
   );
 });
 
-test("fails when the action gives back something else", () => {
-  const message = "the action gave back something else than its view.";
-
-  assert.throws(() => answerWith({ id: "7" }, "/v1/books", addBook), {
-    message: `POST /v1/books: ${message}`,
+for (const [given, endpoint, sentence] of [
+  [
+    undefined,
+    addBook,
+    "POST /v1/books: the action did not give back its view.",
+  ],
+  [null, addBook, "POST /v1/books: the action did not give back its view."],
+  [
+    { ...EMMA, version: 0 },
+    addBook,
+    'POST /v1/books: the view has a wrong "version".',
+  ],
+  [[EMMA], listBooks, "GET /v1/books: the read did not give back a page."],
+  [
+    { items: [EMMA, { id: "7" }], nextCursor: null },
+    listBooks,
+    'GET /v1/books: the view has a wrong "title".',
+  ],
+] as const) {
+  test(`fails at ${sentence}`, () => {
+    assert.throws(() => answerWith(given, "/v1/books", endpoint), {
+      message: sentence,
+    });
   });
-  assert.throws(() => answerWith([EMMA], "/v1/books", listBooks), {
-    message: `GET /v1/books: ${message}`,
-  });
-});
+}
 
 class Weight extends ValueObject({ grams: decimal() }) {}
 

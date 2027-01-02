@@ -1,4 +1,4 @@
-import type { Fields, ValuesOf } from "../domain/field-type.ts";
+import type { Fields } from "../domain/field-type.ts";
 import type { AnyView, View } from "./view.ts";
 
 /** One page of a list. */
@@ -11,26 +11,20 @@ export interface Page<Item> {
 /** A page, whatever it shows. */
 export interface AnyPage {
   readonly item: AnyView;
-  readonly accepts: (value: unknown) => value is Page<object>;
 }
 
 export interface PageOf<Shape extends Fields> extends AnyPage {
   readonly item: View<Shape>;
-  readonly accepts: (value: unknown) => value is Page<ValuesOf<Shape>>;
 }
 
 /** For a read that shows a list, one page at a time. */
 export function page<const Shape extends Fields>(
   item: View<Shape>,
 ): PageOf<Shape> {
-  return {
-    item,
-    accepts: (value): value is Page<ValuesOf<Shape>> =>
-      isPage(value) && value.items.every((one) => item.accepts(one)),
-  };
+  return { item };
 }
 
-function isPage(value: unknown): value is Page<unknown> {
+export function isPage(value: unknown): value is Page<unknown> {
   return (
     typeof value === "object" &&
     value !== null &&

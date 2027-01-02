@@ -1,5 +1,7 @@
+import { isPage } from "../application/page.ts";
 import type { Answer } from "../application/read.ts";
-import { shownFields } from "../application/view.ts";
+import { type AnyView, shownFields } from "../application/view.ts";
+import { wrongFieldIn } from "../domain/field-type.ts";
 import { addressOf, type Endpoint } from "../routing/endpoint.ts";
 import { writeJson } from "./json.ts";
 import type { OutgoingResponse } from "./outgoing-response.ts";
@@ -16,13 +18,7 @@ export function answerWith(
     return { status: 204, content: "", headers: new Map() };
   }
 
-  const shown = shownBy(answer, given);
-
-  if (shown === undefined) {
-    throw new WrongAnswer(
-      `${addressOf(endpoint)}: the action gave back something else than its view.`,
-    );
-  }
+  const shown = shownBy(answer, given, addressOf(endpoint));
 
   return {
     status: endpoint.status,
@@ -34,20 +30,35 @@ export function answerWith(
 /** A mistake of the project: the types of TypeScript were gone around. */
 class WrongAnswer extends TypeError {}
 
-/** Only what the view describes: another field could be a secret. */
-function shownBy(answer: Answer, given: unknown): object | undefined {
-  if ("fields" in answer) {
-    return answer.accepts(given)
-      ? shownFields(answer.fields, given)
-      : undefined;
+function shownBy(answer: Answer, given: unknown, address: string): object {
+  if (!("item" in answer)) {
+    return shownAlone(answer, given, address);
   }
 
-  return answer.accepts(given)
-    ? {
-        items: given.items.map((one) => shownFields(answer.item.fields, one)),
-        nextCursor: given.nextCursor,
-      }
-    : undefined;
+  if (!isPage(given)) {
+    throw new WrongAnswer(`${address}: the read did not give back a page.`);
+  }
+
+  return {
+    items: given.items.map((one) => shownAlone(answer.item, one, address)),
+    nextCursor: given.nextCursor,
+  };
+}
+
+/** Only what the view describes: another field could be a secret. */
+function shownAlone(view: AnyView, given: unknown, address: string): object {
+  if (typeof given !== "object" || given === null) {
+    throw new WrongAnswer(`${address}: the action did not give back its view.`);
+  }
+
+  const shown = shownFields(view.fields, given);
+  const wrong = wrongFieldIn(view.fields, shown);
+
+  if (wrong !== undefined) {
+    throw new WrongAnswer(`${address}: the view has a wrong "${wrong}".`);
+  }
+
+  return shown;
 }
 
 function headersOf(

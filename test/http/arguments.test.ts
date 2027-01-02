@@ -133,10 +133,25 @@ test("gives a field that a header holds", () => {
     read(fromHeader, { body, headers: { "x-shelf": value } });
 
   assert.deepEqual(withHeader("new"), [{ title: "Emma", shelf: "new" }]);
+  assert.deepEqual(withHeader("caf\u00c3\u00a9"), [
+    { title: "Emma", shelf: "café" },
+  ]);
   assert.deepEqual(withHeader(""), [{ title: "Emma", shelf: null }]);
 });
 
 const TITLE = ["title", "Emma"] as const;
+
+test("names once a field that is wrong in two places", () => {
+  const twice = new Map([["X-Shelf", "a"]]);
+
+  assert.deepEqual(
+    faultsOf(fromHeader, {
+      query: "X-Shelf=a",
+      body: new Map([TITLE, ...twice]),
+    }),
+    ["X-Shelf unknown_field"],
+  );
+});
 
 for (const [name, routes, sent, field] of [
   [

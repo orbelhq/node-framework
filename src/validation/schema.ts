@@ -4,11 +4,11 @@ import {
   pageRequest,
 } from "../application/page-request.ts";
 import {
-  type DescribedType,
   FIELDS,
   type Fields,
   type FieldType,
   isClass,
+  isDescribed,
 } from "../domain/field-type.ts";
 import { built, whole } from "./built-value.ts";
 import {
@@ -160,12 +160,6 @@ export class Schema {
       );
     }
   }
-}
-
-function isDescribed(
-  type: FieldType,
-): type is FieldType & DescribedType & (abstract new () => unknown) {
-  return isClass(type) && FIELDS in type;
 }
 
 function absenceOf(

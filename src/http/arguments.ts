@@ -1,5 +1,6 @@
 import type { FieldType } from "../domain/field-type.ts";
 import { addressOf, type Endpoint } from "../routing/endpoint.ts";
+import { textIn } from "../routing/percent-encoding.ts";
 import { valueNamesIn } from "../routing/place-check.ts";
 import { WrongRoute } from "../routing/route.ts";
 import { FieldPath } from "../validation/faults.ts";
@@ -110,15 +111,23 @@ export class Arguments {
     const names = [...this.#endpoint.conditions.headers.values()];
 
     return new Map([
-      ...names.map(
-        (name) => [name, headers[name.toLowerCase()] || undefined] as const,
-      ),
+      ...names.map((name) => [name, headerIn(headers, name)] as const),
       ...this.#inInput.map(
         (name, position) =>
           [name, values[this.#ids.length + position]] as const,
       ),
     ]);
   }
+}
+
+/** An empty header says nothing. */
+function headerIn(
+  headers: Received["headers"],
+  name: string,
+): string | undefined {
+  const sent = headers[name.toLowerCase()];
+
+  return sent === undefined || sent === "" ? undefined : textIn(sent);
 }
 
 function identifiersIn(

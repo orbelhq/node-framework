@@ -9,8 +9,13 @@ export function percentDecoded(written: string): string {
   const bytes = written.replaceAll(ENCODED_BYTE, (_, digits: string) =>
     String.fromCharCode(Number.parseInt(digits, 16)),
   );
-  // Node.js gives an address with one character for each byte.
-  const decoded = Buffer.from(bytes, "latin1");
 
-  return isUtf8(decoded) ? decoded.toString("utf8") : NOT_UTF8;
+  return textIn(bytes);
+}
+
+/** @param bytes as Node.js gives a request, one character for each byte */
+export function textIn(bytes: string): string {
+  const received = Buffer.from(bytes, "latin1");
+
+  return isUtf8(received) ? received.toString("utf8") : NOT_UTF8;
 }

@@ -15,8 +15,9 @@ export interface Action<Ids extends readonly FieldType[], Input, Shown> {
   readonly ids?: InOrder<Ids>;
   readonly input?: Input;
   readonly view?: Shown;
-  run(
+  /** As a property: TypeScript compares less the parameters of a method. */
+  readonly run: (
     caller: Caller,
     ...received: [...ValuesInOrder<Ids>, ...InputOnly<Input>]
-  ): Promise<Shown extends FieldType ? ValueOf<Shown> : void>;
+  ) => Promise<Shown extends FieldType ? ValueOf<Shown> : void>;
 }

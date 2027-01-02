@@ -12,6 +12,7 @@ import {
   type ValueOf,
 } from "../../src/domain/index.ts";
 import type { Endpoint } from "../../src/routing/endpoint.ts";
+import { checkEndpoint } from "../../src/routing/route-check.ts";
 import { Router } from "../../src/routing/router.ts";
 import { input } from "../../src/validation/input.ts";
 
@@ -161,15 +162,44 @@ export class BooksInMemory implements BookQueries {
   }
 }
 
+export function endpointsOf(
+  routes: (route: Router) => unknown,
+): readonly Endpoint[] {
+  const endpoints: Endpoint[] = [];
+  routes(new Router(endpoints));
+
+  return endpoints;
+}
+
 /** The first address of these routes. */
 export function endpointOf(routes: (route: Router) => unknown): Endpoint {
-  const router = new Router();
-  routes(router);
-  const [endpoint] = router.endpoints;
+  const [endpoint] = endpointsOf(routes);
 
   if (endpoint === undefined) {
     throw new TypeError("These routes have no address.");
   }
 
   return endpoint;
+}
+
+export type Routes = (route: Router) => unknown;
+
+const ADDRESS_FIRST = /^(GET|POST) \//;
+
+interface WrongStart {
+  readonly name: string;
+  readonly start: () => void;
+  readonly isExpected: (error: Error) => boolean;
+}
+
+/** The refusal names the address, then what to correct. */
+export function wrongRoutes(
+  routes: Readonly<Record<string, readonly [correction: string, Routes]>>,
+): readonly WrongStart[] {
+  return Object.entries(routes).map(([name, [correction, route]]) => ({
+    name,
+    start: (): void => checkEndpoint(endpointOf(route)),
+    isExpected: ({ message }: Error): boolean =>
+      ADDRESS_FIRST.test(message) && message.includes(correction),
+  }));
 }

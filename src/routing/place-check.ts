@@ -46,9 +46,14 @@ function headerFault(
   names: readonly string[],
 ): string | undefined {
   const fields = fieldNamesIn(input);
+  const sent = new Set([...headers.values()].map((name) => name.toLowerCase()));
   const wrong = [...headers].find(
     ([field]) => !fields.has(field) || names.includes(field),
   );
+
+  if (sent.size < headers.size) {
+    return "one header gives two fields. Keep one.";
+  }
 
   return wrong === undefined
     ? undefined

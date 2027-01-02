@@ -27,13 +27,13 @@ export function ValueObject(fields: Fields): object {
 
 /** One field is shown alone, several as an object (C27). */
 export function isSingleValue(value: object): boolean {
+  return isValueObject(value) && Object.keys(value).length === 1;
+}
+
+export function isValueObject(value: object): boolean {
   const type: unknown = value.constructor;
 
-  return (
-    typeof type === "function" &&
-    FIELDS in type &&
-    Object.keys(value).length === 1
-  );
+  return typeof type === "function" && FIELDS in type;
 }
 
 /** JSON asks `toJSON` only once, so it would not ask the field. */

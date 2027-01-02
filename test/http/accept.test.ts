@@ -16,6 +16,8 @@ const ACCEPTED = [
 
 const REFUSED = [
   "text/html",
+  "text/html,",
+  ",",
   "application/json;q=0",
   "application/json;q=0, */*",
   "application/json;q=no",

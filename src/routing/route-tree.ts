@@ -81,7 +81,7 @@ class Node {
     const [part, ...rest] = parts;
 
     if (part === undefined) {
-      return this.endpoints.size === 0 ? [] : [{ node: this, values }];
+      return [{ node: this, values }];
     }
 
     const exact = this.#exact.get(part)?.places(rest, values) ?? [];

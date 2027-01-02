@@ -1,16 +1,16 @@
 import type { FieldType, ValueOf } from "../domain/field-type.ts";
 import type { Caller } from "./caller.ts";
-import type { AnyPage } from "./page.ts";
+import type { AnyPage, Page } from "./page.ts";
 import type { AnyView } from "./view.ts";
 
 export type Answer = AnyView | AnyPage;
 
 /** What an answer holds: `OrderView`, or a page of them. */
 type AnswerOf<Shown extends Answer> = Shown extends {
-  readonly accepts: (value: unknown) => value is infer Value;
+  readonly item: infer Item;
 }
-  ? Value
-  : never;
+  ? Page<ValueOf<Item>>
+  : ValueOf<Shown>;
 
 /** What a read receives after the caller, and what it gives back. */
 export interface Read<

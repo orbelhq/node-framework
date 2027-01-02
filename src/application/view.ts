@@ -5,6 +5,7 @@ import {
   type FieldType,
   holdsFields,
   isClass,
+  isDescribed,
   type ValuesOf,
   WrongFieldValue,
   wrongFieldIn,
@@ -23,10 +24,7 @@ export interface View<Shape extends Fields> extends Field<ValuesOf<Shape>> {
 
 /** What an action or a read shows, and nothing else of what it found. */
 export function view<const Shape extends Fields>(fields: Shape): View<Shape> {
-  for (const [name, type] of Object.entries(fields)) {
-    refuseEntity(name, type);
-  }
-
+  refuseEntitiesIn(fields);
   const accepts = (value: unknown): value is ValuesOf<Shape> =>
     holdsFields(fields, value);
 
@@ -77,23 +75,37 @@ function shownValue(type: FieldType, value: unknown): unknown {
 /** A mistake of the project, found at the start. */
 export class WrongView extends Error {}
 
+function refuseEntitiesIn(fields: Fields): void {
+  for (const [name, type] of Object.entries(fields)) {
+    refuseEntity(name, type);
+  }
+}
+
 /** Its fields are for the business, and a caller must not receive them all. */
 function refuseEntity(name: string, type: FieldType): void {
-  if (!isClass(type)) {
-    refuseEntityInside(name, type);
-  } else if (!(FIELDS in type)) {
+  if (isClass(type)) {
+    refuseEntitiesIn(fieldsOfValue(name, type));
+
+    return;
+  }
+
+  const { form } = type;
+
+  if ("type" in form) {
+    refuseEntity(name, form.type);
+  } else if (form.kind === "list") {
+    refuseEntity(name, form.item);
+  } else if (form.kind === "object") {
+    refuseEntitiesIn(form.fields);
+  }
+}
+
+function fieldsOfValue(name: string, type: FieldType): Fields {
+  if (!isDescribed(type)) {
     throw new WrongView(
       `The view shows "${name}", which is an entity. Show it with its own view({…}).`,
     );
   }
-}
 
-function refuseEntityInside(name: string, { form }: Field<unknown>): void {
-  if ("type" in form) {
-    refuseEntity(name, form.type);
-  }
-
-  if (form.kind === "list") {
-    refuseEntity(name, form.item);
-  }
+  return type[FIELDS];
 }

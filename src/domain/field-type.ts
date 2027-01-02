@@ -127,3 +127,10 @@ export function accepts(type: FieldType, value: unknown): boolean {
 export function isClass(type: FieldType): type is ImmutableType {
   return typeof type === "function";
 }
+
+/** An entity is not one: only a value says what it holds. */
+export function isDescribed(
+  type: FieldType,
+): type is FieldType & DescribedType & (abstract new () => unknown) {
+  return isClass(type) && FIELDS in type;
+}

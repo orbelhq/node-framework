@@ -1,5 +1,4 @@
 import type { Caller } from "../application/caller.ts";
-import { pageRequest } from "../application/page-request.ts";
 import type { Answer, NamedRead, Read } from "../application/read.ts";
 import type { AnyView } from "../application/view.ts";
 import { type FieldType, isClass } from "../domain/field-type.ts";
@@ -20,7 +19,7 @@ interface AnyAction {
   readonly ids?: readonly FieldType[];
   readonly input?: FieldType | undefined;
   readonly view?: AnyView | undefined;
-  run(caller: Caller, ...received: never): Promise<unknown>;
+  readonly run: (caller: Caller, ...received: never) => Promise<unknown>;
 }
 
 export function callOfAction(action: AnyAction): Call {
@@ -37,10 +36,11 @@ export function callOfRead(
   { name, read }: NamedRead<string, Read>,
   queries: object,
 ): Call {
-  const input = read.received.find(isInput);
+  const last = read.received.at(-1);
+  const input = last !== undefined && isInput(last) ? last : undefined;
 
   return {
-    ids: read.received.filter((type) => type !== input),
+    ids: input === undefined ? read.received : read.received.slice(0, -1),
     input,
     answer: read.answer,
     run: (caller, received) =>
@@ -49,7 +49,5 @@ export function callOfRead(
 }
 
 function isInput(type: FieldType): boolean {
-  return (
-    type === pageRequest || (!isClass(type) && type.form.kind === "object")
-  );
+  return !isClass(type) && type.form.kind === "object";
 }

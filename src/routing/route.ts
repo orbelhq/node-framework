@@ -3,6 +3,8 @@ import { bytesIn, secondsIn } from "./quantity.ts";
 
 const LARGEST_BODY = 50 * 2 ** 20;
 const LONGEST_SECONDS = 300;
+/** A token of RFC 9110, section 5.6.2. */
+const HEADER_NAME = /^[\w!#$%&'*+.^`|~-]+$/;
 const LARGEST_PAGE = 1000;
 
 /** What a project says after an address. */
@@ -64,6 +66,10 @@ export class Route {
 
   /** `header("X-Shop", "shop")`: this field of the input comes from it. */
   header(name: string, field: string): this {
+    if (!HEADER_NAME.test(name)) {
+      throw this.#refusal(`"${name}" is not the name of a header.`);
+    }
+
     this.#conditions.headers.set(field, name);
 
     return this;

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { Endpoint } from "../../src/routing/endpoint.ts";
 import { RouteTree } from "../../src/routing/route-tree.ts";
 import { Router } from "../../src/routing/router.ts";
 import {
@@ -14,15 +15,17 @@ import {
 const books = new BooksInMemory();
 
 function library(): RouteTree {
-  const route = new Router();
+  const endpoints: Endpoint[] = [];
+  const route = new Router(endpoints);
   route.get("/v1/books", bookQueries.listBooks, books);
   route.post("/v1/books", new AddBook());
   route.get("/v1/books/{bookId}", bookQueries.getBook, books);
   route.delete("/v1/books/{bookId}", new RemoveBook());
   route.delete("/v1/books/{bookId}/chapters/{chapterId}", new RemoveChapter());
   route.post("/v1/books/search", new CloseLibrary());
+  route.delete("/v1/books/search", new CloseLibrary());
 
-  return new RouteTree(route.endpoints);
+  return new RouteTree(endpoints);
 }
 
 function found(method: string, path: string): readonly unknown[] {
@@ -72,18 +75,19 @@ test("says which methods an address takes", () => {
     [
       ["GET", "POST", "HEAD"],
       ["GET", "DELETE", "HEAD"],
-      ["POST", "GET", "DELETE", "HEAD"],
+      ["POST", "DELETE", "GET", "HEAD"],
       [],
     ],
   );
 });
 
 test("refuses at the start two routes with the same address", () => {
-  const route = new Router();
+  const endpoints: Endpoint[] = [];
+  const route = new Router(endpoints);
   route.get("/v1/books/{bookId}", bookQueries.getBook, books);
   route.get("/v1/books/{id}", bookQueries.getBook, books);
 
-  assert.throws(() => new RouteTree(route.endpoints), {
+  assert.throws(() => new RouteTree(endpoints), {
     message:
       "GET /v1/books/{id}: it is the same address as /v1/books/{bookId}. Keep one.",
   });
