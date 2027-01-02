@@ -106,10 +106,17 @@ export function holdsFields(fields: Fields, value: unknown): value is object {
   return (
     typeof value === "object" &&
     value !== null &&
-    Object.entries(fields).every(([name, type]) =>
-      accepts(type, Reflect.get(value, name)),
-    )
+    wrongFieldIn(fields, value) === undefined
   );
+}
+
+export function wrongFieldIn(
+  fields: Fields,
+  value: object,
+): string | undefined {
+  return Object.entries(fields).find(
+    ([name, type]) => !accepts(type, Reflect.get(value, name)),
+  )?.[0];
 }
 
 export function accepts(type: FieldType, value: unknown): boolean {
@@ -119,4 +126,11 @@ export function accepts(type: FieldType, value: unknown): boolean {
 /** A project can name a static method `accepts` or `form`. */
 export function isClass(type: FieldType): type is ImmutableType {
   return typeof type === "function";
+}
+
+/** An entity is not one: only a value says what it holds. */
+export function isDescribed(
+  type: FieldType,
+): type is FieldType & DescribedType & (abstract new () => unknown) {
+  return isClass(type) && FIELDS in type;
 }

@@ -25,6 +25,19 @@ export function ValueObject(fields: Fields): object {
   return Value;
 }
 
+/** One field is shown alone, several as an object (C27). */
+export function isSingleValue(value: object): boolean {
+  return isValueObject(value) && Object.keys(value).length === 1;
+}
+
+/** A field can have the name "constructor", so the object is not asked. */
+export function isValueObject(value: object): boolean {
+  const parent: object | null = Object.getPrototypeOf(value);
+  const type: unknown = parent?.constructor;
+
+  return typeof type === "function" && FIELDS in type;
+}
+
 /** JSON asks `toJSON` only once, so it would not ask the field. */
 function writtenInJson(value: unknown): unknown {
   return writesItself(value) ? value.toJSON() : value;
