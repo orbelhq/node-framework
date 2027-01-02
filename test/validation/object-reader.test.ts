@@ -98,6 +98,7 @@ for (const [name, [field, expected]] of Object.entries({
   "a number above": ['"guests":51', "guests out_of_range"],
   "a text for a boolean": ['"isUrgent":"true"', "isUrgent wrong_type"],
   "an unknown choice": ['"kind":"gift"', "kind unknown_choice"],
+  "null for a choice": ['"kind":null', "kind wrong_type"],
   "a choice in capitals": ['"kind":"Rent"', "kind unknown_choice"],
   "a name in capitals": ['"Note":"a"', "Note unknown_field"],
   "a list for an object": ['"period":[]', "period wrong_type"],

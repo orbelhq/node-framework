@@ -80,7 +80,26 @@ export class WrongFieldValue extends TypeError {
 }
 
 export function frozenCopy(value: unknown): unknown {
-  return Array.isArray(value) ? Object.freeze(value.map(frozenCopy)) : value;
+  if (Array.isArray(value)) {
+    return Object.freeze(value.map(frozenCopy));
+  }
+
+  return isPlainObject(value)
+    ? Object.freeze(
+        Object.fromEntries(
+          Object.entries(value).map(([name, one]) => [name, frozenCopy(one)]),
+        ),
+      )
+    : value;
+}
+
+/** What `input({…})` describes. An object of a class protects itself. */
+function isPlainObject(value: unknown): value is object {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    Object.getPrototypeOf(value) === Object.prototype
+  );
 }
 
 export function holdsFields(fields: Fields, value: unknown): value is object {
@@ -94,5 +113,10 @@ export function holdsFields(fields: Fields, value: unknown): value is object {
 }
 
 export function accepts(type: FieldType, value: unknown): boolean {
-  return "accepts" in type ? type.accepts(value) : value instanceof type;
+  return isClass(type) ? value instanceof type : type.accepts(value);
+}
+
+/** A project can name a static method `accepts` or `form`. */
+export function isClass(type: FieldType): type is ImmutableType {
+  return typeof type === "function";
 }

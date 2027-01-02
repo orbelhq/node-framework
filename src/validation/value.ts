@@ -1,4 +1,4 @@
-import { isBetween, lengthOf } from "../domain/field.ts";
+import { hasLength, isBetween } from "../domain/field.ts";
 import type { Limits } from "../domain/field-type.ts";
 import type { FieldPath } from "./faults.ts";
 import type { JsonValue } from "./json-value.ts";
@@ -13,7 +13,7 @@ const TIME =
 const YEAR_OF_FOUR_DIGITS = /^(?!0000)\d{4}-/;
 const WHOLE_NUMBER = /^(?:0|-?[1-9]\d*)$/;
 
-export function textReader({ min, max }: Limits): ReadValue {
+export function textReader(limits: Limits): ReadValue {
   return (sent, path) => {
     if (typeof sent !== "string") {
       return path.refuse("wrong_type", "must be a text");
@@ -27,9 +27,9 @@ export function textReader({ min, max }: Limits): ReadValue {
       );
     }
 
-    return isLongEnough(lengthOf(sent), { min, max, unit: "characters" }, path)
+    return hasLength(sent, limits)
       ? sent
-      : undefined;
+      : refuseLength(path, limits, "characters");
   };
 }
 
@@ -66,14 +66,19 @@ export function readTime(sent: JsonValue, path: FieldPath): unknown {
 }
 
 export function choiceReader(choices: readonly string[]): ReadValue {
-  const known: ReadonlySet<JsonValue> = new Set(choices);
+  const known: ReadonlySet<string> = new Set(choices);
 
-  return (sent, path) =>
-    known.has(sent)
+  return (sent, path) => {
+    if (typeof sent !== "string") {
+      return path.refuse("wrong_type", "must be a text");
+    }
+
+    return known.has(sent)
       ? sent
       : path.refuse("unknown_choice", `must be one of: ${choices.join(", ")}`, {
           choices,
         });
+  };
 }
 
 export function listReader(readItem: ReadValue, limits: Limits): ReadValue {
@@ -82,11 +87,11 @@ export function listReader(readItem: ReadValue, limits: Limits): ReadValue {
       return path.refuse("wrong_type", "must be a list");
     }
 
-    if (!isLongEnough(sent.length, { ...limits, unit: "items" }, path)) {
-      return;
-    }
-
-    return sent.map((item, position) => readItem(item, path.in(position)));
+    return isBetween(sent.length, limits)
+      ? Object.freeze(
+          sent.map((item, position) => readItem(item, path.in(position))),
+        )
+      : refuseLength(path, limits, "items");
   };
 }
 
@@ -106,21 +111,13 @@ function written(sent: string): JsonValue {
   return Number.isSafeInteger(number) ? number : sent;
 }
 
-function isLongEnough(
-  size: number,
-  { min, max, unit }: Limits & { readonly unit: string },
-  path: FieldPath,
-): boolean {
-  const isRight = isBetween(size, { min, max });
+function refuseLength(path: FieldPath, limits: Limits, unit: string): void {
+  const { min, max } = limits;
 
-  if (!isRight) {
-    path.refuse("wrong_length", `must have ${min} to ${max} ${unit}`, {
-      min,
-      max,
-    });
-  }
-
-  return isRight;
+  path.refuse("wrong_length", `must have ${min} to ${max} ${unit}`, {
+    min,
+    max,
+  });
 }
 
 /** A database keeps six decimals: the others would be lost later. */

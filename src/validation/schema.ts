@@ -8,6 +8,7 @@ import {
   FIELDS,
   type Fields,
   type FieldType,
+  isClass,
 } from "../domain/field-type.ts";
 import { built, whole } from "./built-value.ts";
 import {
@@ -46,7 +47,7 @@ export class Schema {
       return this.#page();
     }
 
-    if (!("form" in type) || type.form.kind !== "object") {
+    if (isClass(type) || type.form.kind !== "object") {
       throw new WrongInput(
         "The input of an action is written with input({…}).",
       );
@@ -57,8 +58,12 @@ export class Schema {
 
   /** @param name what the error says when nobody can send such a value */
   value(type: FieldType, name: string): ReadValue {
-    if (!("form" in type)) {
+    if (isClass(type)) {
       return this.#classOfValues(type, name);
+    }
+
+    if (type === pageRequest) {
+      throw new WrongInput(`${name} is a page. Write pageRequest alone.`);
     }
 
     const { form } = type;
@@ -160,13 +165,13 @@ export class Schema {
 function isDescribed(
   type: FieldType,
 ): type is FieldType & DescribedType & (abstract new () => unknown) {
-  return typeof type === "function" && FIELDS in type;
+  return isClass(type) && FIELDS in type;
 }
 
 function absenceOf(
   type: FieldType,
 ): Pick<ReceivedField, "isRequired" | "whenMissing"> {
-  if (!("form" in type) || !("type" in type.form)) {
+  if (isClass(type) || !("type" in type.form)) {
     return { isRequired: true, whenMissing: undefined };
   }
 

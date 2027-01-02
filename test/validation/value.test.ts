@@ -49,6 +49,7 @@ for (const sent of [
   "2027-01-05T09:00:00Z\n",
   "2027-01-05T09:00:00+24:00",
   "0000-01-01T00:00:00Z",
+  "0000-12-31T23:59:59-01:00",
   "9999-12-31T23:59:59-01:00",
   "0001-01-01T00:00:00+01:00",
   "tomorrow",
@@ -96,6 +97,16 @@ test("keeps a number that is not in a text", () => {
 
 test("keeps in a text what looks like a number", () => {
   assert.equal(read(textReader({ min: 0, max: 10 }), "007"), "007");
+});
+
+test("refuses a text that is far too long without cutting it", (context) => {
+  const cut = context.mock.method(Array, "from");
+
+  assert.equal(
+    read(textReader({ min: 0, max: 10 }), "a".repeat(21)),
+    "wrong_length",
+  );
+  assert.equal(cut.mock.callCount(), 0);
 });
 
 test("refuses half of an emoji", () => {

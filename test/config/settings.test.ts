@@ -26,6 +26,10 @@ for (const [name, settings] of Object.entries({
   });
 }
 
+test("knows no setting that nobody gave, such as a word of JavaScript", () => {
+  assert.throws(() => new Settings({}).text("toString"), WrongSetting);
+});
+
 for (const [given, number] of [
   ["0", 0],
   ["-5", -5],

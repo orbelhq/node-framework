@@ -3,11 +3,9 @@ import {
   type JsonObject,
   type JsonValue,
 } from "../validation/json-value.ts";
+import { refuseTooManyValues } from "./json-size.ts";
 
 const MAX_LEVELS = 64;
-/** Many small values take far more memory than their text. */
-const VALUES_IN_A_MEGABYTE = 50_000;
-const MEGABYTE = 2 ** 20;
 const ONE_OBJECT = [
   "The body must be one JSON object, in UTF-8,",
   `that says each field once and has ${MAX_LEVELS} levels at most.`,
@@ -24,9 +22,10 @@ const WHOLE = /^-?\d+$/;
  * @param maxBytes the size that the route accepts
  */
 export function readJsonObject(body: Uint8Array, maxBytes: number): JsonObject {
+  refuseTooManyValues(body, maxBytes);
   const text = decoded(body);
   checkSyntax(text);
-  const value = new Reader(text, mostValuesIn(maxBytes)).value(1);
+  const value = new Reader(text).value(1);
 
   if (!(value instanceof Map)) {
     throw new WrongJson(ONE_OBJECT);
@@ -36,14 +35,6 @@ export function readJsonObject(body: Uint8Array, maxBytes: number): JsonObject {
 }
 
 export class WrongJson extends Error {}
-
-export class TooManyValues extends Error {}
-
-function mostValuesIn(bytes: number): number {
-  const megabytes = Math.max(1, bytes / MEGABYTE);
-
-  return Math.floor(megabytes * VALUES_IN_A_MEGABYTE);
-}
 
 function decoded(body: Uint8Array): string {
   const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
@@ -66,13 +57,10 @@ function checkSyntax(text: string): void {
 /** Node.js accepted the text, so the reader only looks for what it allows. */
 class Reader {
   readonly #text: string;
-  readonly #mostValues: number;
-  #values = 1;
   #position = 0;
 
-  constructor(text: string, mostValues: number) {
+  constructor(text: string) {
     this.#text = text;
-    this.#mostValues = mostValues;
   }
 
   value(level: number): JsonValue {
@@ -144,14 +132,7 @@ class Reader {
     }
   }
 
-  /** An empty object takes as much memory as one that holds a value. */
   #pass(): void {
-    this.#values += 1;
-
-    if (this.#values > this.#mostValues) {
-      throw new TooManyValues();
-    }
-
     this.#position += 1;
     this.#skip(SPACES);
   }

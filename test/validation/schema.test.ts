@@ -10,6 +10,7 @@ import {
   list,
   optional,
   text,
+  ValueObject,
 } from "../../src/domain/index.ts";
 import { input } from "../../src/validation/input.ts";
 import { WrongInput } from "../../src/validation/object-reader.ts";
@@ -34,12 +35,52 @@ test("reads a page beside the other fields", () => {
 
 test("gives values that the action cannot change", () => {
   const reader = new Schema().input(
-    input({ page: pageRequest, tags: optional(list(text()), ["new"]) }),
+    input({
+      page: pageRequest,
+      tags: list(text()),
+      colors: optional(list(text()), ["red"]),
+      size: optional(input({ width: integer() }), { width: 1 }),
+    }),
   );
-  const [value] = received(reader, new Map());
+  const [value] = received(reader, parsed('{"tags":["new"]}'));
 
   assert.ok(typeof value === "object" && value !== null);
-  assert.deepEqual(Object.values(value).map(Object.isFrozen), [true, true]);
+  assert.ok(Object.values(value).every(Object.isFrozen));
+});
+
+test("reads as a text, in an address, what looks like something else", () => {
+  const fields = input({ id: identifier("Visit"), note: text() });
+
+  assert.deepEqual(
+    received(
+      new Schema({ isText: true }).input(fields),
+      new Map([
+        ["id", "12"],
+        ["note", "true"],
+      ]),
+    ),
+    [{ id: "12", note: "true" }, []],
+  );
+});
+
+class Room extends ValueObject({ number: integer() }) {
+  static form(): string {
+    return "square";
+  }
+
+  static accepts(): boolean {
+    return false;
+  }
+}
+
+test("lets a class of the project name its own static methods", () => {
+  const rooms = input({ room: optional(Room, new Room({ number: 1 })) });
+  const reader = new Schema().input(rooms);
+
+  assert.deepEqual(received(reader, parsed('{"room":2}')), [
+    { room: new Room({ number: 2 }) },
+    [],
+  ]);
 });
 
 test("reads a page alone, of 20 things when nothing is said", () => {
@@ -97,6 +138,7 @@ function inInput(type: FieldType): FieldType {
 for (const [name, type] of Object.entries({
   "an entity": inInput(Invoice),
   "an entity in a list": inInput(list(Invoice)),
+  "a page that can be missing": inInput(optional(pageRequest)),
   "a field alone": text(),
   "a class of values alone": Period,
 })) {

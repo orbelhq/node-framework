@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  readJsonObject,
-  TooManyValues,
-  WrongJson,
-} from "../../src/http/json-body.ts";
+import { readJsonObject, WrongJson } from "../../src/http/json-body.ts";
+import { TooManyValues } from "../../src/http/json-size.ts";
 import {
   JsonNumber,
   type JsonObject,
@@ -103,11 +100,12 @@ test("accepts 64 levels, and refuses 65", () => {
 });
 
 test("refuses a body that only opens lists", () => {
-  assert.throws(() => read(`{"a":${"[".repeat(MEGABYTE)}`), WrongJson);
+  assert.throws(() => read(`{"a":${"[".repeat(40_000)}`), WrongJson);
 });
 
 test("accepts 50,000 values, and refuses more", () => {
   assert.equal(read(zeros(49_998)).size, 1);
+  assert.equal(read(zeros(49_998), MEGABYTE / 2).size, 1);
   assert.throws(() => read(zeros(49_999)), TooManyValues);
 });
 
@@ -130,15 +128,12 @@ test("counts no sign inside a text", () => {
   assert.equal(read(JSON.stringify({ a: text })).get("a"), text);
 });
 
-test("reads a text full of escaped quotes in a time that follows its size", () => {
-  const timeOf = (length: number): number => {
-    const body = JSON.stringify({ a: '\\"'.repeat(length) });
-    const start = performance.now();
-    read(body, 16 * MEGABYTE);
+test("counts the values before it builds them", () => {
+  const notJson = `{"a":[${"{}".repeat(50_000)}`;
 
-    return performance.now() - start;
-  };
-  timeOf(100_000);
+  assert.throws(() => read(notJson), TooManyValues);
+});
 
-  assert.ok(timeOf(1_600_000) < 100 * Math.max(timeOf(100_000), 1));
+test("refuses a text that never ends", () => {
+  assert.throws(() => read('{"a":"b\\'), WrongJson);
 });

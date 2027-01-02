@@ -13,9 +13,9 @@ export class Settings {
 
   /** Without it, the project does not start. */
   text(name: string): string {
-    const value = this.#given[name] ?? "";
+    const value = Object.hasOwn(this.#given, name) ? this.#given[name] : "";
 
-    if (value === "") {
+    if (value === undefined || value === "") {
       throw new WrongSetting(
         `${name} is missing. This project asks for it: give it in an environment variable.`,
       );

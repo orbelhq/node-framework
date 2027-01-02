@@ -19,9 +19,7 @@ export function text(min = ANY_TEXT.min, max = ANY_TEXT.max): Field<string> {
   return {
     form: { kind: "text", ...limits },
     accepts: (value): value is string =>
-      typeof value === "string" &&
-      value.length <= max * MAX_UNITS &&
-      isBetween(lengthOf(value), limits),
+      typeof value === "string" && hasLength(value, limits),
   };
 }
 
@@ -160,6 +158,9 @@ export function isBetween(size: number, { min, max }: Limits): boolean {
 }
 
 /** An emoji is one character, and two units of a text in JavaScript. */
-export function lengthOf(text: string): number {
-  return Array.from(text).length;
+export function hasLength(text: string, limits: Limits): boolean {
+  return (
+    text.length <= limits.max * MAX_UNITS &&
+    isBetween(Array.from(text).length, limits)
+  );
 }
