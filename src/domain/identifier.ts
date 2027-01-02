@@ -1,5 +1,5 @@
 import { randomUUIDv7 } from "node:crypto";
-import { type Field, WrongFieldValue } from "./field.ts";
+import { type Field, WrongFieldValue } from "./field-type.ts";
 
 declare const named: unique symbol;
 
@@ -28,5 +28,10 @@ export function identifier<const Name extends string>(
     return value;
   };
 
-  return { accepts, of, new: () => of(randomUUIDv7()) };
+  return {
+    form: { kind: "identifier" },
+    accepts,
+    of,
+    new: () => of(randomUUIDv7()),
+  };
 }

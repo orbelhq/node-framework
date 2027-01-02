@@ -14,6 +14,7 @@ test("the domain of a project receives this list, and nothing else", async () =>
     "ValueObject",
     "boolean",
     "decimal",
+    "example",
     "identifier",
     "integer",
     "list",
@@ -22,6 +23,12 @@ test("the domain of a project receives this list, and nothing else", async () =>
     "text",
     "time",
   ]);
+});
+
+test("the other folders of a project receive this list, and nothing else", async () => {
+  const core = await import("@orbelhq/node-framework");
+
+  assert.deepEqual(Object.keys(core), ["input", "pageRequest"]);
 });
 
 test("a file that is not public is closed to a project", async () => {

@@ -1,44 +1,25 @@
 import { Decimal } from "./decimal.ts";
-import type { Immutable } from "./immutable.ts";
+import {
+  accepts,
+  type Field,
+  type FieldType,
+  frozenCopy,
+  type Limits,
+  type ValueOf,
+} from "./field-type.ts";
 
-const MAX_TEXT_LENGTH = 10_000;
+export const ANY_TEXT: Limits = { min: 0, max: 10_000 };
 /** What one character takes at most in a text of JavaScript. */
 const MAX_UNITS = 2;
 const MAX_LIST_LENGTH = 1_000;
 
-/** What a field holds. The types of TypeScript are gone when the program runs. */
-export interface Field<Value> {
-  readonly accepts: (value: unknown) => value is Value;
-}
-
-/** An aggregate is not one: another one names it by its identifier. */
-type ImmutableType = abstract new (...values: never) => Immutable;
-
-export type FieldType = Field<unknown> | ImmutableType;
-
-export type Fields = Readonly<Record<string, FieldType>>;
-
-/** The type of what a description describes: `ValueOf<typeof orderStatus>`. */
-export type ValueOf<Type> = Type extends abstract new (
-  ...values: never
-) => infer Value
-  ? Value
-  : Type extends Field<infer Value>
-    ? Value
-    : never;
-
-export type ValuesOf<Shape extends Fields> = {
-  readonly [Name in keyof Shape]: ValueOf<Shape[Name]>;
-};
-
-export function text(min = 0, max = MAX_TEXT_LENGTH): Field<string> {
-  checkLimits("text", min, max);
+export function text(min = ANY_TEXT.min, max = ANY_TEXT.max): Field<string> {
+  const limits = checkedLimits("text", min, max);
 
   return {
+    form: { kind: "text", ...limits },
     accepts: (value): value is string =>
-      typeof value === "string" &&
-      value.length <= max * MAX_UNITS &&
-      isBetween(characters(value), min, max),
+      typeof value === "string" && hasLength(value, limits),
   };
 }
 
@@ -46,26 +27,34 @@ export function integer(
   min = Number.MIN_SAFE_INTEGER,
   max = Number.MAX_SAFE_INTEGER,
 ): Field<number> {
-  checkLimits("integer", min, max);
+  const limits = checkedLimits("integer", min, max);
 
   return {
+    form: { kind: "integer", ...limits },
     accepts: (value): value is number =>
       typeof value === "number" &&
       Number.isSafeInteger(value) &&
-      isBetween(value, min, max),
+      isBetween(value, limits),
   };
 }
 
 export function boolean(): Field<boolean> {
-  return { accepts: (value): value is boolean => typeof value === "boolean" };
+  return {
+    form: { kind: "boolean" },
+    accepts: (value): value is boolean => typeof value === "boolean",
+  };
 }
 
 export function decimal(): Field<Decimal> {
-  return { accepts: (value): value is Decimal => value instanceof Decimal };
+  return {
+    form: { kind: "decimal" },
+    accepts: (value): value is Decimal => value instanceof Decimal,
+  };
 }
 
 export function time(): Field<Temporal.Instant> {
   return {
+    form: { kind: "time" },
     accepts: (value): value is Temporal.Instant =>
       value instanceof Temporal.Instant,
   };
@@ -76,16 +65,47 @@ export function oneOf<const Choice extends string>(
 ): Field<Choice> {
   const known: ReadonlySet<unknown> = new Set(choices);
 
-  return { accepts: (value): value is Choice => known.has(value) };
+  return {
+    form: { kind: "choice", choices },
+    accepts: (value): value is Choice => known.has(value),
+  };
 }
 
-/** A field that can hold nothing, which is `null`. */
+/** A field that can be missing. It is then `null`, or the value given here. */
 export function optional<const Type extends FieldType>(
   type: Type,
-): Field<ValueOf<Type> | null> {
+): Field<ValueOf<Type> | null>;
+export function optional<const Type extends FieldType>(
+  type: Type,
+  whenMissing: ValueOf<NoInfer<Type>>,
+): Field<ValueOf<Type>>;
+export function optional(
+  type: FieldType,
+  whenMissing: unknown = null,
+): Field<unknown> {
+  const canBeNull = whenMissing === null;
+
+  if (!canBeNull) {
+    checkOwnValue("optional", type, whenMissing);
+  }
+
   return {
-    accepts: (value): value is ValueOf<Type> | null =>
-      value === null || accepts(type, value),
+    form: { kind: "optional", type, whenMissing: frozenCopy(whenMissing) },
+    accepts: (value): value is unknown =>
+      (canBeNull && value === null) || accepts(type, value),
+  };
+}
+
+/** A value that nobody could guess, shown in the documentation. */
+export function example<const Type extends FieldType>(
+  type: Type,
+  value: ValueOf<NoInfer<Type>>,
+): Field<ValueOf<Type>> {
+  checkOwnValue("example", type, value);
+
+  return {
+    form: { kind: "example", type, value },
+    accepts: (other): other is ValueOf<Type> => accepts(type, other),
   };
 }
 
@@ -94,36 +114,15 @@ export function list<const Type extends FieldType>(
   min = 0,
   max = MAX_LIST_LENGTH,
 ): Field<readonly ValueOf<Type>[]> {
-  checkLimits("list", min, max);
+  const limits = checkedLimits("list", min, max);
 
   return {
+    form: { kind: "list", item: type, ...limits },
     accepts: (value): value is readonly ValueOf<Type>[] =>
       Array.isArray(value) &&
-      isBetween(value.length, min, max) &&
+      isBetween(value.length, limits) &&
       Array.from(value).every((item) => accepts(type, item)),
   };
-}
-
-/** What an object keeps: only its fields, and its own copy of each list. */
-export function valuesOf(fields: Fields, given: object): object {
-  const values = Object.entries(fields).map(([name, type]) => {
-    const value: unknown = Reflect.get(given, name);
-
-    if (!accepts(type, value)) {
-      throw new WrongFieldValue(name);
-    }
-
-    return [name, frozenCopy(value)];
-  });
-
-  return Object.fromEntries(values);
-}
-
-/** A mistake of the code, never the answer to a caller. */
-export class WrongFieldValue extends TypeError {
-  constructor(name: string) {
-    super(`The field "${name}" received a value that its type refuses.`);
-  }
 }
 
 class WrongLimits extends RangeError {
@@ -134,25 +133,34 @@ class WrongLimits extends RangeError {
   }
 }
 
-function frozenCopy(value: unknown): unknown {
-  return Array.isArray(value) ? Object.freeze(value.map(frozenCopy)) : value;
-}
-
-function accepts(type: FieldType, value: unknown): boolean {
-  return "accepts" in type ? type.accepts(value) : value instanceof type;
-}
-
-function checkLimits(word: string, min: number, max: number): void {
-  if (!Number.isInteger(min) || !Number.isInteger(max) || min > max) {
-    throw new WrongLimits(word, min, max);
+class WrongOwnValue extends RangeError {
+  constructor(word: string) {
+    super(`${word}(…) gives a value that its own field refuses.`);
   }
 }
 
-function isBetween(size: number, min: number, max: number): boolean {
+function checkOwnValue(word: string, type: FieldType, value: unknown): void {
+  if (!accepts(type, value)) {
+    throw new WrongOwnValue(word);
+  }
+}
+
+function checkedLimits(word: string, min: number, max: number): Limits {
+  if (!Number.isInteger(min) || !Number.isInteger(max) || min > max) {
+    throw new WrongLimits(word, min, max);
+  }
+
+  return { min, max };
+}
+
+export function isBetween(size: number, { min, max }: Limits): boolean {
   return size >= min && size <= max;
 }
 
 /** An emoji is one character, and two units of a text in JavaScript. */
-function characters(value: string): number {
-  return Array.from(value).length;
+export function hasLength(text: string, limits: Limits): boolean {
+  return (
+    text.length <= limits.max * MAX_UNITS &&
+    isBetween(Array.from(text).length, limits)
+  );
 }

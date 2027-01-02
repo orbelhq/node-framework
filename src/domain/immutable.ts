@@ -1,4 +1,4 @@
-import { type Fields, type ValuesOf, valuesOf } from "./field.ts";
+import { type Fields, type ValuesOf, valuesOf } from "./field-type.ts";
 
 declare const checked: unique symbol;
 
