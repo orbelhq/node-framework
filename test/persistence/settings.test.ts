@@ -102,7 +102,7 @@ onEachServer(
 /** What each database says of the promise to keep what it stored (D8). */
 const KEEPING: Readonly<Record<Engine["name"], readonly [string, unknown]>> = {
   sqlite: ["SELECT synchronous AS kept FROM pragma_synchronous", 2n],
-  mysql: ["SELECT @@foreign_key_checks AS kept", 1],
+  mysql: ["SELECT @@foreign_key_checks AS kept", 1n],
   postgresql: ["SELECT current_setting('synchronous_commit') AS kept", "on"],
 };
 

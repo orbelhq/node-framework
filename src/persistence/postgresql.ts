@@ -6,6 +6,8 @@ import type { Failure, Refusal } from "./database-error.ts";
 import type { Engine } from "./engine.ts";
 import { CONNECT_SECONDS, STATEMENT_SECONDS } from "./engine-limits.ts";
 import type { Isolation } from "./isolation.ts";
+import type { OrderByClause } from "./order-by-clause.ts";
+import type { PageCursor } from "./page-cursor.ts";
 import { columnReader, PostgreSqlConnection } from "./postgresql-connection.ts";
 import { Statement } from "./statement.ts";
 
@@ -37,6 +39,8 @@ const FAILURES: ReadonlyMap<string | undefined, Failure> = new Map([
   ["40P01", "deadlock"],
   ["55P03", "lock timeout"],
   ["22007", "wrong value"],
+  ["22009", "wrong value"],
+  ["22023", "wrong value"],
   ["22008", "wrong value"],
   ["22P02", "wrong value"],
   ["22003", "wrong value"],
@@ -100,6 +104,10 @@ export class PostgreSql implements Engine {
     await connection.run("COMMIT");
 
     return result;
+  }
+
+  after(order: OrderByClause, last: PageCursor): Statement {
+    return last.comparison(order);
   }
 
   async unsafeReason(connection: Connection): Promise<string> {

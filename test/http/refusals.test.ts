@@ -10,6 +10,8 @@ import {
   notSignedIn,
   problemOf,
 } from "../../src/http/refusals.ts";
+import { NotFound } from "../../src/persistence/not-found.ts";
+import { InvalidCursor } from "../../src/persistence/page-cursor.ts";
 
 class WeightNegative extends Invalid {
   constructor() {
@@ -93,6 +95,16 @@ for (const [name, throws, expected] of [
     "a refusal of the core",
     fail(notSignedIn()),
     [401, "unauthenticated", "Sign in to use this address."],
+  ],
+  [
+    "a thing that was not found",
+    fail(new NotFound("purchase_order")),
+    [404, "purchase_order_not_found", "This purchase order does not exist."],
+  ],
+  [
+    "a wrong cursor",
+    fail(new InvalidCursor()),
+    [422, "invalid_cursor", "This cursor does not come from this list."],
   ],
   ["any other error", fail(new TypeError("A mistake.")), []],
 ] as const) {

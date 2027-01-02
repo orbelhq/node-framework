@@ -11,8 +11,10 @@ import { type Refusal, UnusableDatabase } from "./database-error.ts";
 import type { Engine } from "./engine.ts";
 import { CONNECT_SECONDS, STATEMENT_SECONDS } from "./engine-limits.ts";
 import type { Isolation } from "./isolation.ts";
-import { MySqlConnection } from "./mysql-connection.ts";
+import { MySqlConnection, wholeNumbers } from "./mysql-connection.ts";
 import { mySqlRefusal } from "./mysql-errors.ts";
+import type { OrderByClause } from "./order-by-clause.ts";
+import type { PageCursor } from "./page-cursor.ts";
 import { Statement } from "./statement.ts";
 
 /** Compares a text letter by letter, as the two others do (D10). */
@@ -90,6 +92,14 @@ export class MySql implements Engine {
     return work();
   }
 
+  /** MySQL reads all the equal lines for `(column, id) > (?, ?)`. */
+  after({ column, side }: OrderByClause, { value, id }: PageCursor): Statement {
+    return new Statement(
+      `((${column} = ? AND id ${side} ?) OR ${column} ${side} ?)`,
+      [value, id, value],
+    );
+  }
+
   async unsafeReason(connection: Connection): Promise<string> {
     const { rows } = await connection.query(new Statement(SERVER));
     const version = String(rows[0]?.version);
@@ -125,6 +135,7 @@ export class MySql implements Engine {
       maxPreparedStatements: STATEMENTS_KEPT,
       jsonStrings: true,
       supportBigNumbers: true,
+      typeCast: wholeNumbers,
     });
   }
 

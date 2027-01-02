@@ -20,6 +20,7 @@ export function columnValue(value: unknown): ColumnValue {
     case "string":
       return storedText(value);
     case "boolean":
+    case "bigint":
       return value;
     case "number":
       return storedInteger(value);

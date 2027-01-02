@@ -11,6 +11,7 @@ const FAILURES: ReadonlyMap<number, Failure> = new Map([
   [1213, "deadlock"],
   [1292, "wrong value"],
   [1525, "wrong value"],
+  [3988, "wrong value"],
   [1205, "lock timeout"],
   [3572, "lock timeout"],
   [1053, "connection lost"],

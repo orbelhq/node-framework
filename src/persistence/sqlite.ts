@@ -6,8 +6,11 @@ import type { Connection } from "./connection.ts";
 import { type Refusal, UnusableDatabase } from "./database-error.ts";
 import type { Engine } from "./engine.ts";
 import type { Isolation } from "./isolation.ts";
+import type { OrderByClause } from "./order-by-clause.ts";
+import type { PageCursor } from "./page-cursor.ts";
 import { SqliteConnection } from "./sqlite-connection.ts";
 import { isBusy, sqliteRefusal } from "./sqlite-errors.ts";
+import type { Statement } from "./statement.ts";
 
 const MILLISECONDS_TO_WAIT = 5_000;
 const LONGEST_PAUSE = 10;
@@ -64,6 +67,10 @@ export class Sqlite implements Engine {
     await connection.run("PRAGMA query_only = ON");
 
     return work();
+  }
+
+  after(order: OrderByClause, last: PageCursor): Statement {
+    return last.comparison(order);
   }
 
   async unsafeReason(): Promise<string> {

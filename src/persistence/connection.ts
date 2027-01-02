@@ -1,7 +1,8 @@
+import type { RowValues } from "./row.ts";
 import type { Statement } from "./statement.ts";
 
 export interface Answer {
-  readonly rows: readonly Readonly<Record<string, unknown>>[];
+  readonly rows: readonly RowValues[];
   /** How many lines the statement found. */
   readonly count: number;
 }

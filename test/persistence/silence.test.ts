@@ -97,12 +97,17 @@ onEachServer(
       failure: "connection lost",
     });
     await wait(200);
-    assert.equal((await pool.read(RUNNING)).rows[0]?.running, 1);
+    const before = await pool.read(RUNNING);
     context.mock.timers.tick(12_000);
     await refused;
     await wait(200);
 
-    assert.equal((await pool.read(RUNNING)).rows[0]?.running, 0);
+    const after = await pool.read(RUNNING);
+
+    assert.deepEqual(
+      [before.rows, after.rows],
+      [[{ running: 1n }], [{ running: 0n }]],
+    );
   },
   SERVERS_WITH_A_NETWORK.filter((server) => server.startsWith("mysql:")),
 );

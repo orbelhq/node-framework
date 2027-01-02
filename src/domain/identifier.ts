@@ -8,7 +8,8 @@ export type Identifier<Name extends string> = string & {
   readonly [named]: Name;
 };
 
-interface IdentifierType<Name extends string> extends Field<Identifier<Name>> {
+export interface IdentifierType<Name extends string>
+  extends Field<Identifier<Name>> {
   /** It begins with the time. Two of the same millisecond have no order. */
   readonly new: () => Identifier<Name>;
   readonly of: (value: string) => Identifier<Name>;
@@ -29,7 +30,7 @@ export function identifier<const Name extends string>(
   };
 
   return {
-    form: { kind: "identifier" },
+    form: { kind: "identifier", name },
     accepts,
     of,
     new: () => of(randomUUIDv7()),
