@@ -71,15 +71,12 @@ function portIn(given: Given): number {
   const isWritten = Number.isInteger(port) && String(port) === written;
 
   if (!isWritten || port < 1 || port > LARGEST_PORT) {
-    throw new WrongSetting(
-      `PORT is a number from 1 to ${LARGEST_PORT}, not "${written}".`,
-    );
+    throw new WrongSetting(`PORT is a number from 1 to ${LARGEST_PORT}.`);
   }
 
   return port;
 }
 
-/** The refusal does not quote it, because it holds a password. */
 function databaseUrlIn(given: Given): string {
   const url = required(
     given,

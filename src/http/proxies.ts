@@ -53,7 +53,6 @@ export class Proxies {
   }
 }
 
-/** It does not quote the setting: a secret can be on the wrong line. */
 class WrongProxy extends RangeError {
   constructor() {
     super(

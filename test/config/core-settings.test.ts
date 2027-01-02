@@ -59,14 +59,12 @@ test("a local server needs no proxy", () => {
   assert.deepEqual(settings.trustedProxies, []);
 });
 
+const WRONG_PORT = /^PORT is a number from 1 to 65535\.$/;
 const REFUSED: Readonly<Record<string, readonly [string, RegExp]>> = {
-  "a port above the last one": [
-    "PORT=65536",
-    /^PORT is a number from 1 to 65535, not "65536"\.$/,
-  ],
-  "the port 0": ["PORT=0", /not "0"/],
-  "a port that is not written as one": ["PORT=8e3", /"8e3"/],
-  "a port that is a word": ["PORT=http", /"http"/],
+  "a port above the last one": ["PORT=65536", WRONG_PORT],
+  "the port 0": ["PORT=0", WRONG_PORT],
+  "a port that is not written as one": ["PORT=8e3", WRONG_PORT],
+  "a port that is a word": ["PORT=http", WRONG_PORT],
   "no database": ["DATABASE_URL=", /^DATABASE_URL is missing/],
   "a database that is not known": [
     "DATABASE_URL=oracle://shop:secret@db",

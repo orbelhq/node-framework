@@ -11,7 +11,7 @@ const STEPS = [
   "step.checks_ms",
   "step.listen_ms",
 ];
-const LOUD = /"loud"/;
+const LOG_LEVEL = /^LOG_LEVEL is debug, info, warn or error\.\n$/;
 
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   test(`serves until ${signal}, then stops`, async () => {
@@ -61,7 +61,7 @@ test("a wrong setting stops the start, and says why", async () => {
   const [line] = ended.lines;
 
   assert.equal(ended.code, 1);
-  assert.equal(ended.said, 'PORT is a number from 1 to 65535, not "0".\n');
+  assert.equal(ended.said, "PORT is a number from 1 to 65535.\n");
   assert.equal(line?.["event.name"], "exception");
 });
 
@@ -70,7 +70,7 @@ test("a wrong setting of the logs is only said", async () => {
   const ended = await new RunningProgram("serve", settings).end();
 
   assert.equal(ended.code, 1);
-  assert.match(ended.said, LOUD);
+  assert.match(ended.said, LOG_LEVEL);
   assert.deepEqual(ended.lines, []);
 });
 
