@@ -8,8 +8,12 @@ const ROOT = join(import.meta.dirname, "../../src");
 
 /** Each line is a decision: does this folder need the other one? */
 const ALLOWED: Readonly<Record<string, readonly string[]>> = {
+  application: ["domain"],
+  config: [],
   domain: [],
+  http: ["validation"],
   observability: [],
+  validation: ["application", "domain"],
 };
 
 /** Only a new identifier reads the time and the chance (C7). */

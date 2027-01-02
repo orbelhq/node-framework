@@ -4,6 +4,7 @@ import {
   boolean,
   Decimal,
   decimal,
+  example,
   integer,
   list,
   oneOf,
@@ -28,6 +29,8 @@ const FIELDS = [
   ["time()", time(), [NOW], [new Date(), NOW.toString()]],
   ["oneOf", oneOf(["placed", "shipped"]), ["placed"], ["lost", null]],
   ["optional", optional(text(1)), [null, "a"], [undefined, ""]],
+  ["optional with a start", optional(text(1), "a"), ["b"], [null, ""]],
+  ["example", example(integer(1, 3), 2), [1, 3], [4, null]],
   [
     "list()",
     list(integer()),
@@ -55,4 +58,13 @@ test("refuses limits that accept nothing", () => {
   });
   assert.throws(() => integer(1.5, 2), RangeError);
   assert.throws(() => list(text(), 3, 2), RangeError);
+});
+
+test("refuses an example or a start that the field itself refuses", () => {
+  assert.throws(() => example(text(1, 2), "abc"), {
+    message: "example(…) gives a value that its own field refuses.",
+  });
+  assert.throws(() => optional(integer(1, 3), 4), {
+    message: "optional(…) gives a value that its own field refuses.",
+  });
 });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { WrongFieldValue } from "../../src/domain/field.ts";
+import { WrongFieldValue } from "../../src/domain/field-type.ts";
 import { AggregateRoot, integer, text } from "../../src/domain/index.ts";
 import {
   Installment,

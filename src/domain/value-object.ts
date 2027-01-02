@@ -1,15 +1,17 @@
-import type { Fields } from "./field.ts";
+import { type DescribedType, FIELDS, type Fields } from "./field-type.ts";
 import { Immutable, type ImmutableClass } from "./immutable.ts";
 
 /** A value without an identity: two with the same fields are the same. */
 export function ValueObject<const Shape extends Fields>(
   fields: Shape,
-): ImmutableClass<Shape>;
+): ImmutableClass<Shape> & DescribedType;
 export function ValueObject(fields: Fields): object {
   const [only = "", ...others] = Object.keys(fields);
   const isSingle = others.length === 0;
 
   abstract class Value extends Immutable {
+    static readonly [FIELDS] = fields;
+
     constructor(values: object) {
       super(fields, values);
     }
