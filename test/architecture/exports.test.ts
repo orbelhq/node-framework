@@ -29,6 +29,7 @@ test("the other folders of a project receive this list, and nothing else", async
   const core = await import("@orbelhq/node-framework");
 
   assert.deepEqual(Object.keys(core), [
+    "Search",
     "input",
     "page",
     "pageRequest",

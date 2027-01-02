@@ -1,5 +1,7 @@
 import { InvalidDecimal } from "../domain/decimal-error.ts";
 import { Conflict, Invalid, Missing } from "../domain/domain-error.ts";
+import { NotFound } from "../persistence/not-found.ts";
+import { InvalidCursor } from "../persistence/page-cursor.ts";
 import type { Fault } from "../validation/faults.ts";
 import { WrongJson } from "./json-body.ts";
 import { TooManyValues } from "./json-size.ts";
@@ -46,7 +48,7 @@ export function problemOf(error: unknown): Problem | undefined {
     return error;
   }
 
-  return ofTheBusiness(error) ?? ofTheBody(error);
+  return ofTheBusiness(error) ?? ofTheBody(error) ?? ofTheDatabase(error);
 }
 
 /** Nobody learns what went wrong: the logs say it. */
@@ -78,4 +80,14 @@ function ofTheBody(error: unknown): Problem | undefined {
   }
 
   return error instanceof TooManyValues ? tooLarge() : undefined;
+}
+
+function ofTheDatabase(error: unknown): Problem | undefined {
+  if (error instanceof NotFound) {
+    return new Problem(404, error.code, error.message);
+  }
+
+  return error instanceof InvalidCursor
+    ? new Problem(422, "invalid_cursor", error.message)
+    : undefined;
 }

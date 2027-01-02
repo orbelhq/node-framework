@@ -7,5 +7,8 @@ export { type QueriesOf, queries, read } from "./application/read.ts";
 export { view } from "./application/view.ts";
 export type { Settings } from "./config/settings.ts";
 export type { Log, LogFields } from "./observability/log.ts";
+export type { Reads } from "./persistence/reads.ts";
+export type { Row } from "./persistence/row.ts";
+export { Search } from "./persistence/search.ts";
 export type { Router } from "./routing/router.ts";
 export { input } from "./validation/input.ts";

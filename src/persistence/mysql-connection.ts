@@ -4,6 +4,17 @@ import type { Answer, Connection } from "./connection.ts";
 import { ANSWER_SECONDS } from "./engine-limits.ts";
 import type { Statement } from "./statement.ts";
 
+/** Of MySQL. A sum of whole numbers is a `NEWDECIMAL`. */
+const INTEGERS: ReadonlySet<string> = new Set([
+  "TINY",
+  "SHORT",
+  "INT24",
+  "LONG",
+  "LONGLONG",
+  "NEWDECIMAL",
+]);
+const WHOLE_NUMBER = /^-?\d+$/;
+
 /**
  * MySQL limits the time of a read only: it goes on with a write that nobody
  * waits for any more, and keeps its locks. So another connection ends it (P5).
@@ -62,6 +73,18 @@ export class MySqlConnection implements Connection {
       return new NoAnswer("The statement can still run.", { cause });
     }
   }
+}
+
+/** As the two others give them: a number of JavaScript is not always exact. */
+export function wholeNumbers(
+  { type }: { readonly type: string },
+  next: () => unknown,
+): unknown {
+  const value = next();
+
+  return INTEGERS.has(type) && WHOLE_NUMBER.test(String(value))
+    ? BigInt(String(value))
+    : value;
 }
 
 function answerOf(found: QueryResult): Answer {

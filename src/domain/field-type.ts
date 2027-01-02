@@ -7,7 +7,8 @@ export type Choices = readonly (string | number)[];
 
 /** What a field holds, for whoever reads or shows it. */
 export type Form =
-  | { readonly kind: "boolean" | "decimal" | "identifier" | "time" }
+  | { readonly kind: "boolean" | "decimal" | "time" }
+  | { readonly kind: "identifier"; readonly name: string }
   | ({ readonly kind: "text" | "integer" } & Limits)
   | { readonly kind: "choice"; readonly choices: Choices }
   | ({ readonly kind: "list"; readonly item: FieldType } & Limits)

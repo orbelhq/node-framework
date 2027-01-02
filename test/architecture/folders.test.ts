@@ -12,9 +12,16 @@ const ALLOWED: Readonly<Record<string, readonly string[]>> = {
   application: ["domain"],
   config: [],
   domain: [],
-  http: ["application", "domain", "observability", "routing", "validation"],
+  http: [
+    "application",
+    "domain",
+    "observability",
+    "persistence",
+    "routing",
+    "validation",
+  ],
   observability: [],
-  persistence: ["domain"],
+  persistence: ["application", "domain"],
   routing: ["application", "domain"],
   validation: ["application", "domain"],
 };
