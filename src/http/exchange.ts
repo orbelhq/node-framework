@@ -4,6 +4,7 @@ import type { Context, Logger } from "../observability/logger.ts";
 import { requestId } from "../observability/request-id.ts";
 import { Steps } from "../observability/steps.ts";
 import { TraceContext } from "../observability/trace-context.ts";
+import { USUAL_SECONDS } from "../routing/endpoint.ts";
 import type { App, Journey, RequestStep } from "./app.ts";
 import type { OutgoingResponse } from "./outgoing-response.ts";
 import type { Request } from "./request.ts";
@@ -20,7 +21,7 @@ export class Exchange {
     this.#journey = {
       request,
       steps: new Steps<RequestStep>("route"),
-      route: "",
+      endpoint: undefined,
     };
     this.#id = requestId(request.header("x-request-id"));
     this.#isLocal = isLocal;
@@ -54,12 +55,21 @@ export class Exchange {
 
     to.statusCode = status;
     to.end(content);
+    await this.#leave(to);
+    this.#journey.steps.end();
+  }
+
+  /** A caller that reads nothing would hold its answer for ever. */
+  async #leave(to: ServerResponse): Promise<void> {
+    const { endpoint } = this.#journey;
+    const seconds = endpoint?.conditions.seconds ?? USUAL_SECONDS;
+    const limit = setTimeout(() => to.destroy(), seconds * 1_000);
 
     if (!to.closed) {
       await once(to, "close");
     }
 
-    this.#journey.steps.end();
+    clearTimeout(limit);
   }
 
   /** A program that watches the server comes back all the time (O3). */
@@ -81,10 +91,10 @@ export class Exchange {
   }
 
   #write({ status, error }: OutgoingResponse, logger: Logger): void {
-    const { request, steps, route } = this.#journey;
+    const { request, steps, endpoint } = this.#journey;
     const known = [
       ["duration_ms", steps.milliseconds()],
-      ["http.route", route],
+      ["http.route", endpoint?.path ?? ""],
       ["error.type", error?.code ?? ""],
       ["event.reason", error?.reason ?? ""],
     ].filter(([, value]) => value !== "");

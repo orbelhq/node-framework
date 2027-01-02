@@ -4,6 +4,8 @@ import { Proxies } from "../../src/http/proxies.ts";
 
 const proxies = new Proxies(["10.0.0.0/8", "192.0.2.1", "2001:db8::/32"]);
 
+const WRONG = /^TRUSTED_PROXIES is wrong\. Write addresses such as /;
+
 const CALLERS: Readonly<Record<string, readonly [string, string, string]>> = {
   "who connects, without a proxy": ["203.0.113.7", "", "203.0.113.7"],
   "who connects, when this is not a proxy": [
@@ -52,7 +54,7 @@ test("a caller who left has no address, and is not a proxy", () => {
 for (const address of ["nginx", "10.0.0.0/33", "10.0.0.0/", "::1/129", ""]) {
   test(`refuses "${address}" as a proxy`, () => {
     assert.throws(() => new Proxies([address]), {
-      message: new RegExp(`^TRUSTED_PROXIES holds "${address}"`),
+      message: WRONG,
     });
   });
 }

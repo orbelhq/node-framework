@@ -4,7 +4,7 @@ import {
   type IncomingMessage,
   type ServerResponse,
 } from "node:http";
-import type { AddressInfo } from "node:net";
+import { type AddressInfo, Server as Listener } from "node:net";
 import type { Logger } from "../observability/logger.ts";
 import type { App } from "./app.ts";
 import { Exchange } from "./exchange.ts";
@@ -16,6 +16,8 @@ const MILLISECONDS_FOR_HEADERS = 5_000;
 const MILLISECONDS_FOR_A_REQUEST = 20_000;
 const MILLISECONDS_BETWEEN_CHECKS = 1_000;
 const MILLISECONDS_TO_END = 25_000;
+/** After that, for the answer to who waited too long. */
+const MILLISECONDS_TO_SEND = 500;
 const MILLISECONDS_BETWEEN_NOTICES = 60_000;
 
 interface Parts {
@@ -46,19 +48,32 @@ export class Server {
   /** @returns the port, which the system chooses when 0 is asked */
   async listen(port: number): Promise<number> {
     this.#server.listen(port);
-    await once(this.#server, "listening");
+
+    try {
+      await once(this.#server, "listening");
+    } catch (cause) {
+      throw new ClosedPort(port, { cause });
+    }
 
     return portOf(this.#server.address());
   }
 
   /** Nobody new enters. Who is there has its answer, in 25 seconds at most. */
   async close(): Promise<void> {
-    const { promise: tooLate, resolve } = Promise.withResolvers<void>();
-    const limit = setTimeout(resolve, MILLISECONDS_TO_END);
+    const limits = [
+      setTimeout(() => this.#parts.app.interrupt(), MILLISECONDS_TO_END),
+      setTimeout(() => this.#cut(), MILLISECONDS_TO_END + MILLISECONDS_TO_SEND),
+    ];
 
-    this.#server.close();
-    await Promise.race([this.#end(), tooLate]);
-    clearTimeout(limit);
+    // The close() of HTTP breaks each connection whose answer is still leaving.
+    Listener.prototype.close.call(this.#server);
+    await this.#end();
+    limits.forEach(clearTimeout);
+    this.#server.closeAllConnections();
+  }
+
+  #cut(): void {
+    this.#parts.app.interrupt();
     this.#server.closeAllConnections();
   }
 
@@ -119,6 +134,15 @@ export class Server {
       message: "A proxy is not in TRUSTED_PROXIES",
       fields: { "network.peer.address": connected },
     });
+  }
+}
+
+class ClosedPort extends Error {
+  constructor(port: number, options: ErrorOptions) {
+    super(
+      `The port ${port} cannot be opened. Stop the program that uses it, or write another one in PORT.`,
+      options,
+    );
   }
 }
 

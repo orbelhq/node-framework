@@ -1,7 +1,9 @@
 import { type IncomingMessage, request } from "node:http";
 import { connect, type Socket } from "node:net";
-import { text } from "node:stream/consumers";
+import { text as textOf } from "node:stream/consumers";
 import type { TestContext } from "node:test";
+import { view } from "../../src/application/view.ts";
+import { text } from "../../src/domain/index.ts";
 import { App } from "../../src/http/app.ts";
 import { Health } from "../../src/http/health.ts";
 import { Proxies } from "../../src/http/proxies.ts";
@@ -65,7 +67,7 @@ export class ListeningServer {
     return {
       status: message.statusCode,
       headers: message.headers,
-      body: await text(message),
+      body: await textOf(message),
     };
   }
 
@@ -86,5 +88,16 @@ export class ListeningServer {
   /** A connection, for what no client of HTTP would write. */
   connect(): Socket {
     return connect(this.#port, "127.0.0.1");
+  }
+}
+
+const LONG = 20_000_000;
+
+/** Its answer is far longer than what a connection keeps. */
+export class ShowLongText {
+  readonly view = view({ text: text(0, LONG) });
+
+  async run(): Promise<{ readonly text: string }> {
+    return { text: "a".repeat(LONG) };
   }
 }

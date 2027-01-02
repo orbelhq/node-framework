@@ -1,7 +1,7 @@
 import { type Caller, input } from "@orbelhq/node-framework";
 import { text, type ValueOf } from "@orbelhq/node-framework/domain";
 
-const DEEPEST = 40;
+const DEEPEST = 200;
 const failInput = input({ text: text() });
 
 export class Fail {

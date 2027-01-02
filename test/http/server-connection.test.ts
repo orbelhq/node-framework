@@ -2,11 +2,9 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { text as textOf } from "node:stream/consumers";
 import { test } from "node:test";
-import type { Caller } from "../../src/application/caller.ts";
-import { view } from "../../src/application/view.ts";
-import { text } from "../../src/domain/index.ts";
+import { setTimeout as wait } from "node:timers/promises";
 import { AddBook, endpointsOf } from "../routing/library.ts";
-import { ListeningServer } from "./server-library.ts";
+import { ListeningServer, ShowLongText } from "./server-library.ts";
 
 const LIVE = /^HTTP\/1\.1 204 /;
 const TOO_LARGE_THEN_LIVE = /^HTTP\/1\.1 413 [\s\S]*HTTP\/1\.1 204 /;
@@ -17,25 +15,13 @@ const HEAD =
 const LAST =
   "GET /health/live HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n";
 const KILOBYTE = 1_024;
-const LONG = 20_000_000;
 
+const pauses = endpointsOf((route) =>
+  route.post("/v1/pauses", { run: () => wait(200) }, 204).public(),
+);
 const books = endpointsOf((route) =>
   route.post("/v1/books", new AddBook(), 201).public().maxBody("1 KB"),
 );
-
-/** Its answer is far longer than what a connection keeps. */
-class ShowLongText {
-  readonly view = view({ text: text(0, LONG) });
-  readonly started = Promise.withResolvers<void>();
-  readonly ended = Promise.withResolvers<void>();
-
-  async run(_caller: Caller): Promise<{ readonly text: string }> {
-    this.started.resolve();
-    await this.ended.promise;
-
-    return { text: "a".repeat(LONG) };
-  }
-}
 
 test("a body that stops in the middle is refused", async (context) => {
   const server = await ListeningServer.start(context, books);
@@ -73,19 +59,28 @@ test("a connection still serves after a body too long", async (context) => {
 });
 
 test("a stop waits for an answer that leaves slowly", async (context) => {
-  const action = new ShowLongText();
   const endpoints = endpointsOf((route) =>
-    route.post("/v1/books", action).public(),
+    route.post("/v1/books", new ShowLongText()).public(),
   );
   const server = await ListeningServer.start(context, endpoints);
   const socket = server.connect();
   socket.write(`${HEAD}\r\n`);
-  await action.started.promise;
+  await once(socket, "readable");
   const closed = server.server.close();
-  action.ended.resolve();
+  const answer = await textOf(socket);
+  await closed;
+
+  assert.ok(answer.endsWith('a"}'));
+});
+
+test("who still calls during a stop is answered, then leaves", async (context) => {
+  const server = await ListeningServer.start(context, pauses);
+  const socket = server.connect();
+  socket.write("POST /v1/pauses HTTP/1.1\r\nHost: a\r\n\r\n");
+  await wait(50);
+  const closed = server.server.close();
   const answer = await textOf(socket);
   await closed;
 
   assert.match(answer, CLOSE);
-  assert.ok(answer.endsWith('a"}'));
 });

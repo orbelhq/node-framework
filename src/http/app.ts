@@ -10,7 +10,7 @@ import type { Health } from "./health.ts";
 import type { OutgoingResponse } from "./outgoing-response.ts";
 import { internal, noRoute, notSignedIn, problemOf } from "./refusals.ts";
 import type { Request } from "./request.ts";
-import { inTime } from "./time-limit.ts";
+import { TimeLimits } from "./time-limits.ts";
 import { answerWith } from "./view-answer.ts";
 
 /** The steps of a request, in their order (Y11). */
@@ -21,8 +21,8 @@ export type RequestStep =
 export interface Journey {
   readonly request: Request;
   readonly steps: Steps<RequestStep>;
-  /** As the route writes it, empty until it is found. */
-  route: string;
+  /** Nothing until the route is found. */
+  endpoint: Endpoint | undefined;
 }
 
 /** The way of each request, from its address to its answer (Y3). */
@@ -30,6 +30,7 @@ export class App {
   readonly #health: Health;
   readonly #logger: Logger;
   readonly #routes: RouteTree;
+  readonly #limits = new TimeLimits();
   readonly #arguments: ReadonlyMap<Endpoint, Arguments>;
 
   constructor(endpoints: readonly Endpoint[], health: Health, logger: Logger) {
@@ -52,6 +53,11 @@ export class App {
     }
   }
 
+  /** Who still waits has an answer, rather than a connection that breaks. */
+  interrupt(): void {
+    this.#limits.interruptAll("The server stopped before the end.");
+  }
+
   async #routed(journey: Journey): Promise<OutgoingResponse> {
     const { method, path } = journey.request;
     const found = this.#routes.find(method, path);
@@ -60,10 +66,12 @@ export class App {
       throw noRoute(this.#routes.methodsAt(path));
     }
 
-    journey.route = found.endpoint.path;
+    journey.endpoint = found.endpoint;
 
-    return inTime(found.endpoint.conditions.seconds, () =>
-      this.#run(found, journey),
+    return this.#limits.run(
+      found.endpoint.conditions.seconds,
+      () => this.#run(found, journey),
+      (error) => this.#refusal(error),
     );
   }
 

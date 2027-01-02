@@ -1,16 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
-import type { Caller } from "../../src/application/caller.ts";
 import { readLine } from "../observability/lines.ts";
-import { AddBook, ANN, endpointsOf } from "../routing/library.ts";
+import { AddBook, endpointsOf } from "../routing/library.ts";
 import { ListeningServer, type Sent } from "./server-library.ts";
 
 const JSON_TYPE = { "Content-Type": "application/json" };
 const STOPPING = /"service_unavailable"/;
 const INTERNAL = /"internal"/;
 const TOO_LONG = /more than 1 second/;
-const LOOPBACK = /127\.0\.0\.1$/;
 
 const books = endpointsOf((route) => {
   route.post("/v1/books", new AddBook(), 201).public();
@@ -189,20 +187,6 @@ test("accepts the longest body", async (context) => {
   assert.equal((await server.call("/v1/short-books", sent)).status, 201);
 });
 
-test("an action knows the address of its caller", async (context) => {
-  const addresses: string[] = [];
-  const run = async ({ address }: Caller): Promise<void> => {
-    addresses.push(address);
-  };
-  const endpoints = endpointsOf((route) =>
-    route.post("/v1/visits", { run }, 204).public(),
-  );
-  const server = await ListeningServer.start(context, endpoints);
-  await server.call("/v1/visits", { method: "POST" });
-
-  assert.deepEqual(addresses, ["127.0.0.1"]);
-});
-
 test("a server that stops answers who is already there", async (context) => {
   const server = await ListeningServer.start(context, waiting(200));
   const answer = server.call("/v1/pauses", { method: "POST" });
@@ -211,15 +195,4 @@ test("a server that stops answers who is already there", async (context) => {
 
   assert.equal((await answer).status, 204);
   await assert.rejects(server.call("/health/live"), { code: "ECONNREFUSED" });
-});
-
-test("says once that a proxy is not declared", async (context) => {
-  const server = await ListeningServer.start(context);
-  const headers = { "X-Forwarded-For": ANN.address };
-  await server.call("/health/live", { headers });
-  await server.call("/health/live", { headers });
-  const line = server.logs.only();
-
-  assert.equal(line["event.name"], "proxy.not_declared");
-  assert.match(String(line["network.peer.address"]), LOOPBACK);
 });

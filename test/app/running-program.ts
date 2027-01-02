@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
-import { createServer } from "node:net";
+import { createServer, type Server } from "node:net";
 import { text } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
@@ -62,8 +62,14 @@ export class RunningProgram {
 export async function freePort(): Promise<number> {
   const server = createServer().listen(0);
   await once(server, "listening");
-  const address = server.address();
+  const port = portOf(server);
   server.close();
+
+  return port;
+}
+
+export function portOf(server: Server): number {
+  const address = server.address();
   assert.ok(typeof address === "object" && address !== null);
 
   return address.port;

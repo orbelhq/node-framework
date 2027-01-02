@@ -26,6 +26,13 @@ const MILLISECONDS_OF_NOTICE = 5_000;
 
 type StartStep = "logs" | "settings" | "assembly" | "checks" | "listen";
 
+/** What it builds after an `await` would come too late to be checked. */
+class ConnectWaits extends TypeError {
+  constructor() {
+    super("The function given to run() builds the domains: it has no async.");
+  }
+}
+
 /** The API of a project, from its start to its stop (Y1, Y9). */
 export class Program {
   readonly logger: Logger;
@@ -79,11 +86,15 @@ export class Program {
   #assemble(connect: Connect): readonly Endpoint[] {
     const endpoints: Endpoint[] = [];
 
-    connect({
+    const built: unknown = connect({
       route: new Router(endpoints),
       settings: new Settings(this.#given),
       log: new Log(this.logger, this.#hidden),
     });
+
+    if (built instanceof Promise) {
+      throw new ConnectWaits();
+    }
 
     return endpoints;
   }

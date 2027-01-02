@@ -46,18 +46,18 @@ export class Proxies {
     const prefix = Number(bits ?? longest);
 
     if (isIP(address) === 0 || prefix > longest) {
-      throw new WrongProxy(written);
+      throw new WrongProxy();
     }
 
     this.#trusted.addSubnet(address, prefix, familyOf(address));
   }
 }
 
+/** It does not quote the setting: a secret can be on the wrong line. */
 class WrongProxy extends RangeError {
-  constructor(written: string) {
+  constructor() {
     super(
-      `TRUSTED_PROXIES holds "${written}", that is not an address. ` +
-        "Write addresses such as 10.0.0.0/8 with commas between them, or none.",
+      "TRUSTED_PROXIES is wrong. Write addresses such as 10.0.0.0/8 with commas between them, or none.",
     );
   }
 }

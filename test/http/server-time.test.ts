@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { type TestContext, test } from "node:test";
-import { inTime } from "../../src/http/time-limit.ts";
+import { setImmediate, setTimeout as wait } from "node:timers/promises";
+import { TimeLimits } from "../../src/http/time-limits.ts";
 import { AddBook, endpointsOf } from "../routing/library.ts";
-import { ListeningServer } from "./server-library.ts";
+import { ListeningServer, ShowLongText } from "./server-library.ts";
+
+const STOPPED = /server stopped/;
 
 /** The clock of the program, that only the test moves. */
 function stopTime(context: TestContext): (seconds: number) => void {
@@ -35,32 +38,109 @@ test("nobody waits more than 15 seconds for a body", async (context) => {
   assert.equal(server.logs.only()["error.type"], "invalid_json");
 });
 
-test("a stop waits 25 seconds for an action, not more", async (context) => {
-  const started = Promise.withResolvers<void>();
-  const ended = Promise.withResolvers<void>();
-  const run = (): Promise<void> => {
-    started.resolve();
+/** An action that only the test ends. */
+class Pause {
+  readonly #started = Promise.withResolvers<void>();
+  readonly #ended = Promise.withResolvers<void>();
 
-    return ended.promise;
-  };
+  run(): Promise<void> {
+    this.#started.resolve();
+
+    return this.#ended.promise;
+  }
+
+  started(): Promise<void> {
+    return this.#started.promise;
+  }
+
+  end(): void {
+    this.#ended.resolve();
+  }
+}
+
+test("a stop waits 25 seconds for an action, not more", async (context) => {
+  const pause = new Pause();
   const endpoints = endpointsOf((route) =>
-    route.post("/v1/pauses", { run }, 204).public(),
+    route.post("/v1/pauses", pause, 204).public(),
   );
   const server = await ListeningServer.start(context, endpoints);
   const pass = stopTime(context);
   const answer = server.call("/v1/pauses", { method: "POST" });
-  await started.promise;
+  await pause.started();
   const closed = server.server.close();
+  pass(24);
+  await setImmediate();
+  assert.deepEqual(server.logs.all(), []);
 
-  pass(25);
+  pass(1);
   await closed;
-  await assert.rejects(answer, { code: "ECONNRESET" });
-  ended.resolve();
+  pause.end();
+  const [exception, request] = server.logs.all();
+  assert.equal((await answer).status, 500);
+  assert.match(String(exception?.["exception.message"]), STOPPED);
+  assert.equal(request?.["http.response.status_code"], 500);
+});
+
+const texts = endpointsOf((route) => {
+  route.post("/v1/texts", new ShowLongText()).public();
+  route
+    .post("/v1/short-texts", new ShowLongText())
+    .public()
+    .timeout("1 second");
+});
+
+/** It comes back when the answer arrives, and reads none of it. */
+async function neverRead(server: ListeningServer, path: string): Promise<void> {
+  const socket = server.connect();
+  socket.write(`POST ${path} HTTP/1.1\r\nHost: a\r\n\r\n`);
+  await once(socket, "readable");
+}
+
+test("a stop ends, even when an answer is never read", async (context) => {
+  const server = await ListeningServer.start(context, texts);
+  const pass = stopTime(context);
+  await neverRead(server, "/v1/texts");
+  const closed = server.server.close();
+  pass(25.5);
+  await closed;
+
+  assert.equal(server.logs.all().length, 1);
+});
+
+test("nobody holds an answer without reading it", async (context) => {
+  const server = await ListeningServer.start(context, texts);
+  await neverRead(server, "/v1/short-texts");
+  await wait(1_500);
+  await server.server.close();
+  const sending = server.logs.only()["step.send_ms"];
+
+  assert.ok(Number(sending) >= 990 && Number(sending) < 1_400);
 });
 
 test("the limit of a request ends with it", async () => {
   const before = process.getActiveResourcesInfo();
-  await inTime(30, () => Promise.resolve());
+  await new TimeLimits().run(
+    30,
+    () => Promise.resolve(),
+    () => undefined,
+  );
 
   assert.deepEqual(process.getActiveResourcesInfo(), before);
+});
+
+test("an error that comes after the limit is still logged", async (context) => {
+  const run = async (): Promise<void> => {
+    await wait(1_100);
+    throw new Error("Too late");
+  };
+  const endpoints = endpointsOf((route) =>
+    route.post("/v1/pauses", { run }, 204).public().timeout("1 second"),
+  );
+  const server = await ListeningServer.start(context, endpoints);
+  await server.call("/v1/pauses", { method: "POST" });
+  await wait(200);
+  const late = server.logs.all().at(-1);
+
+  assert.equal(late?.["exception.message"], "Too late");
+  assert.equal(late?.request_id, server.logs.all()[0]?.request_id);
 });

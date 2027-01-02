@@ -4,6 +4,13 @@ import { setTimeout as wait } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { freePort, LOCAL, RunningProgram } from "./running-program.ts";
 
+const STEPS = [
+  "step.logs_ms",
+  "step.settings_ms",
+  "step.assembly_ms",
+  "step.checks_ms",
+  "step.listen_ms",
+];
 const LOUD = /"loud"/;
 
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
@@ -20,6 +27,10 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
     assert.deepEqual(
       lines.map((line) => line["event.name"]),
       ["sys_startup", "http.request", "sys_shutdown"],
+    );
+    assert.deepEqual(
+      Object.keys(lines[0] ?? {}).filter((field) => field.startsWith("step.")),
+      STEPS,
     );
   });
 }
