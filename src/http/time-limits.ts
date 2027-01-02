@@ -1,8 +1,8 @@
-class Interrupted extends Error {}
+class StoppedWaiting extends Error {}
 
 /** What runs for a caller, who waits for a time and not more. */
 export class TimeLimits {
-  readonly #interruptions = new Set<(reason: Interrupted) => void>();
+  readonly #waits = new Set<(reason: StoppedWaiting) => void>();
 
   /**
    * The work can still run after its limit: nobody stops a promise.
@@ -13,32 +13,32 @@ export class TimeLimits {
     work: () => Promise<Result>,
     reportLate: (error: unknown) => void,
   ): Promise<Result> {
-    const { promise: interruption, reject } = Promise.withResolvers<never>();
+    const { promise: stopped, reject } = Promise.withResolvers<never>();
     const reason = `The request took more than ${seconds} seconds.`;
     const limit = setTimeout(
-      () => reject(new Interrupted(reason)),
+      () => reject(new StoppedWaiting(reason)),
       seconds * 1_000,
     );
-    this.#interruptions.add(reject);
+    this.#waits.add(reject);
     const result = work();
 
     try {
-      return await Promise.race([result, interruption]);
+      return await Promise.race([result, stopped]);
     } catch (error) {
-      if (error instanceof Interrupted) {
+      if (error instanceof StoppedWaiting) {
         result.catch(reportLate);
       }
 
       throw error;
     } finally {
       clearTimeout(limit);
-      this.#interruptions.delete(reject);
+      this.#waits.delete(reject);
     }
   }
 
-  interruptAll(reason: string): void {
-    for (const interrupt of this.#interruptions) {
-      interrupt(new Interrupted(reason));
+  stopWaiting(reason: string): void {
+    for (const stop of this.#waits) {
+      stop(new StoppedWaiting(reason));
     }
   }
 }

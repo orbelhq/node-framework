@@ -16,7 +16,7 @@ const MILLISECONDS_FOR_HEADERS = 5_000;
 const MILLISECONDS_FOR_A_REQUEST = 20_000;
 const MILLISECONDS_BETWEEN_CHECKS = 1_000;
 const MILLISECONDS_TO_END = 25_000;
-/** After that, for the answer to who waited too long. */
+/** At the end of them, for the answer to who waited too long. */
 const MILLISECONDS_TO_SEND = 500;
 const MILLISECONDS_BETWEEN_NOTICES = 60_000;
 
@@ -52,7 +52,7 @@ export class Server {
     try {
       await once(this.#server, "listening");
     } catch (cause) {
-      throw new ClosedPort(port, { cause });
+      throw new UnavailablePort(port, { cause });
     }
 
     return portOf(this.#server.address());
@@ -61,8 +61,11 @@ export class Server {
   /** Nobody new enters. Who is there has its answer, in 25 seconds at most. */
   async close(): Promise<void> {
     const limits = [
-      setTimeout(() => this.#parts.app.interrupt(), MILLISECONDS_TO_END),
-      setTimeout(() => this.#cut(), MILLISECONDS_TO_END + MILLISECONDS_TO_SEND),
+      setTimeout(
+        () => this.#parts.app.stopWaiting(),
+        MILLISECONDS_TO_END - MILLISECONDS_TO_SEND,
+      ),
+      setTimeout(() => this.#cut(), MILLISECONDS_TO_END),
     ];
 
     // The close() of HTTP breaks each connection whose answer is still leaving.
@@ -73,7 +76,7 @@ export class Server {
   }
 
   #cut(): void {
-    this.#parts.app.interrupt();
+    this.#parts.app.stopWaiting();
     this.#server.closeAllConnections();
   }
 
@@ -137,7 +140,7 @@ export class Server {
   }
 }
 
-class ClosedPort extends Error {
+class UnavailablePort extends Error {
   constructor(port: number, options: ErrorOptions) {
     super(
       `The port ${port} cannot be opened. Stop the program that uses it, or write another one in PORT.`,

@@ -72,13 +72,34 @@ test("a stop waits 25 seconds for an action, not more", async (context) => {
   await setImmediate();
   assert.deepEqual(server.logs.all(), []);
 
-  pass(1);
+  pass(0.5);
   await closed;
   pause.end();
   const [exception, request] = server.logs.all();
   assert.equal((await answer).status, 500);
   assert.match(String(exception?.["exception.message"]), STOPPED);
   assert.equal(request?.["http.response.status_code"], 500);
+});
+
+test("who calls at the end of a stop does not hold it", async (context) => {
+  const pause = new Pause();
+  const endpoints = endpointsOf((route) => {
+    route.post("/v1/texts", new ShowLongText()).public();
+    route.post("/v1/pauses", pause, 204).public();
+  });
+  const server = await ListeningServer.start(context, endpoints);
+  const pass = stopTime(context);
+  const kept = server.connect();
+  await neverRead(server, "/v1/texts");
+  const closed = server.server.close();
+  pass(24.5);
+  kept.write("POST /v1/pauses HTTP/1.1\r\nHost: a\r\n\r\n");
+  await pause.started();
+  pass(0.5);
+  await closed;
+  pause.end();
+
+  assert.equal(server.logs.all().length, 3);
 });
 
 const texts = endpointsOf((route) => {
@@ -101,7 +122,7 @@ test("a stop ends, even when an answer is never read", async (context) => {
   const pass = stopTime(context);
   await neverRead(server, "/v1/texts");
   const closed = server.server.close();
-  pass(25.5);
+  pass(25);
   await closed;
 
   assert.equal(server.logs.all().length, 1);
@@ -110,11 +131,27 @@ test("a stop ends, even when an answer is never read", async (context) => {
 test("nobody holds an answer without reading it", async (context) => {
   const server = await ListeningServer.start(context, texts);
   await neverRead(server, "/v1/short-texts");
-  await wait(1_500);
+  await wait(2_500);
   await server.server.close();
   const sending = server.logs.only()["step.send_ms"];
 
-  assert.ok(Number(sending) >= 990 && Number(sending) < 1_400);
+  assert.ok(Number(sending) >= 990 && Number(sending) < 3_000);
+});
+
+test("who reads slowly has the whole answer", async (context) => {
+  const server = await ListeningServer.start(context, texts);
+  const socket = server.connect();
+  socket.end("POST /v1/short-texts HTTP/1.1\r\nHost: a\r\n\r\n");
+  let size = 0;
+
+  for await (const piece of socket) {
+    size += piece.length;
+    await wait(size < 16_000_000 ? 6 : 0);
+  }
+
+  await server.server.close();
+  assert.ok(size > 20_000_000);
+  assert.ok(Number(server.logs.only()["step.send_ms"]) > 1_000);
 });
 
 test("the limit of a request ends with it", async () => {

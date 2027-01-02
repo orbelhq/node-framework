@@ -54,8 +54,8 @@ export class App {
   }
 
   /** Who still waits has an answer, rather than a connection that breaks. */
-  interrupt(): void {
-    this.#limits.interruptAll("The server stopped before the end.");
+  stopWaiting(): void {
+    this.#limits.stopWaiting("The server stopped before the end.");
   }
 
   async #routed(journey: Journey): Promise<OutgoingResponse> {

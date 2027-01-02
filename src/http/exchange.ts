@@ -43,7 +43,9 @@ export class Exchange {
     { status, content, headers }: OutgoingResponse,
     to: ServerResponse,
   ): Promise<void> {
-    this.#journey.steps.enter("send");
+    const { steps, endpoint } = this.#journey;
+    const seconds = endpoint?.conditions.seconds ?? USUAL_SECONDS;
+    steps.enter("send");
 
     const size =
       status === 204 ? [] : [["Content-Length", sizeOf(content)] as const];
@@ -55,21 +57,14 @@ export class Exchange {
 
     to.statusCode = status;
     to.end(content);
-    await this.#leave(to);
-    this.#journey.steps.end();
-  }
-
-  /** A caller that reads nothing would hold its answer for ever. */
-  async #leave(to: ServerResponse): Promise<void> {
-    const { endpoint } = this.#journey;
-    const seconds = endpoint?.conditions.seconds ?? USUAL_SECONDS;
-    const limit = setTimeout(() => to.destroy(), seconds * 1_000);
+    // Node.js closes the connection of a caller that reads nothing for so long.
+    to.setTimeout(seconds * 1_000);
 
     if (!to.closed) {
       await once(to, "close");
     }
 
-    clearTimeout(limit);
+    steps.end();
   }
 
   /** A program that watches the server comes back all the time (O3). */

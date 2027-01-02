@@ -27,7 +27,7 @@ const MILLISECONDS_OF_NOTICE = 5_000;
 type StartStep = "logs" | "settings" | "assembly" | "checks" | "listen";
 
 /** What it builds after an `await` would come too late to be checked. */
-class ConnectWaits extends TypeError {
+class AsyncConnect extends TypeError {
   constructor() {
     super("The function given to run() builds the domains: it has no async.");
   }
@@ -93,7 +93,7 @@ export class Program {
     });
 
     if (built instanceof Promise) {
-      throw new ConnectWaits();
+      throw new AsyncConnect();
     }
 
     return endpoints;
