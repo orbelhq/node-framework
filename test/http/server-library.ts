@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import { type IncomingMessage, request } from "node:http";
 import { connect, type Socket } from "node:net";
 import { text as textOf } from "node:stream/consumers";
@@ -91,13 +92,33 @@ export class ListeningServer {
   }
 }
 
-const LONG = 20_000_000;
-
 /** Its answer is far longer than what a connection keeps. */
 export class ShowLongText {
-  readonly view = view({ text: text(0, LONG) });
+  readonly view = view({ text: text(0, 50_000_000) });
+  readonly #text: string;
+
+  constructor(length = 20_000_000) {
+    this.#text = "a".repeat(length);
+  }
 
   async run(): Promise<{ readonly text: string }> {
-    return { text: "a".repeat(LONG) };
+    return { text: this.#text };
   }
+}
+
+/** The clock of the program, that only the test moves. */
+export function stopTime(context: TestContext): (seconds: number) => void {
+  const { timers } = context.mock;
+  timers.enable({ apis: ["setTimeout"] });
+
+  return (seconds) => timers.tick(seconds * 1_000);
+}
+
+/** It comes back when the answer of `/v1/texts` arrives, and reads none of it. */
+export async function neverRead(server: ListeningServer): Promise<Socket> {
+  const socket = server.connect();
+  socket.write("POST /v1/texts HTTP/1.1\r\nHost: a\r\n\r\n");
+  await once(socket, "readable");
+
+  return socket;
 }

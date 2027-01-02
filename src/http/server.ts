@@ -39,6 +39,7 @@ export class Server {
     },
     (message, response) => this.#serve(message, response),
   );
+  readonly #cutting = new AbortController();
   #noticedAt = Number.NEGATIVE_INFINITY;
 
   constructor(parts: Parts) {
@@ -76,6 +77,7 @@ export class Server {
   }
 
   #cut(): void {
+    this.#cutting.abort();
     this.#parts.app.stopWaiting();
     this.#server.closeAllConnections();
   }
@@ -98,8 +100,6 @@ export class Server {
     response: ServerResponse,
   ): Promise<void> {
     const { app, logger, isLocal } = this.#parts;
-    // Without it, the limit of the answer before, on this connection, cuts this one.
-    response.setTimeout(0);
     const request = new Request(message, this.#addressOf(message));
     const exchange = new Exchange(request, isLocal);
 
@@ -108,7 +108,7 @@ export class Server {
 
       // The next request of this connection goes to another program.
       response.shouldKeepAlive &&= this.#server.listening;
-      await exchange.send(answer, response);
+      await exchange.send(answer, response, this.#cutting.signal);
       exchange.log(answer, logger);
     });
   }
