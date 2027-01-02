@@ -106,10 +106,17 @@ export function holdsFields(fields: Fields, value: unknown): value is object {
   return (
     typeof value === "object" &&
     value !== null &&
-    Object.entries(fields).every(([name, type]) =>
-      accepts(type, Reflect.get(value, name)),
-    )
+    wrongFieldIn(fields, value) === undefined
   );
+}
+
+export function wrongFieldIn(
+  fields: Fields,
+  value: object,
+): string | undefined {
+  return Object.entries(fields).find(
+    ([name, type]) => !accepts(type, Reflect.get(value, name)),
+  )?.[0];
 }
 
 export function accepts(type: FieldType, value: unknown): boolean {
